@@ -1,0 +1,323 @@
+import { TRPCError } from "@trpc/server";
+import { z } from "zod";
+import { invokeLLM } from "./_core/llm";
+import { clientIp, consume, limitFromEnv } from "./_core/rateLimit";
+import { COOKIE_NAME } from "../shared/const";
+import { getSessionCookieOptions } from "./_core/cookies";
+import { systemRouter } from "./_core/systemRouter";
+import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import { createEducationalResource, createPaper, createResourceSubmission, createSubmission, getPaperSubmission, getResourceSubmission, listAllPapers, listAllResources, listMyUploads, listPublishedPapers, listPublishedResources, listResourceSubmissions, listSavedItemKeys, listSavedLibrary, listSubmissions, moderateResourceSubmission, moderateSubmission, recordAiRun, setPaperStatus, setResourceStatus, toggleSavedItem } from "./db";
+import { storageGetSignedUrl, storagePutPrivate, storagePutPublic } from "./storage";
+
+const paperTypeSchema = z.enum(["question_paper", "answer_key", "marking_scheme", "mock_paper", "study_notes"]);
+const qualificationSchema = z.string().min(1).max(120);
+
+const studyPackSchema = {
+  name: "study_pack",
+  strict: true,
+  schema: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      focusAreas: { type: "array", items: { type: "string" } },
+      studyPlan: { type: "array", items: { type: "string" } },
+      questions: { type: "array", items: { type: "object", additionalProperties: false, properties: { question: { type: "string" }, answer: { type: "string" }, explanation: { type: "string" }, difficulty: { type: "string" } }, required: ["question", "answer", "explanation", "difficulty"] } },
+      disclaimer: { type: "string" },
+    },
+    required: ["focusAreas", "studyPlan", "questions", "disclaimer"],
+  },
+} as const;
+
+const predictionSchema = {
+  name: "question_prediction",
+  strict: true,
+  schema: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      topics: { type: "array", items: { type: "object", additionalProperties: false, properties: { topic: { type: "string" }, whyItMatters: { type: "string" }, practiceQuestion: { type: "string" } }, required: ["topic", "whyItMatters", "practiceQuestion"] } },
+      disclaimer: { type: "string" },
+    },
+    required: ["topics", "disclaimer"],
+  },
+} as const;
+
+const scanSchema = {
+  name: "paper_scan",
+  strict: true,
+  schema: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      summary: { type: "string" },
+      extractedText: { type: "string" },
+      detectedTopics: { type: "array", items: { type: "string" } },
+      suggestedQuestions: { type: "array", items: { type: "object", additionalProperties: false, properties: { question: { type: "string" }, answer: { type: "string" } }, required: ["question", "answer"] } },
+      confidenceNote: { type: "string" },
+    },
+    required: ["summary", "extractedText", "detectedTopics", "suggestedQuestions", "confidenceNote"],
+  },
+} as const;
+
+function getResultText(result: Awaited<ReturnType<typeof invokeLLM>>) {
+  const content = result.choices[0]?.message?.content;
+  if (typeof content === "string") return content;
+  return Array.isArray(content) ? content.map(part => "text" in part ? part.text : "").join("\n") : "";
+}
+
+function parseJsonResult<T>(result: Awaited<ReturnType<typeof invokeLLM>>): T {
+  const text = getResultText(result);
+  try { return JSON.parse(text) as T; }
+  catch { throw new Error("The AI returned an unreadable result. Please try again."); }
+}
+
+async function recordAiFailure(
+  kind: "study_pack" | "predict_questions" | "scan_paper",
+  input: { subject?: string; form?: string; inputSummary?: string | null },
+  error: unknown,
+  userId: number | null,
+) {
+  const message = error instanceof Error ? error.message : "AI request failed";
+  await recordAiRun({ kind, subject: input.subject ?? null, form: input.form ?? null, inputSummary: input.inputSummary ?? null, resultJson: JSON.stringify({ error: message }), status: "failed", createdBy: userId });
+}
+
+function enforceRateLimit(
+  req: Parameters<typeof clientIp>[0],
+  key: string,
+  maxEnv: string,
+  windowEnv: string,
+  fallbackLimit: number,
+  fallbackWindowMs: number,
+) {
+  const allowed = consume(`${key}:${clientIp(req)}`, { limit: limitFromEnv(maxEnv, fallbackLimit), windowMs: limitFromEnv(windowEnv, fallbackWindowMs) });
+  if (!allowed) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Too many requests. Please wait a while and try again." });
+}
+
+export const appRouter = router({
+  system: systemRouter,
+  auth: router({
+    me: publicProcedure.query(opts => opts.ctx.user),
+    logout: publicProcedure.mutation(({ ctx }) => {
+      const cookieOptions = getSessionCookieOptions(ctx.req);
+      ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
+      return { success: true } as const;
+    }),
+  }),
+
+  papers: router({
+    list: publicProcedure.query(async () => {
+      return listPublishedPapers();
+    }),
+    submit: publicProcedure.input(z.object({
+      title: z.string().min(3).max(255),
+      qualification: qualificationSchema,
+      form: z.string().min(1).max(32),
+      subject: z.string().min(2).max(120),
+      year: z.number().int().min(1950).max(2100),
+      paperType: paperTypeSchema,
+      sourceUrl: z.string().url().max(1000).optional().or(z.literal("")),
+      note: z.string().max(5000).optional(),
+      rightsConfirmed: z.boolean(),
+      fileName: z.string().max(255).optional(),
+      mimeType: z.string().max(100).optional(),
+      fileBase64: z.string().max(45_000_000).optional(),
+    })).mutation(async ({ input, ctx }) => {
+      enforceRateLimit(ctx.req, "submit", "SUBMIT_RATE_LIMIT_MAX", "SUBMIT_RATE_LIMIT_WINDOW_MS", 5, 60 * 60 * 1000);
+      if (!input.rightsConfirmed) throw new Error("Please confirm that you have permission to share this file.");
+      if (!input.fileBase64 && !input.sourceUrl) throw new Error("Add a file or a link to the original source so a moderator can verify it.");
+      let storageKey: string | undefined;
+      if (input.fileBase64) {
+        const mime = input.mimeType ?? "application/pdf";
+        if (!["application/pdf", "image/jpeg", "image/png"].includes(mime)) throw new Error("Only PDF, JPG, and PNG files are accepted.");
+        const buffer = Buffer.from(input.fileBase64, "base64");
+        if (buffer.length > 30 * 1024 * 1024) throw new Error("Files must be 30 MB or smaller.");
+        const stored = await storagePutPrivate(`submissions/${Date.now()}-${input.fileName ?? "paper"}`, buffer, mime);
+        storageKey = stored.key;
+      }
+      const id = await createSubmission({ title: input.title, qualification: input.qualification, form: input.form, subject: input.subject, year: input.year, paperType: input.paperType, sourceUrl: input.sourceUrl || null, storageKey: storageKey ?? null, note: input.note ?? null, submitterLabel: "Anonymous learner", uploaderUserId: null, status: "pending" });
+      return { id, message: "Thanks — your paper is in the moderation queue." };
+    }),
+  }),
+
+  resources: router({
+    list: publicProcedure.query(async () => listPublishedResources()),
+  }),
+
+  library: router({
+    saved: router({
+      list: protectedProcedure.query(({ ctx }) => listSavedLibrary(ctx.user.id)),
+      keys: protectedProcedure.query(({ ctx }) => listSavedItemKeys(ctx.user.id)),
+      toggle: protectedProcedure.input(z.object({ itemType: z.enum(["paper", "resource"]), itemId: z.number().int().positive() })).mutation(async ({ input, ctx }) => {
+        const saved = await toggleSavedItem(ctx.user.id, input.itemType, input.itemId);
+        return { saved } as const;
+      }),
+    }),
+  }),
+
+  submissions: router({
+    mine: protectedProcedure.query(({ ctx }) => listMyUploads(ctx.user.id)),
+    createBook: protectedProcedure.input(z.object({
+      title: z.string().min(3).max(255),
+      resourceType: z.enum(["textbook", "workbook", "revision_guide", "teacher_guide", "dictionary", "syllabus", "course_material", "other"]),
+      curriculum: z.string().max(120).default("Malawi curriculum"),
+      qualification: z.string().max(120).optional(),
+      form: z.string().min(1).max(32),
+      subject: z.string().min(2).max(120),
+      publisher: z.string().max(255).optional(),
+      year: z.number().int().min(1900).max(2100).optional(),
+      description: z.string().max(5000).optional(),
+      sourceUrl: z.string().url().max(1000).optional().or(z.literal("")),
+      rightsConfirmed: z.boolean(),
+      fileName: z.string().max(255).optional(),
+      mimeType: z.enum(["application/pdf", "image/jpeg", "image/png"]).optional(),
+      fileBase64: z.string().max(45_000_000).optional(),
+    })).mutation(async ({ input, ctx }) => {
+      enforceRateLimit(ctx.req, "submit", "SUBMIT_RATE_LIMIT_MAX", "SUBMIT_RATE_LIMIT_WINDOW_MS", 5, 60 * 60 * 1000);
+      if (!input.rightsConfirmed) throw new Error("Please confirm that you have permission to share this file.");
+      if (!input.fileBase64 && !input.sourceUrl) throw new Error("Add a file or a link to the original source so a moderator can verify it.");
+      let storageKey: string | null = null;
+      if (input.fileBase64) {
+        const mime = input.mimeType ?? "application/pdf";
+        if (!["application/pdf", "image/jpeg", "image/png"].includes(mime)) throw new Error("Only PDF, JPG, and PNG files are accepted.");
+        const buffer = Buffer.from(input.fileBase64, "base64");
+        if (buffer.length > 30 * 1024 * 1024) throw new Error("Files must be 30 MB or smaller.");
+        const safeName = (input.fileName ?? "book").replace(/[^a-zA-Z0-9._-]/g, "-").slice(-180) || "book";
+        const stored = await storagePutPrivate(`submissions/book-${Date.now()}-${safeName}`, buffer, mime);
+        storageKey = stored.key;
+      }
+      const id = await createResourceSubmission({
+        title: input.title,
+        resourceType: input.resourceType,
+        curriculum: input.curriculum,
+        qualification: input.qualification ?? null,
+        form: input.form,
+        subject: input.subject,
+        publisher: input.publisher ?? null,
+        year: input.year ?? null,
+        description: input.description ?? null,
+        sourceUrl: input.sourceUrl || null,
+        storageKey,
+        submitterLabel: ctx.user.name?.trim() || "Community member",
+        uploaderUserId: ctx.user.id,
+        status: "pending",
+      });
+      return { id, message: "Your book is in the moderation queue." };
+    }),
+  }),
+
+  ai: router({
+    studyPack: publicProcedure.input(z.object({ qualification: z.string().min(1).max(120), form: z.string().min(1), subject: z.string().min(2), topic: z.string().max(200).optional(), questionCount: z.number().int().min(3).max(10).default(5) })).mutation(async ({ input, ctx }) => {
+      enforceRateLimit(ctx.req, "ai", "AI_RATE_LIMIT_MAX", "AI_RATE_LIMIT_WINDOW_MS", 30, 10 * 60 * 1000);
+      try {
+        const result = await invokeLLM({ model: "gpt-5-mini", maxTokens: 2400, messages: [{ role: "system", content: "You are a careful Malawi education study coach. Create original practice material aligned to the requested sector, curriculum and form. Never claim to know unreleased exam questions. Do not reproduce copyrighted paper text verbatim. Give concise answers and explanations, and state that the content is a study aid." }, { role: "user", content: `Create ${input.questionCount} original practice questions for ${input.qualification}, ${input.form}, ${input.subject}${input.topic ? `, focusing on ${input.topic}` : ""}. Include a short study plan and focus areas.` }], response_format: { type: "json_schema", json_schema: studyPackSchema } });
+        const data = parseJsonResult<{ focusAreas: string[]; studyPlan: string[]; questions: Array<{ question: string; answer: string; explanation: string; difficulty: string }>; disclaimer: string }>(result);
+        await recordAiRun({ kind: "study_pack", subject: input.subject, form: input.form, inputSummary: input.topic ?? null, resultJson: JSON.stringify(data), status: "completed", createdBy: ctx.user?.id ?? null });
+        return data;
+      } catch (error) {
+        await recordAiFailure("study_pack", { subject: input.subject, form: input.form, inputSummary: input.topic ?? null }, error, ctx.user?.id ?? null);
+        throw error;
+      }
+    }),
+    predictQuestions: publicProcedure.input(z.object({ qualification: z.string().min(1).max(120), form: z.string().min(1), subject: z.string().min(2), evidence: z.string().min(30).max(12000) })).mutation(async ({ input, ctx }) => {
+      enforceRateLimit(ctx.req, "ai", "AI_RATE_LIMIT_MAX", "AI_RATE_LIMIT_WINDOW_MS", 30, 10 * 60 * 1000);
+      try {
+        const result = await invokeLLM({ model: "gpt-5-mini", maxTokens: 1800, messages: [{ role: "system", content: "You are an exam-pattern study analyst. Based only on the user-provided topic evidence, identify likely areas to practise. Do not claim certainty, leak unreleased exams, or reproduce source papers. Return original practice prompts and a clear uncertainty disclaimer." }, { role: "user", content: `For ${input.qualification}, ${input.form}, ${input.subject}, analyze these learner-provided notes or past-paper topic observations:\n\n${input.evidence}` }], response_format: { type: "json_schema", json_schema: predictionSchema } });
+        const data = parseJsonResult<{ topics: Array<{ topic: string; whyItMatters: string; practiceQuestion: string }>; disclaimer: string }>(result);
+        await recordAiRun({ kind: "predict_questions", subject: input.subject, form: input.form, inputSummary: input.evidence.slice(0, 1000), resultJson: JSON.stringify(data), status: "completed", createdBy: ctx.user?.id ?? null });
+        return data;
+      } catch (error) {
+        await recordAiFailure("predict_questions", { subject: input.subject, form: input.form, inputSummary: input.evidence.slice(0, 1000) }, error, ctx.user?.id ?? null);
+        throw error;
+      }
+    }),
+    scanPaper: publicProcedure.input(z.object({ qualification: z.string().min(1).max(120), form: z.string().min(1), subject: z.string().min(2), imageDataUrl: z.string().startsWith("data:image/").max(8_000_000) })).mutation(async ({ input, ctx }) => {
+      enforceRateLimit(ctx.req, "ai", "AI_RATE_LIMIT_MAX", "AI_RATE_LIMIT_WINDOW_MS", 30, 10 * 60 * 1000);
+      try {
+        const result = await invokeLLM({ model: "gemini-3.8-flash", maxTokens: 2200, messages: [{ role: "system", content: "You analyze an uploaded study-paper image for a Malawi learner. Transcribe only what is legible, summarize the page, identify topics, and create original practice questions. Do not claim the output is an official answer key. Mark uncertainty where the scan is unclear." }, { role: "user", content: [{ type: "text", text: `Analyze this ${input.qualification} ${input.form} ${input.subject} study-paper image.` }, { type: "image_url", image_url: { url: input.imageDataUrl, detail: "auto" } }] }], response_format: { type: "json_schema", json_schema: scanSchema } });
+        const data = parseJsonResult<{ summary: string; extractedText: string; detectedTopics: string[]; suggestedQuestions: Array<{ question: string; answer: string }>; confidenceNote: string }>(result);
+        await recordAiRun({ kind: "scan_paper", subject: input.subject, form: input.form, inputSummary: data.summary, resultJson: JSON.stringify(data), status: "completed", createdBy: ctx.user?.id ?? null });
+        return data;
+      } catch (error) {
+        await recordAiFailure("scan_paper", { subject: input.subject, form: input.form, inputSummary: null }, error, ctx.user?.id ?? null);
+        throw error;
+      }
+    }),
+  }),
+
+  admin: router({
+    submissions: router({
+      list: adminProcedure.query(() => listSubmissions()),
+      fileUrl: adminProcedure.input(z.object({ id: z.number().int().positive() })).query(async ({ input }) => {
+        const item = await getPaperSubmission(input.id);
+        if (!item?.storageKey) throw new TRPCError({ code: "NOT_FOUND", message: "No file attached to this submission." });
+        return storageGetSignedUrl(item.storageKey, 600);
+      }),
+      moderate: adminProcedure.input(z.object({ id: z.number().int().positive(), status: z.enum(["approved", "rejected"]), moderationNote: z.string().max(2000).optional() })).mutation(({ input, ctx }) => moderateSubmission(input.id, input.status, input.moderationNote ?? null, ctx.user.id)),
+    }),
+    resourceSubmissions: router({
+      list: adminProcedure.query(() => listResourceSubmissions()),
+      fileUrl: adminProcedure.input(z.object({ id: z.number().int().positive() })).query(async ({ input }) => {
+        const item = await getResourceSubmission(input.id);
+        if (!item?.storageKey) throw new TRPCError({ code: "NOT_FOUND", message: "No file attached to this submission." });
+        return storageGetSignedUrl(item.storageKey, 600);
+      }),
+      moderate: adminProcedure.input(z.object({ id: z.number().int().positive(), status: z.enum(["approved", "rejected"]), moderationNote: z.string().max(2000).optional() })).mutation(({ input, ctx }) => moderateResourceSubmission(input.id, input.status, input.moderationNote ?? null, ctx.user.id)),
+    }),
+    papers: router({
+      list: adminProcedure.query(() => listAllPapers()),
+      setStatus: adminProcedure.input(z.object({ id: z.number().int().positive(), status: z.enum(["draft", "published"]) })).mutation(({ input }) => setPaperStatus(input.id, input.status)),
+      create: adminProcedure.input(z.object({ title: z.string().min(3), qualification: qualificationSchema, form: z.string(), subject: z.string(), year: z.number().int(), paperType: paperTypeSchema, sourceUrl: z.string().url().optional(), sourceLabel: z.string().optional(), storageKey: z.string().optional(), rightsStatus: z.enum(["link_only", "permission_cleared", "user_owned", "public_domain", "pending_review", "rejected"]), status: z.enum(["draft", "published", "pending", "rejected"]), description: z.string().optional() })).mutation(({ input, ctx }) => createPaper({ ...input, uploaderUserId: ctx.user.id, sourceUrl: input.sourceUrl ?? null, sourceLabel: input.sourceLabel ?? null, storageKey: input.storageKey ?? null, description: input.description ?? null })),
+      upload: adminProcedure.input(z.object({ title: z.string().min(3).max(255), qualification: qualificationSchema, form: z.string().min(1).max(32), subject: z.string().min(2).max(120), year: z.number().int().min(1950).max(2100), paperType: paperTypeSchema, sourceUrl: z.string().url().max(1000).optional().or(z.literal("")), sourceLabel: z.string().max(255).optional(), description: z.string().max(5000).optional(), rightsStatus: z.enum(["permission_cleared", "user_owned", "public_domain"]), fileName: z.string().max(255), mimeType: z.enum(["application/pdf", "image/jpeg", "image/png"]), fileBase64: z.string().max(45_000_000) })).mutation(async ({ input, ctx }) => {
+        if (Buffer.byteLength(input.fileBase64, "base64") > 30 * 1024 * 1024) throw new Error("Files must be 30 MB or smaller.");
+        const safeName = input.fileName.replace(/[^a-zA-Z0-9._-]/g, "-").slice(-180) || "paper";
+        const stored = await storagePutPublic(`papers/${Date.now()}-${safeName}`, Buffer.from(input.fileBase64, "base64"), input.mimeType);
+        return createPaper({ title: input.title, qualification: input.qualification, form: input.form, subject: input.subject, year: input.year, paperType: input.paperType, sourceUrl: input.sourceUrl || null, sourceLabel: input.sourceLabel || "Admin upload", storageKey: stored.key, rightsStatus: input.rightsStatus, status: "published", description: input.description || null, uploaderUserId: ctx.user.id });
+      }),
+    }),
+    resources: router({
+      create: adminProcedure.input(z.object({ title: z.string().min(3).max(255), resourceType: z.enum(["textbook", "workbook", "revision_guide", "teacher_guide", "dictionary", "syllabus", "course_material", "other"]), curriculum: z.string().max(120).default("Malawi curriculum"), qualification: qualificationSchema.nullable().optional(), form: z.string().min(1).max(32), subject: z.string().min(2).max(120), publisher: z.string().max(255).optional(), year: z.number().int().min(1900).max(2100).nullable().optional(), sourceUrl: z.string().url().max(1000).optional().or(z.literal("")), sourceLabel: z.string().max(255).optional(), description: z.string().max(5000).optional(), rightsStatus: z.enum(["link_only", "permission_cleared", "user_owned", "public_domain"]), storageKey: z.string().max(512).optional() })).mutation(({ input, ctx }) => createEducationalResource({ ...input, qualification: input.qualification ?? null, year: input.year ?? null, sourceUrl: input.sourceUrl || null, sourceLabel: input.sourceLabel || null, description: input.description || null, storageKey: input.storageKey || null, status: "published", uploaderUserId: ctx.user.id })),
+      list: adminProcedure.query(() => listAllResources()),
+      setStatus: adminProcedure.input(z.object({ id: z.number().int().positive(), status: z.enum(["draft", "published"]) })).mutation(({ input }) => setResourceStatus(input.id, input.status)),
+      upload: adminProcedure.input(z.object({
+        title: z.string().min(3).max(255),
+        resourceType: z.enum(["textbook", "workbook", "revision_guide", "teacher_guide", "dictionary", "syllabus", "course_material", "other"]),
+        curriculum: z.string().max(120).default("Malawi curriculum"),
+        qualification: qualificationSchema.nullable().optional(),
+        form: z.string().min(1).max(32),
+        subject: z.string().min(2).max(120),
+        publisher: z.string().max(255).optional(),
+        year: z.number().int().min(1900).max(2100).nullable().optional(),
+        sourceUrl: z.string().url().max(1000).optional().or(z.literal("")),
+        sourceLabel: z.string().max(255).optional(),
+        description: z.string().max(5000).optional(),
+        rightsStatus: z.enum(["permission_cleared", "user_owned", "public_domain"]),
+        fileName: z.string().max(255),
+        mimeType: z.enum(["application/pdf", "image/jpeg", "image/png"]),
+        fileBase64: z.string().max(45_000_000),
+      })).mutation(async ({ input, ctx }) => {
+        if (Buffer.byteLength(input.fileBase64, "base64") > 30 * 1024 * 1024) throw new Error("Files must be 30 MB or smaller.");
+        const safeName = input.fileName.replace(/[^a-zA-Z0-9._-]/g, "-").slice(-180) || "resource";
+        const stored = await storagePutPublic(`resources/${Date.now()}-${safeName}`, Buffer.from(input.fileBase64, "base64"), input.mimeType);
+        return createEducationalResource({
+          title: input.title,
+          resourceType: input.resourceType,
+          curriculum: input.curriculum,
+          qualification: input.qualification ?? null,
+          form: input.form,
+          subject: input.subject,
+          publisher: input.publisher || null,
+          year: input.year ?? null,
+          sourceUrl: input.sourceUrl || null,
+          sourceLabel: input.sourceLabel || "Admin upload",
+          description: input.description || null,
+          storageKey: stored.key,
+          rightsStatus: input.rightsStatus,
+          status: "published",
+          uploaderUserId: ctx.user.id,
+        });
+      }),
+    }),
+  }),
+});
+
+export type AppRouter = typeof appRouter;

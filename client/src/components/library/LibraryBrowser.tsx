@@ -1,0 +1,184 @@
+import { useEffect, useMemo, useState } from "react";
+import { Loader2, Search, SlidersHorizontal } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { startLogin } from "@/const";
+import { trpc } from "@/lib/trpc";
+import { BookCard } from "./BookCard";
+import { categories, formMatches, searchHaystack, useLibraryCatalog, type CategoryId, type LibraryItem } from "./catalog";
+import { ReaderModal } from "./ReaderModal";
+import { ShareDialog } from "./ShareDialog";
+
+const PAGE_SIZE = 12;
+const sortOptions = [
+  { id: "newest", label: "Newest first" },
+  { id: "year", label: "Newest year" },
+  { id: "title", label: "Title A–Z" },
+] as const;
+
+export function LibraryBrowser({ initialQuery, initialCategory, initialForm, initialItem }: { initialQuery?: string; initialCategory?: CategoryId; initialForm?: string; initialItem?: string | null }) {
+  const { user } = useAuth();
+  const utils = trpc.useUtils();
+  const { items, isLoading, error } = useLibraryCatalog();
+
+  const [category, setCategory] = useState<CategoryId>(initialCategory ?? "all");
+  const [form, setForm] = useState(initialForm ?? "All forms");
+  const [subject, setSubject] = useState("All subjects");
+  const [year, setYear] = useState("All years");
+  const [sort, setSort] = useState<(typeof sortOptions)[number]["id"]>("newest");
+  const [query, setQuery] = useState(initialQuery ?? "");
+  const [visible, setVisible] = useState(PAGE_SIZE);
+  const [selectedKey, setSelectedKey] = useState<string | null>(initialItem ?? null);
+  const [shareItem, setShareItem] = useState<LibraryItem | null>(null);
+
+  const keysQuery = trpc.library.saved.keys.useQuery(undefined, { enabled: Boolean(user), retry: false });
+  const savedKeys = useMemo(() => new Set(keysQuery.data ?? []), [keysQuery.data]);
+
+  const toggleSave = trpc.library.saved.toggle.useMutation({
+    onSuccess: (result) => {
+      void utils.library.saved.keys.invalidate();
+      void utils.library.saved.list.invalidate();
+      toast.success(result.saved ? "Saved to your dashboard" : "Removed from saved");
+    },
+    onError: (mutationError) => toast.error(mutationError.message),
+  });
+
+  useEffect(() => {
+    if (initialCategory) setCategory(initialCategory);
+  }, [initialCategory]);
+
+  useEffect(() => {
+    setForm(initialForm ?? "All forms");
+  }, [initialForm]);
+
+  useEffect(() => {
+    setQuery(initialQuery ?? "");
+    setVisible(PAGE_SIZE);
+  }, [initialQuery]);
+
+  useEffect(() => {
+    setSelectedKey(initialItem ?? null);
+  }, [initialItem]);
+
+  useEffect(() => {
+    setVisible(PAGE_SIZE);
+  }, [category, form, subject, year, query, sort]);
+
+  const formOptions = useMemo(() => Array.from(new Set(["Form 1", "Form 2", "Form 3", "Form 4", ...items.map((item) => item.form).filter((value) => value && !/^Forms?\s+\d/i.test(value))])), [items]);
+  const subjectOptions = useMemo(() => Array.from(new Set(items.map((item) => item.subject).filter(Boolean))).sort(), [items]);
+  const yearOptions = useMemo(() => Array.from(new Set(items.map((item) => item.year).filter((value): value is number => Number.isInteger(value) && Number(value) > 0))).sort((a, b) => b - a), [items]);
+
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    const rows = items.filter((item) => {
+      if (category !== "all" && item.category !== category) return false;
+      if (form !== "All forms" && !formMatches(item.form, form)) return false;
+      if (subject !== "All subjects" && item.subject !== subject) return false;
+      if (year !== "All years" && String(item.year) !== year) return false;
+      if (needle && !searchHaystack(item).includes(needle)) return false;
+      return true;
+    });
+    return rows.sort((a, b) => {
+      if (sort === "title") return a.title.localeCompare(b.title);
+      if (sort === "year") return (b.year ?? 0) - (a.year ?? 0);
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+  }, [items, category, form, subject, year, query, sort]);
+
+  const selectedItem = selectedKey ? items.find((item) => item.key === selectedKey) ?? null : null;
+  const activeFilters = category !== "all" || form !== "All forms" || subject !== "All subjects" || year !== "All years" || query.trim().length > 0;
+
+  const clearFilters = () => {
+    setCategory("all");
+    setForm("All forms");
+    setSubject("All subjects");
+    setYear("All years");
+    setQuery("");
+  };
+
+  const requireSignIn = () => {
+    toast("Sign in to save resources to your dashboard.");
+    try {
+      startLogin();
+    } catch {
+      toast.error("Accounts are not configured on this preview yet.");
+    }
+  };
+
+  const handleToggleSave = (item: LibraryItem) => {
+    if (!user) {
+      requireSignIn();
+      return;
+    }
+    toggleSave.mutate({ itemType: item.itemType, itemId: item.id });
+  };
+
+  return (
+    <div>
+      <div className="library-toolbar">
+        <div className="search-wrap flex-1">
+          <Search size={18} className="text-muted" />
+          <input aria-label="Search the library" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by title, subject, form, publisher or year..." />
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:flex xl:flex-wrap">
+          <select value={form} onChange={(event) => setForm(event.target.value)} aria-label="Filter by form" className="filter-select">{["All forms", ...formOptions].map((item) => <option key={item}>{item}</option>)}</select>
+          <select value={subject} onChange={(event) => setSubject(event.target.value)} aria-label="Filter by subject" className="filter-select">{["All subjects", ...subjectOptions].map((item) => <option key={item}>{item}</option>)}</select>
+          <select value={year} onChange={(event) => setYear(event.target.value)} aria-label="Filter by year" className="filter-select">{["All years", ...yearOptions.map(String)].map((item) => <option key={item}>{item}</option>)}</select>
+          <select value={sort} onChange={(event) => setSort(event.target.value as typeof sort)} aria-label="Sort results" className="filter-select">{sortOptions.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select>
+        </div>
+      </div>
+
+      <div className="mt-6 flex items-center gap-2 overflow-x-auto pb-1">
+        {categories.map((item) => (
+          <button key={item.id} onClick={() => setCategory(item.id)} className={`filter-chip ${category === item.id ? "active" : ""}`}>{item.label}</button>
+        ))}
+      </div>
+
+      <div className="mt-2 flex items-center gap-2 overflow-x-auto pb-1">
+        <span className="shrink-0 text-[11px] font-bold uppercase tracking-[.12em] text-muted">Form</span>
+        {["All forms", "Form 1", "Form 2", "Form 3", "Form 4"].map((item) => (
+          <button key={item} onClick={() => setForm(item)} className={`filter-chip ${form === item ? "active" : ""}`}>{item === "All forms" ? "All forms" : item}</button>
+        ))}
+      </div>
+
+      <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+        <p className="flex items-center gap-2 text-sm text-muted"><SlidersHorizontal size={15} /> {filtered.length} resource{filtered.length === 1 ? "" : "s"}{query.trim() ? ` for “${query.trim()}”` : ""}</p>
+        {activeFilters && <button onClick={clearFilters} className="text-sm font-semibold text-green underline underline-offset-4">Clear filters</button>}
+      </div>
+
+      {error && <div className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-700">The library could not be loaded. Check the database connection and try again.</div>}
+
+      {isLoading ? (
+        <div className="book-grid mt-6">{Array.from({ length: 6 }).map((_, index) => <div key={index} className="book-card h-80 animate-pulse bg-white" />)}</div>
+      ) : (
+        <div className="book-grid mt-6">
+          {filtered.slice(0, visible).map((item) => (
+            <BookCard key={item.key} item={item} saved={savedKeys.has(item.key)} onOpen={(next) => setSelectedKey(next.key)} onToggleSave={handleToggleSave} onShare={setShareItem} />
+          ))}
+        </div>
+      )}
+
+      {!isLoading && filtered.length === 0 && (
+        <div className="empty-state">
+          <Search size={24} className="mx-auto text-muted" />
+          <p className="mt-3 font-semibold text-ink">Nothing in the library matches those filters yet.</p>
+          <button className="mt-2 text-sm font-semibold text-green underline underline-offset-4" onClick={clearFilters}>Clear filters</button>
+        </div>
+      )}
+
+      {visible < filtered.length && (
+        <div className="mt-8 text-center">
+          <Button variant="outline" onClick={() => setVisible((count) => count + PAGE_SIZE)}>Show more resources</Button>
+        </div>
+      )}
+
+      {toggleSave.isPending && <p className="mt-4 flex items-center gap-2 text-xs text-muted"><Loader2 size={13} className="animate-spin" /> Updating your saved list…</p>}
+
+      {selectedItem && (
+        <ReaderModal item={selectedItem} saved={savedKeys.has(selectedItem.key)} onClose={() => setSelectedKey(null)} onToggleSave={handleToggleSave} onShare={setShareItem} />
+      )}
+      {shareItem && <ShareDialog item={shareItem} onClose={() => setShareItem(null)} />}
+    </div>
+  );
+}

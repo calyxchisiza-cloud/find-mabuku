@@ -1,0 +1,131 @@
+import { int, mysqlEnum, mysqlTable, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/mysql-core";
+
+export const users = mysqlTable("users", {
+  id: int("id").autoincrement().primaryKey(),
+  openId: varchar("openId", { length: 64 }).notNull().unique(),
+  name: text("name"),
+  email: varchar("email", { length: 320 }),
+  loginMethod: varchar("loginMethod", { length: 64 }),
+  role: mysqlEnum("role", ["user", "admin"]).default("user").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
+});
+
+export const papers = mysqlTable("papers", {
+  id: int("id").autoincrement().primaryKey(),
+  title: varchar("title", { length: 255 }).notNull(),
+  qualification: varchar("qualification", { length: 120 }).notNull(),
+  form: varchar("form", { length: 32 }).notNull(),
+  subject: varchar("subject", { length: 120 }).notNull(),
+  year: int("year"),
+  paperType: mysqlEnum("paperType", ["question_paper", "answer_key", "marking_scheme", "mock_paper", "study_notes"]).notNull(),
+  description: text("description"),
+  sourceUrl: varchar("sourceUrl", { length: 1000 }),
+  sourceLabel: varchar("sourceLabel", { length: 255 }),
+  storageKey: varchar("storageKey", { length: 512 }),
+  rightsStatus: mysqlEnum("rightsStatus", ["link_only", "permission_cleared", "user_owned", "public_domain", "pending_review", "rejected"]).default("link_only").notNull(),
+  status: mysqlEnum("status", ["draft", "published", "pending", "rejected"]).default("draft").notNull(),
+  pageCount: int("pageCount"),
+  uploaderUserId: int("uploaderUserId"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export const educationalResources = mysqlTable("educationalResources", {
+  id: int("id").autoincrement().primaryKey(),
+  title: varchar("title", { length: 255 }).notNull(),
+  resourceType: mysqlEnum("resourceType", ["textbook", "workbook", "revision_guide", "teacher_guide", "dictionary", "syllabus", "course_material", "other"]).notNull(),
+  curriculum: varchar("curriculum", { length: 120 }).default("Malawi curriculum").notNull(),
+  qualification: varchar("qualification", { length: 120 }),
+  form: varchar("form", { length: 32 }).notNull(),
+  subject: varchar("subject", { length: 120 }).notNull(),
+  publisher: varchar("publisher", { length: 255 }),
+  year: int("year"),
+  description: text("description"),
+  sourceUrl: varchar("sourceUrl", { length: 1000 }),
+  sourceLabel: varchar("sourceLabel", { length: 255 }),
+  storageKey: varchar("storageKey", { length: 512 }),
+  rightsStatus: mysqlEnum("rightsStatus", ["link_only", "permission_cleared", "user_owned", "public_domain", "pending_review", "rejected"]).default("link_only").notNull(),
+  status: mysqlEnum("status", ["draft", "published", "pending", "rejected"]).default("draft").notNull(),
+  uploaderUserId: int("uploaderUserId"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export const savedItems = mysqlTable("savedItems", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  itemType: mysqlEnum("itemType", ["paper", "resource"]).notNull(),
+  itemId: int("itemId").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [uniqueIndex("savedItems_user_item").on(table.userId, table.itemType, table.itemId)]);
+
+export const resourceSubmissions = mysqlTable("resourceSubmissions", {
+  id: int("id").autoincrement().primaryKey(),
+  title: varchar("title", { length: 255 }).notNull(),
+  resourceType: mysqlEnum("resourceType", ["textbook", "workbook", "revision_guide", "teacher_guide", "dictionary", "syllabus", "course_material", "other"]).notNull(),
+  curriculum: varchar("curriculum", { length: 120 }).default("Malawi curriculum").notNull(),
+  qualification: varchar("qualification", { length: 120 }),
+  form: varchar("form", { length: 32 }).notNull(),
+  subject: varchar("subject", { length: 120 }).notNull(),
+  publisher: varchar("publisher", { length: 255 }),
+  year: int("year"),
+  description: text("description"),
+  sourceUrl: varchar("sourceUrl", { length: 1000 }),
+  storageKey: varchar("storageKey", { length: 512 }),
+  submitterLabel: varchar("submitterLabel", { length: 120 }).default("Community member").notNull(),
+  uploaderUserId: int("uploaderUserId"),
+  status: mysqlEnum("status", ["pending", "approved", "rejected"]).default("pending").notNull(),
+  moderationNote: text("moderationNote"),
+  reviewedBy: int("reviewedBy"),
+  reviewedAt: timestamp("reviewedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export const paperSubmissions = mysqlTable("paperSubmissions", {
+  id: int("id").autoincrement().primaryKey(),
+  title: varchar("title", { length: 255 }).notNull(),
+  qualification: varchar("qualification", { length: 120 }).notNull(),
+  form: varchar("form", { length: 32 }).notNull(),
+  subject: varchar("subject", { length: 120 }).notNull(),
+  year: int("year").notNull(),
+  paperType: mysqlEnum("paperType", ["question_paper", "answer_key", "marking_scheme", "mock_paper", "study_notes"]).notNull(),
+  sourceUrl: varchar("sourceUrl", { length: 1000 }),
+  storageKey: varchar("storageKey", { length: 512 }),
+  note: text("note"),
+  submitterLabel: varchar("submitterLabel", { length: 120 }).default("Anonymous learner").notNull(),
+  uploaderUserId: int("uploaderUserId"),
+  status: mysqlEnum("status", ["pending", "approved", "rejected"]).default("pending").notNull(),
+  moderationNote: text("moderationNote"),
+  reviewedBy: int("reviewedBy"),
+  reviewedAt: timestamp("reviewedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export const aiRuns = mysqlTable("aiRuns", {
+  id: int("id").autoincrement().primaryKey(),
+  kind: mysqlEnum("kind", ["study_pack", "scan_paper", "predict_questions"]).notNull(),
+  subject: varchar("subject", { length: 120 }),
+  form: varchar("form", { length: 32 }),
+  inputSummary: text("inputSummary"),
+  resultJson: text("resultJson"),
+  status: mysqlEnum("status", ["completed", "failed"]).default("completed").notNull(),
+  createdBy: int("createdBy"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type User = typeof users.$inferSelect;
+export type InsertUser = typeof users.$inferInsert;
+export type Paper = typeof papers.$inferSelect;
+export type InsertPaper = typeof papers.$inferInsert;
+export type EducationalResource = typeof educationalResources.$inferSelect;
+export type InsertEducationalResource = typeof educationalResources.$inferInsert;
+export type PaperSubmission = typeof paperSubmissions.$inferSelect;
+export type InsertPaperSubmission = typeof paperSubmissions.$inferInsert;
+export type SavedItem = typeof savedItems.$inferSelect;
+export type InsertSavedItem = typeof savedItems.$inferInsert;
+export type ResourceSubmission = typeof resourceSubmissions.$inferSelect;
+export type InsertResourceSubmission = typeof resourceSubmissions.$inferInsert;
+export type AiRun = typeof aiRuns.$inferSelect;
+export type InsertAiRun = typeof aiRuns.$inferInsert;

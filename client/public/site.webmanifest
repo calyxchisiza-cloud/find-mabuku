@@ -1,0 +1,22 @@
+{
+  "name": "Find Mabuku — Malawi Learning Library",
+  "short_name": "Find Mabuku",
+  "description": "Free Malawi learning library: textbooks, revision guides, syllabi and past papers.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#faf7f0",
+  "theme_color": "#23483a",
+  "icons": [
+    {
+      "src": "/brand/favicon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/brand/favicon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

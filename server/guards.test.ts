@@ -1,0 +1,95 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { appRouter } from "./routers";
+import { isStorageGatewayKeyAllowed } from "./_core/storageProxy";
+import { consume, limitFromEnv, resetRateLimits } from "./_core/rateLimit";
+import type { TrpcContext } from "./_core/context";
+
+afterEach(() => { vi.unstubAllEnvs(); });
+
+describe("storage proxy key allowlist", () => {
+  it("blocks private files in every mode", () => {
+    expect(isStorageGatewayKeyAllowed("private/invoices/a.pdf", "legacy_all")).toBe(false);
+    expect(isStorageGatewayKeyAllowed("PRIVATE/a.pdf", "")).toBe(false);
+  });
+
+  it("blocks plain and encoded traversal", () => {
+    expect(isStorageGatewayKeyAllowed("public/../private/x.pdf", "legacy_all")).toBe(false);
+    expect(isStorageGatewayKeyAllowed("public/%2e%2e/private/x.pdf", "legacy_all")).toBe(false);
+  });
+
+  it("enforces strict public-only mode", () => {
+    expect(isStorageGatewayKeyAllowed("public/resources/a.pdf", "strict_public_only")).toBe(true);
+    expect(isStorageGatewayKeyAllowed("resources/a.pdf", "strict_public_only")).toBe(false);
+  });
+
+  it("allows non-private keys in legacy mode", () => {
+    expect(isStorageGatewayKeyAllowed("resources/a.pdf", "legacy_all")).toBe(true);
+    expect(isStorageGatewayKeyAllowed("resources/a.pdf", "")).toBe(true);
+  });
+});
+
+describe("rate limiter", () => {
+  beforeEach(() => resetRateLimits());
+
+  it("allows up to the limit, then blocks", () => {
+    const options = { limit: 2, windowMs: 60_000 };
+    expect(consume("client", options)).toBe(true);
+    expect(consume("client", options)).toBe(true);
+    expect(consume("client", options)).toBe(false);
+  });
+
+  it("keeps separate counters per key", () => {
+    expect(consume("a", { limit: 1, windowMs: 60_000 })).toBe(true);
+    expect(consume("b", { limit: 1, windowMs: 60_000 })).toBe(true);
+    expect(consume("a", { limit: 1, windowMs: 60_000 })).toBe(false);
+  });
+
+  it("is disabled when the limit is zero", () => {
+    for (let i = 0; i < 5; i++) expect(consume("client", { limit: 0, windowMs: 60_000 })).toBe(true);
+  });
+
+  it("reads limits from env with a fallback", () => {
+    vi.stubEnv("TEST_LIMIT", "7");
+    expect(limitFromEnv("TEST_LIMIT", 1)).toBe(7);
+    vi.stubEnv("TEST_LIMIT", "not-a-number");
+    expect(limitFromEnv("TEST_LIMIT", 3)).toBe(3);
+  });
+});
+
+describe("submission guard", () => {
+  const createCtx = (): TrpcContext => ({
+    user: null,
+    req: { protocol: "https", headers: {}, ip: "127.0.0.1" } as TrpcContext["req"],
+    res: {} as TrpcContext["res"],
+  });
+
+  it("rejects a submission with neither a file nor a source link", async () => {
+    resetRateLimits();
+    const caller = appRouter.createCaller(createCtx());
+    await expect(caller.papers.submit({
+      title: "JCE Mathematics 2024",
+      qualification: "Secondary school",
+      form: "Form 2",
+      subject: "Mathematics",
+      year: 2024,
+      paperType: "question_paper",
+      sourceUrl: "",
+      rightsConfirmed: true,
+    })).rejects.toThrow("Add a file or a link");
+  });
+
+  it("rejects a submission without rights confirmation", async () => {
+    resetRateLimits();
+    const caller = appRouter.createCaller(createCtx());
+    await expect(caller.papers.submit({
+      title: "JCE Mathematics 2024",
+      qualification: "Secondary school",
+      form: "Form 2",
+      subject: "Mathematics",
+      year: 2024,
+      paperType: "question_paper",
+      sourceUrl: "https://example.com/paper.pdf",
+      rightsConfirmed: false,
+    })).rejects.toThrow("permission");
+  });
+});

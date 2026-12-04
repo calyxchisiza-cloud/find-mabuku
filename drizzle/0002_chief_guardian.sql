@@ -1,0 +1,21 @@
+CREATE TABLE `educationalResources` (
+	`id` int AUTO_INCREMENT NOT NULL,
+	`title` varchar(255) NOT NULL,
+	`resourceType` enum('textbook','workbook','revision_guide','teacher_guide','dictionary','syllabus','course_material','other') NOT NULL,
+	`curriculum` varchar(120) NOT NULL DEFAULT 'Malawi curriculum',
+	`qualification` enum('JCE','MSCE'),
+	`form` varchar(32) NOT NULL,
+	`subject` varchar(120) NOT NULL,
+	`publisher` varchar(255),
+	`year` int,
+	`description` text,
+	`sourceUrl` varchar(1000),
+	`sourceLabel` varchar(255),
+	`storageKey` varchar(512),
+	`rightsStatus` enum('link_only','permission_cleared','user_owned','public_domain','pending_review','rejected') NOT NULL DEFAULT 'link_only',
+	`status` enum('draft','published','pending','rejected') NOT NULL DEFAULT 'draft',
+	`uploaderUserId` int,
+	`createdAt` timestamp NOT NULL DEFAULT (now()),
+	`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	CONSTRAINT `educationalResources_id` PRIMARY KEY(`id`)
+);

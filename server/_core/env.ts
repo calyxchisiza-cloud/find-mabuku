@@ -1,0 +1,21 @@
+// Platform values are read at use time. See the Webdev service/authentication skills.
+export const ENV = {
+  get appId() { return process.env.MANUS_PROJECT_ID ?? ""; },
+  get cookieSecret() { return process.env.MANUS_JWT_SECRET ?? ""; },
+  get databaseUrl() { return process.env.DATABASE_URL ?? ""; },
+  get oAuthServerUrl() { return process.env.MANUS_OAUTH_API_URL ?? ""; },
+  // Preserve the legacy hint when supplied; otherwise roles remain application data.
+  get ownerOpenId() { return process.env.OWNER_OPEN_ID ?? ""; },
+  get isProduction() { return process.env.NODE_ENV === "production"; },
+  get forgeApiUrl() { return process.env.MANUS_API_URL ?? ""; },
+  get forgeApiKey() { return process.env.MANUS_API_KEY ?? ""; },
+  get r2Endpoint() { return process.env.R2_ENDPOINT ?? ""; },
+  get r2AccessKeyId() { return process.env.R2_ACCESS_KEY_ID ?? ""; },
+  get r2SecretAccessKey() { return process.env.R2_SECRET_ACCESS_KEY ?? ""; },
+  get r2Bucket() { return process.env.R2_BUCKET ?? ""; },
+  get supabaseS3Endpoint() { return process.env.SUPABASE_S3_ENDPOINT ?? ""; },
+  get supabaseS3Region() { return process.env.SUPABASE_S3_REGION ?? ""; },
+  get supabaseS3AccessKeyId() { return process.env.SUPABASE_S3_ACCESS_KEY_ID ?? ""; },
+  get supabaseS3SecretAccessKey() { return process.env.SUPABASE_S3_SECRET_ACCESS_KEY ?? ""; },
+  get supabaseS3Bucket() { return process.env.SUPABASE_S3_BUCKET ?? ""; },
+};

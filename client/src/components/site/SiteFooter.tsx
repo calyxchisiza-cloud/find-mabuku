@@ -1,0 +1,47 @@
+import { Mail, ShieldCheck } from "lucide-react";
+import { Link } from "wouter";
+import { categories } from "@/components/library/catalog";
+
+export function SiteFooter() {
+  return (
+    <footer className="site-footer">
+      <div className="container">
+        <div className="grid gap-10 pb-12 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
+          <div>
+            <img src="/brand/find-mabuku-logo-light.png" alt="Find Mabuku — Read. Learn. Succeed." className="brand-logo-light" />
+            <p className="mt-4 max-w-xs text-sm leading-6 text-white/60">A careful, free learning library for students, teachers and lifelong learners across Malawi.</p>
+            <p className="mt-5 inline-flex items-center gap-2 rounded-full border border-white/10 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[.12em] text-white/50"><ShieldCheck size={13} /> Rights-reviewed files only</p>
+          </div>
+          <div>
+            <p className="footer-heading">Library</p>
+            <div className="mt-4 space-y-2.5">
+              {categories.map((item) => (
+                <Link key={item.id} href={item.id === "all" ? "/library" : `/library?category=${item.id}`} className="footer-link">{item.label}</Link>
+              ))}
+            </div>
+          </div>
+          <div>
+            <p className="footer-heading">Study</p>
+            <div className="mt-4 space-y-2.5">
+              <Link href="/ai-lab" className="footer-link">AI study lab</Link>
+              <Link href="/how-it-works" className="footer-link">How it works</Link>
+              <Link href="/dashboard" className="footer-link">Your dashboard</Link>
+            </div>
+          </div>
+          <div>
+            <p className="footer-heading">Contribute</p>
+            <div className="mt-4 space-y-2.5">
+              <Link href="/how-it-works#share" className="footer-link">Share material</Link>
+              <Link href="/how-it-works#rights" className="footer-link">Rights & licensing</Link>
+              <Link href="/how-it-works#faq" className="footer-link">Common questions</Link>
+            </div>
+          </div>
+        </div>
+        <div className="flex flex-col justify-between gap-4 border-t border-white/10 pt-6 text-xs text-white/40 sm:flex-row sm:items-center">
+          <p>© {new Date().getFullYear()} Find Mabuku. Free for every learner.</p>
+          <p className="inline-flex items-center gap-2"><Mail size={13} /> Study smart · keep going</p>
+        </div>
+      </div>
+    </footer>
+  );
+}
