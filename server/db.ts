@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
 import { InsertAiRun, InsertEducationalResource, InsertPaper, InsertPaperSubmission, InsertResourceSubmission, InsertUser, aiRuns, educationalResources, paperSubmissions, papers, resourceSubmissions, savedItems, users } from "../drizzle/schema.js";
@@ -289,4 +289,41 @@ export async function recordAiRun(input: InsertAiRun) {
   const db = await getDb();
   if (!db) return;
   await db.insert(aiRuns).values(input);
+}
+
+export type LibraryFileItemType = "paper" | "resource";
+
+export async function getPublishedItemFile(itemType: LibraryFileItemType, id: number) {
+  const db = await getDb();
+  if (!db) return null;
+  if (itemType === "paper") {
+    const rows = await db
+      .select({ id: papers.id, title: papers.title, storageKey: papers.storageKey })
+      .from(papers)
+      .where(and(eq(papers.id, id), eq(papers.status, "published"), inArray(papers.rightsStatus, [...PUBLIC_RIGHTS_STATUSES]), isNotNull(papers.storageKey)))
+      .limit(1);
+    const item = rows[0];
+    return item?.storageKey ? { id: item.id, title: item.title, storageKey: item.storageKey } : null;
+  }
+  const rows = await db
+    .select({ id: educationalResources.id, title: educationalResources.title, storageKey: educationalResources.storageKey })
+    .from(educationalResources)
+    .where(and(eq(educationalResources.id, id), eq(educationalResources.status, "published"), inArray(educationalResources.rightsStatus, [...PUBLIC_RIGHTS_STATUSES]), isNotNull(educationalResources.storageKey)))
+    .limit(1);
+  const item = rows[0];
+  return item?.storageKey ? { id: item.id, title: item.title, storageKey: item.storageKey } : null;
+}
+
+export async function incrementItemCounter(itemType: LibraryFileItemType, id: number, kind: "view" | "download") {
+  const db = await getDb();
+  if (!db) return;
+  if (itemType === "paper") {
+    await db.update(papers)
+      .set(kind === "view" ? { viewCount: sql`${papers.viewCount} + 1` } : { downloadCount: sql`${papers.downloadCount} + 1` })
+      .where(eq(papers.id, id));
+    return;
+  }
+  await db.update(educationalResources)
+    .set(kind === "view" ? { viewCount: sql`${educationalResources.viewCount} + 1` } : { downloadCount: sql`${educationalResources.downloadCount} + 1` })
+    .where(eq(educationalResources.id, id));
 }

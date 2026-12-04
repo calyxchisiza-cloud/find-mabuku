@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ArrowLeft, BookOpen, Check, ExternalLink, FileText, Loader2, ShieldCheck, Upload, X } from "lucide-react";
+import { ArrowLeft, BookOpen, Check, ExternalLink, FileText, HardDrive, Loader2, ShieldCheck, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -90,6 +90,7 @@ export default function Admin() {
   const [message, setMessage] = useState("");
   const [upload, setUpload] = useState(defaultUpload);
   const submissions = trpc.admin.submissions.list.useQuery(undefined, { enabled: auth.user?.role === "admin", retry: false });
+  const storage = trpc.admin.storage.useQuery(undefined, { enabled: auth.user?.role === "admin", retry: false });
   const moderate = trpc.admin.submissions.moderate.useMutation({
     onSuccess: () => {
       setMessage("Moderation decision saved.");
@@ -178,6 +179,17 @@ export default function Admin() {
     <main className="container py-12">
       <div className="flex flex-col justify-between gap-4 border-b border-border pb-7 sm:flex-row sm:items-end"><div><p className="eyebrow">Private workspace</p><h1 className="mt-3 font-display text-3xl font-semibold tracking-tight">Review and publish papers</h1><p className="mt-3 max-w-xl text-sm leading-6 text-muted">Upload rights-cleared files directly, or check provenance, rights confirmation and metadata before approving a community submission.</p></div><div className="stat-pill"><span className="font-display text-2xl font-semibold text-green">{submissions.data?.length ?? 0}</span><span className="text-xs font-semibold uppercase tracking-wider text-muted">queue items</span></div></div>
       {message && <div className="mt-5 rounded-xl border border-green/20 bg-green/10 p-3 text-sm font-semibold text-green">{message}</div>}
+
+      {storage.data && (
+        <section className="mt-6 rounded-2xl border border-border bg-white p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3"><div className="paper-icon shrink-0"><HardDrive size={19} /></div><div><p className="eyebrow">Storage</p><p className="mt-1 text-sm font-semibold text-ink">{(storage.data.bytes / 1024 / 1024).toFixed(0)} MB of {(storage.data.limit / 1024 / 1024).toFixed(0)} MB used · {storage.data.objects} files</p></div></div>
+            <span className={`font-display text-2xl font-semibold ${storage.data.percent >= 90 ? "text-red-600" : storage.data.percent >= 75 ? "text-[#8b641c]" : "text-green"}`}>{storage.data.percent}%</span>
+          </div>
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-paper"><div className={`h-full transition-all ${storage.data.percent >= 90 ? "bg-red-500" : storage.data.percent >= 75 ? "bg-amber-500" : "bg-green"}`} style={{ width: `${Math.max(2, storage.data.percent)}%` }} /></div>
+          <p className="mt-2 text-xs leading-5 text-muted">New uploads pause automatically when the bucket is full, so the library can never lose files to a silent overflow. Backups are stored separately under private/backups.</p>
+        </section>
+      )}
 
       <section className="mt-8 rounded-2xl border border-border bg-white p-5 sm:p-7">
         <div className="flex items-start gap-3"><div className="paper-icon shrink-0"><Upload size={21} /></div><div><p className="eyebrow">Admin upload</p><h2 className="mt-2 font-display text-2xl font-semibold">Add a rights-cleared paper</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-muted">Published files are stored in public project storage and can be read in the website viewer. Use this form only when the selected rights status has been checked.</p></div></div>

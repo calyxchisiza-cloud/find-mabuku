@@ -2,6 +2,9 @@ import express from "express";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerAuthRoutes } from "./auth.js";
 import { publicPlatformScript } from "./publicConfig.js";
+import { registerSeoRoutes } from "./seo.js";
+import { registerCronRoutes } from "./cron.js";
+import { registerLibraryFileRoutes } from "./libraryFiles.js";
 import { registerStorageProxy } from "./storageProxy.js";
 import { appRouter } from "../routers.js";
 import { createContext } from "./context.js";
@@ -18,7 +21,10 @@ export function createApiApp() {
   });
 
   registerAuthRoutes(app);
+  registerSeoRoutes(app);
+  registerCronRoutes(app);
   registerStorageProxy(app);
+  registerLibraryFileRoutes(app);
   app.use("/api/trpc", createExpressMiddleware({ router: appRouter, createContext }));
 
   return app;

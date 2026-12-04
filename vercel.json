@@ -3,6 +3,7 @@
   "buildCommand": "pnpm build:static",
   "outputDirectory": "dist/public",
   "rewrites": [{ "source": "/(.*)", "destination": "/api" }],
+  "crons": [{ "path": "/api/cron/backup", "schedule": "0 2 * * *" }],
   "functions": {
     "api/index.ts": {
       "includeFiles": "dist/public/index.html"

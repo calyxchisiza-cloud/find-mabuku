@@ -43,7 +43,7 @@ export default function LibraryPage() {
               <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight sm:text-5xl">Everything you need to study.</h1>
               <p className="mt-4 max-w-2xl text-sm leading-7 text-muted">{items.length} hosted books, guides, syllabi and past papers. Search by title or subject, filter by form and year, then read in the site and save to your dashboard.</p>
               <div className="mt-5 flex flex-wrap gap-2">
-                {categories.filter((entry) => entry.id !== "all").map((entry) => (
+                {categories.filter((entry) => entry.id !== "all" && (counts.get(entry.id) ?? 0) > 0).map((entry) => (
                   <span key={entry.id} className="count-chip">{entry.label} <span className="text-green">{counts.get(entry.id) ?? 0}</span></span>
                 ))}
               </div>

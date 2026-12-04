@@ -4,9 +4,10 @@ import { invokeLLM } from "./_core/llm.js";
 import { clientIp, consume, limitFromEnv } from "./_core/rateLimit.js";
 import { COOKIE_NAME } from "../shared/const.js";
 import { getSessionCookieOptions } from "./_core/cookies.js";
+import { assertStorageHeadroom, getStorageUsage, storageLimitBytes } from "./_core/storageUsage.js";
 import { systemRouter } from "./_core/systemRouter.js";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc.js";
-import { createEducationalResource, createPaper, createResourceSubmission, createSubmission, getPaperSubmission, getResourceSubmission, listAllPapers, listAllResources, listMyUploads, listPublishedPapers, listPublishedResources, listResourceSubmissions, listSavedItemKeys, listSavedLibrary, listSubmissions, moderateResourceSubmission, moderateSubmission, recordAiRun, setPaperStatus, setResourceStatus, toggleSavedItem } from "./db.js";
+import { createEducationalResource, createPaper, createResourceSubmission, createSubmission, getPaperSubmission, getPublishedItemFile, getResourceSubmission, incrementItemCounter, listAllPapers, listAllResources, listMyUploads, listPublishedPapers, listPublishedResources, listResourceSubmissions, listSavedItemKeys, listSavedLibrary, listSubmissions, moderateResourceSubmission, moderateSubmission, recordAiRun, setPaperStatus, setResourceStatus, toggleSavedItem } from "./db.js";
 import { storageGetSignedUrl, storagePutPrivate, storagePutPublic } from "./storage.js";
 
 const paperTypeSchema = z.enum(["question_paper", "answer_key", "marking_scheme", "mock_paper", "study_notes"]);
@@ -130,6 +131,7 @@ export const appRouter = router({
         if (!["application/pdf", "image/jpeg", "image/png"].includes(mime)) throw new Error("Only PDF, JPG, and PNG files are accepted.");
         const buffer = Buffer.from(input.fileBase64, "base64");
         if (buffer.length > 30 * 1024 * 1024) throw new Error("Files must be 30 MB or smaller.");
+        await assertStorageHeadroom(buffer.length);
         const stored = await storagePutPrivate(`submissions/${Date.now()}-${input.fileName ?? "paper"}`, buffer, mime);
         storageKey = stored.key;
       }
@@ -143,6 +145,11 @@ export const appRouter = router({
   }),
 
   library: router({
+    recordView: publicProcedure.input(z.object({ itemType: z.enum(["paper", "resource"]), itemId: z.number().int().positive() })).mutation(async ({ input }) => {
+      const item = await getPublishedItemFile(input.itemType, input.itemId);
+      if (item) await incrementItemCounter(input.itemType, input.itemId, "view");
+      return { ok: Boolean(item) } as const;
+    }),
     saved: router({
       list: protectedProcedure.query(({ ctx }) => listSavedLibrary(ctx.user.id)),
       keys: protectedProcedure.query(({ ctx }) => listSavedItemKeys(ctx.user.id)),
@@ -180,6 +187,7 @@ export const appRouter = router({
         if (!["application/pdf", "image/jpeg", "image/png"].includes(mime)) throw new Error("Only PDF, JPG, and PNG files are accepted.");
         const buffer = Buffer.from(input.fileBase64, "base64");
         if (buffer.length > 30 * 1024 * 1024) throw new Error("Files must be 30 MB or smaller.");
+        await assertStorageHeadroom(buffer.length);
         const safeName = (input.fileName ?? "book").replace(/[^a-zA-Z0-9._-]/g, "-").slice(-180) || "book";
         const stored = await storagePutPrivate(`submissions/book-${Date.now()}-${safeName}`, buffer, mime);
         storageKey = stored.key;
@@ -244,6 +252,11 @@ export const appRouter = router({
   }),
 
   admin: router({
+    storage: adminProcedure.query(async () => {
+      const usage = await getStorageUsage(true);
+      const limit = storageLimitBytes();
+      return { bytes: usage.bytes, objects: usage.objects, limit, percent: Math.min(100, Math.round((usage.bytes / limit) * 100)) };
+    }),
     submissions: router({
       list: adminProcedure.query(() => listSubmissions()),
       fileUrl: adminProcedure.input(z.object({ id: z.number().int().positive() })).query(async ({ input }) => {
@@ -268,6 +281,7 @@ export const appRouter = router({
       create: adminProcedure.input(z.object({ title: z.string().min(3), qualification: qualificationSchema, form: z.string(), subject: z.string(), year: z.number().int(), paperType: paperTypeSchema, sourceUrl: z.string().url().optional(), sourceLabel: z.string().optional(), storageKey: z.string().optional(), rightsStatus: z.enum(["link_only", "permission_cleared", "user_owned", "public_domain", "pending_review", "rejected"]), status: z.enum(["draft", "published", "pending", "rejected"]), description: z.string().optional() })).mutation(({ input, ctx }) => createPaper({ ...input, uploaderUserId: ctx.user.id, sourceUrl: input.sourceUrl ?? null, sourceLabel: input.sourceLabel ?? null, storageKey: input.storageKey ?? null, description: input.description ?? null })),
       upload: adminProcedure.input(z.object({ title: z.string().min(3).max(255), qualification: qualificationSchema, form: z.string().min(1).max(32), subject: z.string().min(2).max(120), year: z.number().int().min(1950).max(2100), paperType: paperTypeSchema, sourceUrl: z.string().url().max(1000).optional().or(z.literal("")), sourceLabel: z.string().max(255).optional(), description: z.string().max(5000).optional(), rightsStatus: z.enum(["permission_cleared", "user_owned", "public_domain"]), fileName: z.string().max(255), mimeType: z.enum(["application/pdf", "image/jpeg", "image/png"]), fileBase64: z.string().max(45_000_000) })).mutation(async ({ input, ctx }) => {
         if (Buffer.byteLength(input.fileBase64, "base64") > 30 * 1024 * 1024) throw new Error("Files must be 30 MB or smaller.");
+        await assertStorageHeadroom(Buffer.byteLength(input.fileBase64, "base64"));
         const safeName = input.fileName.replace(/[^a-zA-Z0-9._-]/g, "-").slice(-180) || "paper";
         const stored = await storagePutPublic(`papers/${Date.now()}-${safeName}`, Buffer.from(input.fileBase64, "base64"), input.mimeType);
         return createPaper({ title: input.title, qualification: input.qualification, form: input.form, subject: input.subject, year: input.year, paperType: input.paperType, sourceUrl: input.sourceUrl || null, sourceLabel: input.sourceLabel || "Admin upload", storageKey: stored.key, rightsStatus: input.rightsStatus, status: "published", description: input.description || null, uploaderUserId: ctx.user.id });
@@ -295,6 +309,7 @@ export const appRouter = router({
         fileBase64: z.string().max(45_000_000),
       })).mutation(async ({ input, ctx }) => {
         if (Buffer.byteLength(input.fileBase64, "base64") > 30 * 1024 * 1024) throw new Error("Files must be 30 MB or smaller.");
+        await assertStorageHeadroom(Buffer.byteLength(input.fileBase64, "base64"));
         const safeName = input.fileName.replace(/[^a-zA-Z0-9._-]/g, "-").slice(-180) || "resource";
         const stored = await storagePutPublic(`resources/${Date.now()}-${safeName}`, Buffer.from(input.fileBase64, "base64"), input.mimeType);
         return createEducationalResource({

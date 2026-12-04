@@ -69,6 +69,11 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
   const formOptions = useMemo(() => Array.from(new Set(["Form 1", "Form 2", "Form 3", "Form 4", ...items.map((item) => item.form).filter((value) => value && !/^Forms?\s+\d/i.test(value))])), [items]);
   const subjectOptions = useMemo(() => Array.from(new Set(items.map((item) => item.subject).filter(Boolean))).sort(), [items]);
   const yearOptions = useMemo(() => Array.from(new Set(items.map((item) => item.year).filter((value): value is number => Number.isInteger(value) && Number(value) > 0))).sort((a, b) => b - a), [items]);
+  const visibleCategories = useMemo(() => {
+    const counts = new Map<CategoryId, number>();
+    for (const item of items) counts.set(item.category, (counts.get(item.category) ?? 0) + 1);
+    return categories.filter((item) => item.id === "all" || item.id === category || (counts.get(item.id) ?? 0) > 0);
+  }, [items, category]);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -127,7 +132,7 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
       </div>
 
       <div className="mt-6 flex items-center gap-2 overflow-x-auto pb-1">
-        {categories.map((item) => (
+        {visibleCategories.map((item) => (
           <button key={item.id} onClick={() => setCategory(item.id)} className={`filter-chip ${category === item.id ? "active" : ""}`}>{item.label}</button>
         ))}
       </div>

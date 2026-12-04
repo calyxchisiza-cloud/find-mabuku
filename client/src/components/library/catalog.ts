@@ -75,6 +75,8 @@ export type LibraryItem = {
   sourceLabel: string | null;
   storageKey: string | null;
   rightsStatus: string;
+  viewCount: number;
+  downloadCount: number;
   createdAt: string;
 };
 
@@ -88,7 +90,20 @@ function categoryForResource(resourceType: string): CategoryId {
 }
 
 export function readerUrl(item: LibraryItem) {
-  return item.storageKey?.startsWith("public/") ? `/manus-storage/${item.storageKey}` : item.sourceUrl ?? "";
+  return item.storageKey?.startsWith("public/") ? `/api/library/${item.itemType}/${item.id}/file` : item.sourceUrl ?? "";
+}
+
+export function downloadUrl(item: LibraryItem) {
+  return item.storageKey?.startsWith("public/") ? `/api/library/${item.itemType}/${item.id}/download` : null;
+}
+
+export function hostedIsPdf(item: LibraryItem) {
+  return Boolean(item.storageKey?.startsWith("public/") && item.storageKey.toLowerCase().endsWith(".pdf"));
+}
+
+export function formatCount(value: number) {
+  if (!Number.isFinite(value) || value <= 0) return "0";
+  return new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(value);
 }
 
 export function coverUrl(item: LibraryItem) {
@@ -150,6 +165,8 @@ type PaperRow = {
   sourceLabel: string | null;
   storageKey: string | null;
   rightsStatus: string;
+  viewCount: number;
+  downloadCount: number;
   createdAt: Date | string;
 };
 
@@ -168,6 +185,8 @@ type ResourceRow = {
   sourceLabel: string | null;
   storageKey: string | null;
   rightsStatus: string;
+  viewCount: number;
+  downloadCount: number;
   createdAt: Date | string;
 };
 
@@ -190,6 +209,8 @@ export function paperToItem(paper: PaperRow): LibraryItem {
     sourceLabel: paper.sourceLabel,
     storageKey: paper.storageKey,
     rightsStatus: paper.rightsStatus,
+    viewCount: paper.viewCount,
+    downloadCount: paper.downloadCount,
     createdAt: String(paper.createdAt),
   };
 }
@@ -213,6 +234,8 @@ export function resourceToItem(resource: ResourceRow): LibraryItem {
     sourceLabel: resource.sourceLabel,
     storageKey: resource.storageKey,
     rightsStatus: resource.rightsStatus,
+    viewCount: resource.viewCount,
+    downloadCount: resource.downloadCount,
     createdAt: String(resource.createdAt),
   };
 }

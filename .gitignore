@@ -128,3 +128,5 @@ storage/
 
 .vercel
 .env*
+
+.owner-account.txt

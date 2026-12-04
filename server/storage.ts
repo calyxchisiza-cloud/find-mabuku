@@ -5,9 +5,9 @@
 //   persist only the object key in DB and issue short-lived signed URLs via storageGetSignedUrl(key, 300)
 //   after authenticating & authorizing the end-user in your backend.
 
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { ENV } from "./_core/env.js";
 
@@ -335,3 +335,54 @@ export async function storageRead(relKey: string): Promise<Buffer> {
   if (!response.ok) throw new Error(`Storage read failed (${response.status})`);
   return Buffer.from(await response.arrayBuffer());
 }
+
+export type StorageObject = { key: string; size: number; lastModified: Date | null };
+
+async function walkLocal(dir: string, prefix: string): Promise<StorageObject[]> {
+  const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+  const nested = await Promise.all(entries.map(async (entry): Promise<StorageObject[]> => {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) return walkLocal(full, `${prefix}${entry.name}/`);
+    const size = await stat(full).then((info) => info.size).catch(() => 0);
+    return [{ key: `${prefix}${entry.name}`, size, lastModified: null }];
+  }));
+  return nested.flat();
+}
+
+/** List stored objects under a prefix (used by backups and storage reports). */
+export async function storageList(prefix: string): Promise<StorageObject[]> {
+  const normalized = normalizeKey(prefix);
+  if (storageDriver() === "local") {
+    return walkLocal(localStoragePath(normalized), normalized);
+  }
+  const s3 = activeS3();
+  if (!s3) return [];
+  const objects: StorageObject[] = [];
+  let token: string | undefined;
+  do {
+    const page = await (s3.client as any).send(new ListObjectsV2Command({
+      Bucket: s3.bucket,
+      Prefix: normalized,
+      ContinuationToken: token,
+      MaxKeys: 1000,
+    })) as { Contents?: Array<{ Key?: string; Size?: number; LastModified?: Date }>; NextContinuationToken?: string; IsTruncated?: boolean };
+    for (const entry of page.Contents ?? []) {
+      if (!entry.Key) continue;
+      objects.push({ key: entry.Key, size: entry.Size ?? 0, lastModified: entry.LastModified ?? null });
+    }
+    token = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (token);
+  return objects;
+}
+
+export async function storageDelete(relKey: string): Promise<void> {
+  const key = normalizeKey(relKey);
+  if (storageDriver() === "local") {
+    await unlink(localStoragePath(key)).catch(() => undefined);
+    return;
+  }
+  const s3 = activeS3();
+  if (!s3) return;
+  await (s3.client as any).send(new DeleteObjectCommand({ Bucket: s3.bucket, Key: key }));
+}
+

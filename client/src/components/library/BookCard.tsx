@@ -1,7 +1,7 @@
-import { ArrowUpRight, Bookmark, BookmarkCheck, Share2 } from "lucide-react";
+import { ArrowUpRight, Bookmark, BookmarkCheck, Download, Eye, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CoverImage } from "./CoverImage";
-import { coverTone, initials, type LibraryItem } from "./catalog";
+import { coverTone, formatCount, initials, type LibraryItem } from "./catalog";
 
 export function BookCard({ item, saved, onOpen, onToggleSave, onShare }: { item: LibraryItem; saved?: boolean; onOpen: (item: LibraryItem) => void; onToggleSave: (item: LibraryItem) => void; onShare: (item: LibraryItem) => void }) {
   const meta = [item.form, item.year ? String(item.year) : null].filter(Boolean).join(" · ");
@@ -21,6 +21,10 @@ export function BookCard({ item, saved, onOpen, onToggleSave, onShare }: { item:
         <h3 className="line-clamp-2 font-display text-[15px] font-semibold leading-snug text-ink">{item.title}</h3>
         <p className="mt-1 text-[11px] font-semibold uppercase tracking-[.1em] text-muted">{meta || item.subject}</p>
         {(item.publisher || item.curriculum) && <p className="mt-0.5 line-clamp-1 text-[11px] text-muted">{item.publisher ?? item.curriculum}</p>}
+        <div className="book-stats mt-1">
+          <span className="inline-flex items-center gap-1" title={`${item.viewCount} views`}><Eye size={11} /> {formatCount(item.viewCount)}</span>
+          <span className="inline-flex items-center gap-1" title={`${item.downloadCount} downloads`}><Download size={11} /> {formatCount(item.downloadCount)}</span>
+        </div>
         <div className="mt-auto flex items-center gap-1.5 pt-3">
           <Button size="sm" onClick={() => onOpen(item)} className="flex-1 bg-ink text-white hover:bg-ink/90">Open <ArrowUpRight size={14} /></Button>
           <button type="button" onClick={() => onToggleSave(item)} aria-label={saved ? `Remove ${item.title} from saved` : `Save ${item.title}`} title={saved ? "Saved" : "Save to dashboard"} className={`book-action ${saved ? "book-action-saved" : ""}`}>

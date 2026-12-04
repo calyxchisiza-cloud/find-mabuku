@@ -217,8 +217,13 @@
   /* Modals */
   .modal-card { @apply rounded-t-3xl bg-white p-6 shadow-2xl sm:rounded-3xl sm:p-8; }
   .reader-modal { @apply rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-7; }
-  .reader-frame { @apply h-[58vh] overflow-hidden rounded-2xl border border-border bg-[#eef0eb]; }
-  .reader-frame iframe { @apply h-full w-full border-0; }
+  .pdf-viewer { @apply overflow-hidden rounded-2xl border border-border bg-white; }
+  .pdf-toolbar { @apply flex items-center justify-between gap-2 border-b border-border bg-paper px-2.5 py-1.5; }
+  .pdf-canvas-wrap { @apply h-[62vh] overflow-auto bg-[#eef0eb] p-4; }
+  .pdf-stage { @apply flex h-full flex-col items-center justify-center p-6; }
+  .pdf-page-input { @apply w-12 rounded-lg border border-border bg-white px-2 py-1 text-center text-xs font-semibold text-ink outline-none transition focus:border-green; }
+  .reader-image { @apply flex max-h-[62vh] items-center justify-center overflow-auto rounded-2xl border border-border bg-[#eef0eb] p-4; }
+  .book-stats { @apply flex items-center gap-3 text-[11px] font-semibold text-muted; }
   .field-label { @apply block text-xs font-bold uppercase tracking-[.12em] text-ink; }
   .field-label input, .field-label select, .field-label textarea { @apply mt-2 w-full rounded-xl border border-border bg-white px-3 py-2.5 text-sm font-normal tracking-normal text-ink outline-none transition placeholder:text-muted/60 focus:border-green focus:ring-4 focus:ring-green/10; }
   .field-label textarea { resize: vertical; }
