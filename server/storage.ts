@@ -325,7 +325,8 @@ export async function storageRead(relKey: string): Promise<Buffer> {
 
   const s3 = activeS3();
   if (s3) {
-    const object = await s3.client.send(new GetObjectCommand({ Bucket: s3.bucket, Key: key }));
+    const command = new GetObjectCommand({ Bucket: s3.bucket, Key: key });
+    const object = await s3.client.send(command);
     if (!object.Body) throw new Error(`Storage object ${key} has no body`);
     return Buffer.from(await object.Body.transformToByteArray());
   }

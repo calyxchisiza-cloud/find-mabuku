@@ -6,7 +6,7 @@ const app = createApiApp();
 // Vercel serves static files (assets, covers, images, brand) from dist/public
 // before applying the catch-all rewrite, so only API calls and client routes
 // reach this function.
-app.use((req, res, next) => {
+app.use((req, res, next: () => void) => {
   if (req.method !== "GET" || req.path.startsWith("/api/") || req.path.startsWith("/manus-storage/")) {
     next();
     return;
