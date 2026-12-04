@@ -1,9 +1,9 @@
 import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
-import { InsertAiRun, InsertEducationalResource, InsertPaper, InsertPaperSubmission, InsertResourceSubmission, InsertUser, aiRuns, educationalResources, paperSubmissions, papers, resourceSubmissions, savedItems, users } from "../drizzle/schema";
-import { ENV } from './_core/env';
-import { storagePutPublic, storageRead } from "./storage";
+import { InsertAiRun, InsertEducationalResource, InsertPaper, InsertPaperSubmission, InsertResourceSubmission, InsertUser, aiRuns, educationalResources, paperSubmissions, papers, resourceSubmissions, savedItems, users } from "../drizzle/schema.js";
+import { ENV } from './_core/env.js';
+import { storagePutPublic, storageRead } from "./storage.js";
 
 const IDLE_TIMEOUT_MS = 240_000;
 const CONNECTION_LOST_CODES = new Set(["PROTOCOL_CONNECTION_LOST", "ECONNRESET", "EPIPE"]);

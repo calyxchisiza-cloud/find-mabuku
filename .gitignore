@@ -106,6 +106,9 @@ temp/
 .tmp-*
 .manus-logs/
 
+# Vercel project metadata
+.vercel/
+
 # Database
 *.db
 *.sqlite
@@ -122,3 +125,6 @@ imports/
 
 # Locally hosted library files
 storage/
+
+.vercel
+.env*

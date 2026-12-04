@@ -1,5 +1,5 @@
 import path from "node:path";
-import { createApiApp } from "../server/_core/api";
+import { createApiApp } from "../server/_core/api.js";
 
 const app = createApiApp();
 

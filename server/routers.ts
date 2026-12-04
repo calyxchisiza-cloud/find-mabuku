@@ -1,13 +1,13 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { invokeLLM } from "./_core/llm";
-import { clientIp, consume, limitFromEnv } from "./_core/rateLimit";
-import { COOKIE_NAME } from "../shared/const";
-import { getSessionCookieOptions } from "./_core/cookies";
-import { systemRouter } from "./_core/systemRouter";
-import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
-import { createEducationalResource, createPaper, createResourceSubmission, createSubmission, getPaperSubmission, getResourceSubmission, listAllPapers, listAllResources, listMyUploads, listPublishedPapers, listPublishedResources, listResourceSubmissions, listSavedItemKeys, listSavedLibrary, listSubmissions, moderateResourceSubmission, moderateSubmission, recordAiRun, setPaperStatus, setResourceStatus, toggleSavedItem } from "./db";
-import { storageGetSignedUrl, storagePutPrivate, storagePutPublic } from "./storage";
+import { invokeLLM } from "./_core/llm.js";
+import { clientIp, consume, limitFromEnv } from "./_core/rateLimit.js";
+import { COOKIE_NAME } from "../shared/const.js";
+import { getSessionCookieOptions } from "./_core/cookies.js";
+import { systemRouter } from "./_core/systemRouter.js";
+import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc.js";
+import { createEducationalResource, createPaper, createResourceSubmission, createSubmission, getPaperSubmission, getResourceSubmission, listAllPapers, listAllResources, listMyUploads, listPublishedPapers, listPublishedResources, listResourceSubmissions, listSavedItemKeys, listSavedLibrary, listSubmissions, moderateResourceSubmission, moderateSubmission, recordAiRun, setPaperStatus, setResourceStatus, toggleSavedItem } from "./db.js";
+import { storageGetSignedUrl, storagePutPrivate, storagePutPublic } from "./storage.js";
 
 const paperTypeSchema = z.enum(["question_paper", "answer_key", "marking_scheme", "mock_paper", "study_notes"]);
 const qualificationSchema = z.string().min(1).max(120);

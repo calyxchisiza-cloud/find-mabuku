@@ -1,5 +1,5 @@
 import type { Express } from "express";
-import { localStoragePath, storageDriver, storageGetSignedUrl } from "../storage";
+import { localStoragePath, storageDriver, storageGetSignedUrl } from "../storage.js";
 
 export function isStorageGatewayKeyAllowed(rawKey: string, modeRaw: string | undefined): boolean {
   if (!rawKey) return false;

@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { createServer } from "http";
-import { createApiApp } from "./api";
-import { serveStatic, setupVite } from "./vite";
+import { createApiApp } from "./api.js";
+import { serveStatic, setupVite } from "./vite.js";
 
 async function startServer() {
   const app = createApiApp();

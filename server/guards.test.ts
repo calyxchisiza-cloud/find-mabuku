@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { appRouter } from "./routers";
-import { isStorageGatewayKeyAllowed } from "./_core/storageProxy";
-import { consume, limitFromEnv, resetRateLimits } from "./_core/rateLimit";
-import type { TrpcContext } from "./_core/context";
+import { appRouter } from "./routers.js";
+import { isStorageGatewayKeyAllowed } from "./_core/storageProxy.js";
+import { consume, limitFromEnv, resetRateLimits } from "./_core/rateLimit.js";
+import type { TrpcContext } from "./_core/context.js";
 
 afterEach(() => { vi.unstubAllEnvs(); });
 

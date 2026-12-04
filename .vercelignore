@@ -1,0 +1,8 @@
+.git
+.vercel
+.tmp-*
+.manus-logs
+dist
+node_modules
+imports
+storage
