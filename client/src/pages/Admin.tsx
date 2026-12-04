@@ -1,9 +1,9 @@
 import { useRef, useState } from "react";
 import { ArrowLeft, BookOpen, Check, ExternalLink, FileText, Loader2, ShieldCheck, Upload, X } from "lucide-react";
 import { toast } from "sonner";
+import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/_core/hooks/useAuth";
-import { startLogin } from "@/const";
 import { trpc } from "@/lib/trpc";
 
 const labels: Record<string, string> = {
@@ -85,9 +85,9 @@ function AdminFileLink({ kind, id }: { kind: "paper" | "resource"; id: number })
 
 export default function Admin() {
   const auth = useAuth();
+  const [, setLocation] = useLocation();
   const fileRef = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState("");
-  const [authError, setAuthError] = useState("");
   const [upload, setUpload] = useState(defaultUpload);
   const submissions = trpc.admin.submissions.list.useQuery(undefined, { enabled: auth.user?.role === "admin", retry: false });
   const moderate = trpc.admin.submissions.moderate.useMutation({
@@ -170,7 +170,7 @@ export default function Admin() {
   };
 
   if (auth.loading) return <div className="flex min-h-screen items-center justify-center bg-paper text-muted"><Loader2 className="animate-spin" /></div>;
-  if (!auth.user) return <div className="flex min-h-screen items-center justify-center bg-paper p-6"><div className="w-full max-w-md rounded-2xl border border-border bg-white p-8 text-center"><ShieldCheck className="mx-auto text-green" size={36} /><h1 className="mt-4 font-display text-2xl font-semibold text-ink">Moderator sign-in required</h1><p className="mt-3 text-sm leading-6 text-muted">This area is only for the website moderator. Public learners can browse, save and share without an account.</p>{authError && <p className="mt-4 rounded-xl bg-red-50 p-3 text-left text-xs font-semibold leading-5 text-red-600">{authError}</p>}<Button className="mt-6 w-full bg-green text-white hover:bg-green/90" onClick={() => { setAuthError(""); try { startLogin(); } catch { setAuthError("Sign-in is not configured on this preview yet. Add MANUS_OAUTH_CLIENT_ID and MANUS_OAUTH_CLIENT_SECRET to .env, then restart the server."); } }}>Sign in as moderator</Button><Button asChild variant="outline" className="mt-2 w-full"><a href="/">Return home</a></Button></div></div>;
+  if (!auth.user) return <div className="flex min-h-screen items-center justify-center bg-paper p-6"><div className="w-full max-w-md rounded-2xl border border-border bg-white p-8 text-center"><ShieldCheck className="mx-auto text-green" size={36} /><h1 className="mt-4 font-display text-2xl font-semibold text-ink">Moderator sign-in required</h1><p className="mt-3 text-sm leading-6 text-muted">This area is only for the website moderator. Public learners can browse, save and share without an account.</p><Button className="mt-6 w-full bg-green text-white hover:bg-green/90" onClick={() => setLocation("/signin?returnTo=/admin")}>Sign in as moderator</Button><Button asChild variant="outline" className="mt-2 w-full"><a href="/">Return home</a></Button></div></div>;
   if (auth.user.role !== "admin") return <div className="flex min-h-screen items-center justify-center bg-paper p-6"><div className="max-w-md rounded-2xl border border-border bg-white p-8 text-center"><ShieldCheck className="mx-auto text-green" size={36} /><h1 className="mt-4 font-display text-2xl font-semibold text-ink">Admin access required</h1><p className="mt-3 text-sm leading-6 text-muted">This area is only for the website moderator. Public learners can submit papers anonymously from the home page.</p><Button asChild className="mt-6 bg-ink text-white"><a href="/">Return home</a></Button></div></div>;
 
   return <div className="min-h-screen bg-paper text-ink">

@@ -1,10 +1,8 @@
 import { useState } from "react";
 import { ChevronDown, LayoutDashboard, LogIn, Menu, Plus, Search, Sparkles, X } from "lucide-react";
-import { toast } from "sonner";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/_core/hooks/useAuth";
-import { startLogin } from "@/const";
 import { categories, formSections } from "@/components/library/catalog";
 import { SubmitBookModal } from "@/components/library/SubmitBookModal";
 
@@ -23,11 +21,9 @@ export function SiteHeader() {
   const [query, setQuery] = useState("");
 
   const signIn = () => {
-    try {
-      startLogin();
-    } catch {
-      toast.error("Sign-in is not configured on this preview yet.");
-    }
+    setOpen(false);
+    const returnTo = location + (typeof window === "undefined" ? "" : window.location.search);
+    setLocation(`/signin?returnTo=${encodeURIComponent(returnTo)}`);
   };
 
   const submitSearch = (event: React.FormEvent) => {

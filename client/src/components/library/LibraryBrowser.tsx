@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { Loader2, Search, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
+import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/_core/hooks/useAuth";
-import { startLogin } from "@/const";
 import { trpc } from "@/lib/trpc";
 import { BookCard } from "./BookCard";
 import { categories, formMatches, searchHaystack, useLibraryCatalog, type CategoryId, type LibraryItem } from "./catalog";
@@ -20,6 +20,7 @@ const sortOptions = [
 export function LibraryBrowser({ initialQuery, initialCategory, initialForm, initialItem }: { initialQuery?: string; initialCategory?: CategoryId; initialForm?: string; initialItem?: string | null }) {
   const { user } = useAuth();
   const utils = trpc.useUtils();
+  const [, navigate] = useLocation();
   const { items, isLoading, error } = useLibraryCatalog();
 
   const [category, setCategory] = useState<CategoryId>(initialCategory ?? "all");
@@ -99,11 +100,7 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
 
   const requireSignIn = () => {
     toast("Sign in to save resources to your dashboard.");
-    try {
-      startLogin();
-    } catch {
-      toast.error("Accounts are not configured on this preview yet.");
-    }
+    navigate(`/signin?returnTo=${encodeURIComponent("/library")}`);
   };
 
   const handleToggleSave = (item: LibraryItem) => {

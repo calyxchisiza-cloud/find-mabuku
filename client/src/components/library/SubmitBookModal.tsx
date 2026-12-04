@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
 import { BookOpen, Check, Loader2, Send, Upload, X } from "lucide-react";
+import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/_core/hooks/useAuth";
-import { startLogin } from "@/const";
 import { trpc } from "@/lib/trpc";
 import { resourceTypeLabels } from "./catalog";
 import { ModalShell } from "./ModalShell";
@@ -34,6 +34,7 @@ function readFileAsDataUrl(file: File): Promise<string> {
 
 export function SubmitBookModal({ onClose }: { onClose: () => void }) {
   const { user } = useAuth();
+  const [, setLocation] = useLocation();
   const fileRef = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState(emptyForm);
   const [fileName, setFileName] = useState("");
@@ -85,8 +86,8 @@ export function SubmitBookModal({ onClose }: { onClose: () => void }) {
         <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-green/10 text-green"><Upload size={26} /></div>
         <h2 id="submit-book-title" className="mt-5 text-center font-display text-2xl font-semibold text-ink">Sign in to add a book</h2>
         <p className="mt-3 text-center text-sm leading-6 text-muted">Browsing and reading stay open to everyone. An account is only needed to upload material, track moderation and save resources.</p>
-        <Button className="mt-6 w-full bg-green text-white hover:bg-green/90" onClick={() => { try { startLogin(); } catch { /* preview without OAuth */ } }}>Sign in to continue</Button>
-        <p className="mt-3 text-center text-xs text-muted">Accounts are not configured on this preview until Manus OAuth keys are set.</p>
+        <Button className="mt-6 w-full bg-green text-white hover:bg-green/90" onClick={() => setLocation(`/signin?returnTo=${encodeURIComponent("/library")}`)}>Sign in to continue</Button>
+        <p className="mt-3 text-center text-xs text-muted">Accounts are free and take less than a minute.</p>
       </ModalShell>
     );
   }

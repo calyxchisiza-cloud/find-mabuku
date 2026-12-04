@@ -30,13 +30,22 @@ export function AiStudyLab() {
 
   const run = async () => {
     setResult(null);
-    if (mode === "pack") await studyPack.mutateAsync({ qualification, form, subject, topic: topic || undefined, questionCount: 5 });
-    if (mode === "predict") await predict.mutateAsync({ qualification, form, subject, evidence });
-    if (mode === "scan" && scanFile) {
-      const imageDataUrl = await readFileAsDataUrl(scanFile);
-      await scan.mutateAsync({ qualification, form, subject, imageDataUrl });
+    try {
+      if (mode === "pack") await studyPack.mutateAsync({ qualification, form, subject, topic: topic || undefined, questionCount: 5 });
+      if (mode === "predict") await predict.mutateAsync({ qualification, form, subject, evidence });
+      if (mode === "scan" && scanFile) {
+        const imageDataUrl = await readFileAsDataUrl(scanFile);
+        await scan.mutateAsync({ qualification, form, subject, imageDataUrl });
+      }
+    } catch {
+      // The mutation error state renders the message below.
     }
   };
+
+  const error = studyPack.error ?? predict.error ?? scan.error;
+  const errorMessage = error?.message.includes("not configured")
+    ? "The AI study lab isn't switched on yet. Please try again later."
+    : error?.message;
 
   return (
     <div className="grid gap-10 lg:grid-cols-[.7fr_1.3fr] lg:items-start">
@@ -68,7 +77,7 @@ export function AiStudyLab() {
         <Button onClick={run} disabled={busy || (mode === "scan" && !scanFile) || (mode === "predict" && evidence.length < 30)} className="mt-5 bg-ink text-white hover:bg-ink/90">
           {busy ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />} {busy ? "Working..." : mode === "pack" ? "Create practice pack" : mode === "predict" ? "Build pattern guide" : "Scan and explain"}
         </Button>
-        {(studyPack.error || predict.error || scan.error) && <p className="mt-4 text-sm font-semibold text-red-600">{(studyPack.error ?? predict.error ?? scan.error)?.message}</p>}
+        {errorMessage && <p className="mt-4 text-sm font-semibold text-red-600">{errorMessage}</p>}
 
         {result && mode === "pack" && <div className="ai-result mt-6"><p className="eyebrow">Focus areas</p><div className="mt-3 flex flex-wrap gap-2">{(result as { focusAreas: string[] }).focusAreas.map((item) => <span key={item} className="rounded-full bg-green/10 px-3 py-1 text-xs font-semibold text-green">{item}</span>)}</div><div className="mt-5 space-y-3">{(result as { questions: Array<{ question: string; answer: string; explanation: string; difficulty: string }> }).questions.map((item, index) => <div key={index} className="rounded-xl border border-border bg-white p-4"><div className="flex items-start justify-between gap-4"><p className="font-semibold text-ink">{index + 1}. {item.question}</p><span className="text-[10px] font-bold uppercase tracking-wider text-muted">{item.difficulty}</span></div><p className="mt-3 text-sm font-semibold text-green">Answer: {item.answer}</p><p className="mt-1 text-sm leading-6 text-muted">{item.explanation}</p></div>)}</div></div>}
         {result && mode === "predict" && <div className="ai-result mt-6"><p className="eyebrow">Areas to practise</p><div className="mt-4 space-y-3">{(result as { topics: Array<{ topic: string; whyItMatters: string; practiceQuestion: string }> }).topics.map((item) => <div key={item.topic} className="rounded-xl border border-border bg-white p-4"><p className="font-semibold text-ink">{item.topic}</p><p className="mt-1 text-sm leading-6 text-muted">{item.whyItMatters}</p><p className="mt-2 text-sm font-semibold text-green">Try: {item.practiceQuestion}</p></div>)}</div></div>}

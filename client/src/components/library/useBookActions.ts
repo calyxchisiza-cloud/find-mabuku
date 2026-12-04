@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { toast } from "sonner";
+import { useLocation } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
-import { startLogin } from "@/const";
 import { trpc } from "@/lib/trpc";
 import type { LibraryItem } from "./catalog";
 
 export function useBookActions() {
   const { user } = useAuth();
   const utils = trpc.useUtils();
+  const [, navigate] = useLocation();
   const keysQuery = trpc.library.saved.keys.useQuery(undefined, { enabled: Boolean(user), retry: false });
   const savedKeys = new Set(keysQuery.data ?? []);
   const [selected, setSelected] = useState<LibraryItem | null>(null);
@@ -25,11 +26,7 @@ export function useBookActions() {
   const handleToggleSave = (item: LibraryItem) => {
     if (!user) {
       toast("Sign in to save resources to your dashboard.");
-      try {
-        startLogin();
-      } catch {
-        toast.error("Accounts are not configured on this preview yet.");
-      }
+      navigate(`/signin?returnTo=${encodeURIComponent("/library")}`);
       return;
     }
     toggleSave.mutate({ itemType: item.itemType, itemId: item.id });

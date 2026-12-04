@@ -149,21 +149,18 @@ function vitePluginManusDebugCollector(): Plugin {
   };
 }
 
-// Static development and static publishing use the same public-value whitelist
-// as Express. Runtime-only secrets never enter the browser bundle. Express keeps
-// serving this path dynamically when the application server is selected.
+// Static development uses the same public-value whitelist as Express.
+// The file is served dynamically so runtime env changes take effect without a
+// rebuild (in production Express/`api/index.ts` owns this route).
 function vitePluginPublicPlatformConfig(): Plugin {
   return {
-    name: "manus-public-platform-config",
+    name: "find-mabuku-public-platform-config",
     configureServer(server) {
       server.middlewares.use("/api/platform/config.js", (_req, res) => {
         res.setHeader("Content-Type", "application/javascript");
         res.setHeader("Cache-Control", "no-store");
         res.end(publicPlatformScript());
       });
-    },
-    generateBundle() {
-      this.emitFile({ type: "asset", fileName: "api/platform/config.js", source: publicPlatformScript() });
     },
   };
 }

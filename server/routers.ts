@@ -60,13 +60,12 @@ const scanSchema = {
 } as const;
 
 function getResultText(result: Awaited<ReturnType<typeof invokeLLM>>) {
-  const content = result.choices[0]?.message?.content;
-  if (typeof content === "string") return content;
-  return Array.isArray(content) ? content.map(part => "text" in part ? part.text : "").join("\n") : "";
+  return result.choices[0]?.message.content ?? "";
 }
 
 function parseJsonResult<T>(result: Awaited<ReturnType<typeof invokeLLM>>): T {
-  const text = getResultText(result);
+  const raw = getResultText(result).trim();
+  const text = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
   try { return JSON.parse(text) as T; }
   catch { throw new Error("The AI returned an unreadable result. Please try again."); }
 }
@@ -209,7 +208,7 @@ export const appRouter = router({
     studyPack: publicProcedure.input(z.object({ qualification: z.string().min(1).max(120), form: z.string().min(1), subject: z.string().min(2), topic: z.string().max(200).optional(), questionCount: z.number().int().min(3).max(10).default(5) })).mutation(async ({ input, ctx }) => {
       enforceRateLimit(ctx.req, "ai", "AI_RATE_LIMIT_MAX", "AI_RATE_LIMIT_WINDOW_MS", 30, 10 * 60 * 1000);
       try {
-        const result = await invokeLLM({ model: "gpt-5-mini", maxTokens: 2400, messages: [{ role: "system", content: "You are a careful Malawi education study coach. Create original practice material aligned to the requested sector, curriculum and form. Never claim to know unreleased exam questions. Do not reproduce copyrighted paper text verbatim. Give concise answers and explanations, and state that the content is a study aid." }, { role: "user", content: `Create ${input.questionCount} original practice questions for ${input.qualification}, ${input.form}, ${input.subject}${input.topic ? `, focusing on ${input.topic}` : ""}. Include a short study plan and focus areas.` }], response_format: { type: "json_schema", json_schema: studyPackSchema } });
+        const result = await invokeLLM({ model: "gemini-3.8-flash", maxTokens: 2400, messages: [{ role: "system", content: "You are a careful Malawi education study coach. Create original practice material aligned to the requested sector, curriculum and form. Never claim to know unreleased exam questions. Do not reproduce copyrighted paper text verbatim. Give concise answers and explanations, and state that the content is a study aid." }, { role: "user", content: `Create ${input.questionCount} original practice questions for ${input.qualification}, ${input.form}, ${input.subject}${input.topic ? `, focusing on ${input.topic}` : ""}. Include a short study plan and focus areas.` }], response_format: { type: "json_schema", json_schema: studyPackSchema } });
         const data = parseJsonResult<{ focusAreas: string[]; studyPlan: string[]; questions: Array<{ question: string; answer: string; explanation: string; difficulty: string }>; disclaimer: string }>(result);
         await recordAiRun({ kind: "study_pack", subject: input.subject, form: input.form, inputSummary: input.topic ?? null, resultJson: JSON.stringify(data), status: "completed", createdBy: ctx.user?.id ?? null });
         return data;
@@ -221,7 +220,7 @@ export const appRouter = router({
     predictQuestions: publicProcedure.input(z.object({ qualification: z.string().min(1).max(120), form: z.string().min(1), subject: z.string().min(2), evidence: z.string().min(30).max(12000) })).mutation(async ({ input, ctx }) => {
       enforceRateLimit(ctx.req, "ai", "AI_RATE_LIMIT_MAX", "AI_RATE_LIMIT_WINDOW_MS", 30, 10 * 60 * 1000);
       try {
-        const result = await invokeLLM({ model: "gpt-5-mini", maxTokens: 1800, messages: [{ role: "system", content: "You are an exam-pattern study analyst. Based only on the user-provided topic evidence, identify likely areas to practise. Do not claim certainty, leak unreleased exams, or reproduce source papers. Return original practice prompts and a clear uncertainty disclaimer." }, { role: "user", content: `For ${input.qualification}, ${input.form}, ${input.subject}, analyze these learner-provided notes or past-paper topic observations:\n\n${input.evidence}` }], response_format: { type: "json_schema", json_schema: predictionSchema } });
+        const result = await invokeLLM({ model: "gemini-3.8-flash", maxTokens: 1800, messages: [{ role: "system", content: "You are an exam-pattern study analyst. Based only on the user-provided topic evidence, identify likely areas to practise. Do not claim certainty, leak unreleased exams, or reproduce source papers. Return original practice prompts and a clear uncertainty disclaimer." }, { role: "user", content: `For ${input.qualification}, ${input.form}, ${input.subject}, analyze these learner-provided notes or past-paper topic observations:\n\n${input.evidence}` }], response_format: { type: "json_schema", json_schema: predictionSchema } });
         const data = parseJsonResult<{ topics: Array<{ topic: string; whyItMatters: string; practiceQuestion: string }>; disclaimer: string }>(result);
         await recordAiRun({ kind: "predict_questions", subject: input.subject, form: input.form, inputSummary: input.evidence.slice(0, 1000), resultJson: JSON.stringify(data), status: "completed", createdBy: ctx.user?.id ?? null });
         return data;

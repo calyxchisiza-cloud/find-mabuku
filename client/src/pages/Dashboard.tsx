@@ -3,7 +3,6 @@ import { Bookmark, BookOpen, CheckCircle2, Clock3, FileText, LayoutDashboard, Lo
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/_core/hooks/useAuth";
-import { startLogin } from "@/const";
 import { trpc } from "@/lib/trpc";
 import { BookCard } from "@/components/library/BookCard";
 import { paperToItem, resourceToItem } from "@/components/library/catalog";
@@ -45,7 +44,6 @@ export default function Dashboard() {
   const { user, loading, logout } = useAuth();
   const [, setLocation] = useLocation();
   const [tab, setTab] = useState<Tab>("saved");
-  const [authError, setAuthError] = useState("");
   const [showBook, setShowBook] = useState(false);
   const [showPaper, setShowPaper] = useState(false);
   const { savedKeys, handleToggleSave, selected, setSelected, shareItem, setShareItem } = useBookActions();
@@ -64,12 +62,7 @@ export default function Dashboard() {
   const uploadCount = (uploads?.books.length ?? 0) + (uploads?.papers.length ?? 0);
 
   const signIn = () => {
-    setAuthError("");
-    try {
-      startLogin();
-    } catch {
-      setAuthError("Sign-in is not configured on this preview yet. Add MANUS_OAUTH_CLIENT_ID and MANUS_OAUTH_CLIENT_SECRET to .env, then restart the server.");
-    }
+    setLocation("/signin?returnTo=/dashboard");
   };
 
   const signOut = async () => {
@@ -90,7 +83,6 @@ export default function Dashboard() {
             <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-green/10 text-green"><LayoutDashboard size={26} /></div>
             <h1 className="mt-5 font-display text-2xl font-semibold text-ink">Your study dashboard</h1>
             <p className="mt-3 text-sm leading-6 text-muted">Sign in to save books, share them with classmates, add material and follow your uploads through moderation.</p>
-            {authError && <p className="mt-4 rounded-xl bg-red-50 p-3 text-left text-xs font-semibold leading-5 text-red-600">{authError}</p>}
             <Button className="mt-6 w-full bg-green text-white hover:bg-green/90" onClick={signIn}><LogIn size={16} /> Sign in</Button>
             <Button asChild variant="outline" className="mt-2 w-full"><Link href="/library">Browse the library without an account</Link></Button>
             <p className="mt-4 text-xs text-muted">Reading is always free and never requires an account.</p>

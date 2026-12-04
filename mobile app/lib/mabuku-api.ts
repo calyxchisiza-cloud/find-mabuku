@@ -1,0 +1,226 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Platform } from "react-native";
+
+import * as Auth from "@/lib/_core/auth";
+import { getApiBaseUrl } from "@/constants/oauth";
+import {
+  categoryForResourceType,
+  MABUKU_BASE_URL,
+  type CatalogItem,
+  type CatalogItemType,
+} from "@/constants/mabuku";
+import { getOfflineEntry, getOfflineItems, offlineSupported, removeOffline, saveOffline } from "@/lib/offline-library";
+
+const DEVICE_SHELF_KEY = "mabuku.device-shelf.v1";
+
+function apiOrigin() {
+  if (Platform.OS === "web") {
+    if (typeof window !== "undefined" && /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname)) {
+      return `${window.location.protocol}//${window.location.hostname}:3000`;
+    }
+    return getApiBaseUrl() || MABUKU_BASE_URL;
+  }
+  return MABUKU_BASE_URL;
+}
+
+function unwrap<T>(body: any): T {
+  if (body?.error) {
+    const message = body.error?.json?.message ?? body.error?.message ?? "Mabuku request failed";
+    throw new Error(message);
+  }
+  return (body?.result?.data?.json ?? body?.result?.data ?? body) as T;
+}
+
+async function trpc<T>(procedure: string, method: "GET" | "POST", input?: unknown) {
+  const url = `${apiOrigin()}/api/${Platform.OS === "web" ? "mabuku/" : ""}trpc/${procedure}${
+    method === "GET" && input !== undefined ? `?input=${encodeURIComponent(JSON.stringify({ json: input }))}` : ""
+  }`;
+  const token = await Auth.getSessionToken();
+  const response = await fetch(url, {
+    method,
+    headers: {
+      accept: "application/json",
+      ...(method === "POST" ? { "content-type": "application/json" } : {}),
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+    ...(method === "POST" ? { body: JSON.stringify({ json: input ?? null }) } : {}),
+  });
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    const message = body?.error?.json?.message ?? body?.error?.message ?? `Mabuku returned ${response.status}`;
+    throw new Error(message);
+  }
+  return unwrap<T>(body);
+}
+
+function normalizeResource(raw: any): CatalogItem {
+  const resourceType = raw.resourceType ?? null;
+  return {
+    key: `resource:${raw.id}`,
+    itemType: "resource",
+    id: Number(raw.id),
+    title: raw.title,
+    kindLabel: resourceType === "revision_guide" ? "Revision guide" : resourceType === "syllabus" ? "Syllabus" : "Textbook",
+    category: categoryForResourceType(resourceType),
+    form: raw.form ?? "All levels",
+    subject: raw.subject ?? "General",
+    year: raw.year ?? null,
+    qualification: raw.qualification ?? null,
+    publisher: raw.publisher ?? null,
+    curriculum: raw.curriculum ?? null,
+    description: raw.description ?? null,
+    sourceUrl: raw.sourceUrl ?? null,
+    sourceLabel: raw.sourceLabel ?? null,
+    storageKey: raw.storageKey ?? null,
+    rightsStatus: raw.rightsStatus ?? "permission_cleared",
+    createdAt: raw.createdAt ?? "",
+    resourceType,
+  };
+}
+
+function normalizePaper(raw: any): CatalogItem {
+  return {
+    key: `paper:${raw.id}`,
+    itemType: "paper",
+    id: Number(raw.id),
+    title: raw.title,
+    kindLabel: raw.paperType === "answer_key" ? "Answer key" : raw.paperType === "mock_paper" ? "Mock paper" : "Past paper",
+    category: "papers",
+    form: raw.form ?? "All levels",
+    subject: raw.subject ?? "General",
+    year: raw.year ?? null,
+    qualification: raw.qualification ?? null,
+    publisher: null,
+    curriculum: null,
+    description: raw.description ?? raw.note ?? null,
+    sourceUrl: raw.sourceUrl ?? null,
+    sourceLabel: raw.sourceLabel ?? null,
+    storageKey: raw.storageKey ?? null,
+    rightsStatus: raw.rightsStatus ?? "permission_cleared",
+    createdAt: raw.createdAt ?? "",
+    paperType: raw.paperType ?? null,
+  };
+}
+
+export async function getCatalog(): Promise<CatalogItem[]> {
+  const [papers, resources] = await Promise.all([
+    trpc<any[]>("papers.list", "GET"),
+    trpc<any[]>("resources.list", "GET"),
+  ]);
+  return [...(resources ?? []).map(normalizeResource), ...(papers ?? []).map(normalizePaper)].sort((a, b) =>
+    a.title.localeCompare(b.title),
+  );
+}
+
+export function coverUrl(item: Pick<CatalogItem, "itemType" | "id">) {
+  return `${MABUKU_BASE_URL}/covers/${item.itemType}-${item.id}.jpg`;
+}
+
+export function readerUrl(item: Pick<CatalogItem, "storageKey" | "sourceUrl">) {
+  if (item.storageKey?.startsWith("public/")) {
+    return `${MABUKU_BASE_URL}/manus-storage/${item.storageKey}`;
+  }
+  return item.sourceUrl ?? "";
+}
+
+export async function resolveDocumentUrl(url: string): Promise<string> {
+  // /manus-storage answers with a 307 that carries no CORS header, so the WebView
+  // cannot follow it. Native fetch can, and exposes the signed S3 URL instead.
+  try {
+    const head = await fetch(url, { method: "HEAD" });
+    if (head.url && head.url !== url) return head.url;
+  } catch {
+    // Fall through to the ranged GET below.
+  }
+  try {
+    const ranged = await fetch(url, { headers: { Range: "bytes=0-0" } });
+    return ranged.url || url;
+  } catch {
+    return url;
+  }
+}
+
+export function keyFor(itemType: CatalogItemType, id: number) {
+  return `${itemType}:${id}`;
+}
+
+export function parseItemKey(key: string) {
+  const [itemType, id] = key.split(":");
+  if ((itemType !== "paper" && itemType !== "resource") || !id) return null;
+  return { itemType, id: Number(id) } as { itemType: CatalogItemType; id: number };
+}
+
+async function getDeviceShelf(): Promise<string[]> {
+  const raw = await AsyncStorage.getItem(DEVICE_SHELF_KEY);
+  if (!raw) return [];
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return [];
+  }
+}
+
+async function setDeviceShelf(keys: string[]) {
+  await AsyncStorage.setItem(DEVICE_SHELF_KEY, JSON.stringify(keys));
+}
+
+export async function getSavedKeys(): Promise<string[]> {
+  // In the app a "save" is an offline copy held in private app storage.
+  if (offlineSupported()) {
+    const items = await getOfflineItems();
+    return items.map((item) => item.key);
+  }
+  const token = await Auth.getSessionToken();
+  if (token) {
+    try {
+      const result = await trpc<Array<{ itemType: CatalogItemType; itemId: number }>>("library.saved.keys", "GET");
+      return result.map((entry) => keyFor(entry.itemType, entry.itemId));
+    } catch {
+      // Fall through to the device shelf if the account session has expired or OAuth is not configured.
+    }
+  }
+  return getDeviceShelf();
+}
+
+export async function toggleSaved(item: CatalogItem, onProgress?: (fraction: number) => void) {
+  if (offlineSupported()) {
+    const existing = await getOfflineEntry(item.key);
+    if (existing) {
+      await removeOffline(item.key);
+      return false;
+    }
+    await saveOffline(item, onProgress);
+    return true;
+  }
+  const token = await Auth.getSessionToken();
+  if (token) {
+    const result = await trpc<{ saved: boolean }>("library.saved.toggle", "POST", {
+      itemType: item.itemType,
+      itemId: item.id,
+    });
+    return result.saved;
+  }
+  const current = await getDeviceShelf();
+  const next = current.includes(item.key) ? current.filter((key) => key !== item.key) : [...current, item.key];
+  await setDeviceShelf(next);
+  return next.includes(item.key);
+}
+
+export async function submitPaper(input: {
+  title: string;
+  qualification: string;
+  form: string;
+  subject: string;
+  year: number;
+  paperType: string;
+  sourceUrl: string;
+  note: string;
+  rightsConfirmed: boolean;
+}) {
+  return trpc<{ id: number; message: string }>("papers.submit", "POST", {
+    ...input,
+    fileName: "",
+    mimeType: "",
+    fileBase64: "",
+  });
+}
