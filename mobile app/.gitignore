@@ -68,3 +68,8 @@ Thumbs.db
 
 # Generated Expo dev QR
 expo-qr-code.png
+
+# EAS local signing credentials
+eas-credentials/
+credentials.json
+*.keystore
