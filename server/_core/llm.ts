@@ -45,6 +45,10 @@ export type InvokeResult = {
 
 const GEMINI_OPENAI_BASE = "https://generativelanguage.googleapis.com/v1beta/openai";
 
+// Newer flash models regularly return 503 during demand spikes; 2.5-flash is
+// the stable GA fallback.
+const FALLBACK_MODEL = "gemini-2.5-flash";
+
 function baseUrl(): string {
   return (process.env.GEMINI_API_BASE || GEMINI_OPENAI_BASE).replace(/\/+$/, "");
 }
@@ -83,6 +87,11 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
 
   let response = await postCompletion(body, apiKey);
   let failureDetail = "";
+
+  if (!response.ok && (response.status === 429 || response.status === 503) && body.model !== FALLBACK_MODEL) {
+    body.model = FALLBACK_MODEL;
+    response = await postCompletion(body, apiKey);
+  }
 
   // Gemini's OpenAI-compatible layer is strict about JSON Schema dialects; if
   // it rejects the schema, retry as plain text with the schema in the prompt.

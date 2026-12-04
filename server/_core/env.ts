@@ -4,7 +4,7 @@ export const ENV = {
   get supabaseUrl() { return process.env.SUPABASE_URL ?? ""; },
   get supabaseAnonKey() { return process.env.SUPABASE_ANON_KEY ?? ""; },
   get geminiApiKey() { return process.env.GEMINI_API_KEY ?? ""; },
-  get geminiModel() { return process.env.GEMINI_MODEL || "gemini-3.8-flash"; },
+  get geminiModel() { return process.env.GEMINI_MODEL || "gemini-3.5-flash"; },
   get ownerEmail() { return process.env.OWNER_EMAIL ?? ""; },
   get databaseUrl() { return process.env.DATABASE_URL ?? ""; },
   get isProduction() { return process.env.NODE_ENV === "production"; },
