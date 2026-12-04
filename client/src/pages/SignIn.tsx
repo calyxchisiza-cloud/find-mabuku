@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Loader2, Lock, Mail, ShieldCheck, User } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, KeyRound, Loader2, Lock, Mail, ShieldCheck, User } from "lucide-react";
 import { Link, useLocation, useSearch } from "wouter";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -8,7 +8,7 @@ import { SiteHeader } from "@/components/site/SiteHeader";
 import { trpc } from "@/lib/trpc";
 import { authConfigured, exchangeSupabaseSession, supabase } from "@/lib/supabase";
 
-type Mode = "signin" | "signup";
+type Mode = "signin" | "signup" | "reset" | "newPassword";
 
 function GoogleMark() {
   return (
@@ -26,9 +26,49 @@ function friendlyAuthError(message: string): string {
   if (text.includes("invalid login credentials")) return "That email and password don't match. Check them and try again.";
   if (text.includes("email not confirmed")) return "Please confirm your email first. Open the link we sent, then sign in.";
   if (text.includes("already registered") || text.includes("already been registered")) return "An account with this email already exists. Try signing in instead.";
+  if (text.includes("auth session missing") || text.includes("session missing")) return "That link has expired or was already used. Request a new one below.";
+  if (text.includes("for security purposes") || text.includes("rate limit") || text.includes("too many")) return "Too many attempts. Please wait a minute and try again.";
   if (text.includes("password")) return "Please use a password with at least 8 characters.";
-  if (text.includes("rate limit") || text.includes("too many")) return "Too many attempts. Please wait a minute and try again.";
   return message;
+}
+
+function PasswordField({
+  value,
+  onChange,
+  placeholder,
+  autoComplete,
+  show,
+  onToggle,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  autoComplete: string;
+  show: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <div className="relative">
+      <input
+        required
+        type={show ? "text" : "password"}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        autoComplete={autoComplete}
+        minLength={8}
+        className="!pr-10"
+      />
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-label={show ? "Hide password" : "Show password"}
+        className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-muted transition hover:text-ink"
+      >
+        {show ? <EyeOff size={15} /> : <Eye size={15} />}
+      </button>
+    </div>
+  );
 }
 
 export default function SignInPage() {
@@ -42,19 +82,38 @@ export default function SignInPage() {
   const requested = params.get("returnTo") ?? "";
   const returnTo = requested.startsWith("/") && !requested.startsWith("//") ? requested : "/dashboard";
 
-  const [mode, setMode] = useState<Mode>("signin");
+  const configured = authConfigured();
+  const [mode, setMode] = useState<Mode>(() => (new URLSearchParams(search).get("type") === "recovery" ? "newPassword" : "signin"));
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(() => new URLSearchParams(search).get("error_description") ?? "");
   const [notice, setNotice] = useState("");
+  const [recovering, setRecovering] = useState(() => new URLSearchParams(search).get("type") === "recovery");
 
   useEffect(() => {
-    if (!user || redirected.current) return;
+    if (!user || redirected.current || recovering) return;
     redirected.current = true;
     setLocation(returnTo, { replace: true });
-  }, [user, returnTo, setLocation]);
+  }, [user, recovering, returnTo, setLocation]);
+
+  // Supabase announces a recovery link by firing this event once the URL code
+  // has been exchanged; hold the page on the "new password" step until saved.
+  useEffect(() => {
+    if (!configured) return;
+    const { data } = supabase().auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") {
+        setRecovering(true);
+        setMode("newPassword");
+        setError("");
+        setNotice("");
+      }
+    });
+    return () => data.subscription.unsubscribe();
+  }, [configured]);
 
   const finish = async (accessToken: string) => {
     await exchangeSupabaseSession(accessToken);
@@ -64,8 +123,8 @@ export default function SignInPage() {
 
   const submitEmail = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!authConfigured()) {
-      setError("Sign-in isn't switched on yet. Please try again later.");
+    if (!configured) {
+      setError("Sign-in is being switched on. Please check back soon.");
       return;
     }
     setBusy(true);
@@ -73,6 +132,25 @@ export default function SignInPage() {
     setNotice("");
     try {
       const client = supabase();
+      if (mode === "reset") {
+        const { error: resetError } = await client.auth.resetPasswordForEmail(email.trim(), {
+          redirectTo: `${window.location.origin}/signin?returnTo=${encodeURIComponent(returnTo)}`,
+        });
+        if (resetError) throw resetError;
+        setNotice("Check your inbox. The link lets you choose a new password — look in spam if it hasn't arrived in a minute.");
+        return;
+      }
+      if (mode === "newPassword") {
+        if (password.length < 8) throw new Error("Please use a password with at least 8 characters.");
+        if (password !== confirm) throw new Error("The two passwords don't match.");
+        const { error: updateError } = await client.auth.updateUser({ password });
+        if (updateError) throw updateError;
+        const { data: sessionData } = await client.auth.getSession();
+        setRecovering(false);
+        setNotice("Password updated. Taking you to your dashboard…");
+        if (sessionData.session?.access_token) await finish(sessionData.session.access_token);
+        return;
+      }
       if (mode === "signup") {
         const { data, error: signUpError } = await client.auth.signUp({
           email: email.trim(),
@@ -105,8 +183,8 @@ export default function SignInPage() {
   };
 
   const continueWithGoogle = async () => {
-    if (!authConfigured()) {
-      setError("Sign-in isn't switched on yet. Please try again later.");
+    if (!configured) {
+      setError("Sign-in is being switched on. Please check back soon.");
       return;
     }
     setBusy(true);
@@ -130,7 +208,29 @@ export default function SignInPage() {
     setMode(next);
     setError("");
     setNotice("");
+    setPassword("");
+    setConfirm("");
   };
+
+  const backToSignIn = () => {
+    setRecovering(false);
+    switchMode("signin");
+  };
+
+  const showTabs = mode === "signin" || mode === "signup";
+  const showGoogle = mode === "signin" || mode === "signup";
+
+  const heading =
+    mode === "signup" ? "Create your account."
+    : mode === "reset" ? "Reset your password."
+    : mode === "newPassword" ? "Choose a new password."
+    : "Welcome back.";
+
+  const description =
+    mode === "signup" ? "Free forever. An account lets you save resources and add material to the shelf."
+    : mode === "reset" ? "Enter the email on your account and we'll send a link to set a new password."
+    : mode === "newPassword" ? "Pick a new password for this account. You'll stay signed in on this device."
+    : "Sign in to save books, follow your uploads and pick up where you left off.";
 
   return (
     <div className="min-h-screen bg-paper text-ink">
@@ -143,37 +243,43 @@ export default function SignInPage() {
 
           <div className="rounded-3xl border border-border bg-white p-7 shadow-[0_20px_50px_rgba(23,32,29,.06)] sm:p-8">
             <div className="flex size-14 items-center justify-center rounded-full bg-green/10 text-green">
-              <Lock size={24} />
+              {mode === "reset" || mode === "newPassword" ? <KeyRound size={24} /> : <Lock size={24} />}
             </div>
-            <h1 className="mt-5 font-display text-3xl font-semibold tracking-tight">
-              {mode === "signin" ? "Welcome back." : "Create your account."}
-            </h1>
-            <p className="mt-2 text-sm leading-6 text-muted">
-              {mode === "signin"
-                ? "Sign in to save books, follow your uploads and pick up where you left off."
-                : "Free forever. An account lets you save resources and add material to the shelf."}
-            </p>
+            <h1 className="mt-5 font-display text-3xl font-semibold tracking-tight">{heading}</h1>
+            <p className="mt-2 text-sm leading-6 text-muted">{description}</p>
 
-            <div className="mt-6 grid grid-cols-2 gap-1 rounded-xl bg-cream p-1" role="tablist" aria-label="Sign in or create an account">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mode === "signin"}
-                onClick={() => switchMode("signin")}
-                className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${mode === "signin" ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"}`}
-              >
-                Sign in
+            {!configured && (
+              <p role="status" className="mt-5 rounded-xl bg-yellow/20 p-3 text-xs font-semibold leading-5 text-[#8b641c]">
+                Sign-in is being switched on. You can still read every book and past paper without an account.
+              </p>
+            )}
+
+            {showTabs ? (
+              <div className="mt-6 grid grid-cols-2 gap-1 rounded-xl bg-cream p-1" role="tablist" aria-label="Sign in or create an account">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === "signin"}
+                  onClick={() => switchMode("signin")}
+                  className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${mode === "signin" ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"}`}
+                >
+                  Sign in
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === "signup"}
+                  onClick={() => switchMode("signup")}
+                  className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${mode === "signup" ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"}`}
+                >
+                  Create account
+                </button>
+              </div>
+            ) : (
+              <button type="button" onClick={backToSignIn} className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-muted transition hover:text-ink">
+                <ArrowLeft size={13} /> Back to sign in
               </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mode === "signup"}
-                onClick={() => switchMode("signup")}
-                className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${mode === "signup" ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"}`}
-              >
-                Create account
-              </button>
-            </div>
+            )}
 
             <form onSubmit={submitEmail} className="mt-5 space-y-3.5">
               {mode === "signup" && (
@@ -182,50 +288,81 @@ export default function SignInPage() {
                   <input value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Chisomo Banda" autoComplete="name" />
                 </label>
               )}
-              <label className="field-label">
-                Email
-                <div className="relative">
-                  <Mail size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-                  <input
-                    required
-                    type="email"
-                    value={email}
-                    onChange={(event) => setEmail(event.target.value)}
-                    placeholder="you@example.com"
-                    autoComplete="email"
-                    className="!pl-9"
+              {mode !== "newPassword" && (
+                <label className="field-label">
+                  Email
+                  <div className="relative">
+                    <Mail size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+                    <input
+                      required
+                      type="email"
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value)}
+                      placeholder="you@example.com"
+                      autoComplete="email"
+                      className="!pl-9"
+                    />
+                  </div>
+                </label>
+              )}
+              {mode !== "reset" && (
+                <label className="field-label">
+                  <span className="flex items-center justify-between gap-3">
+                    {mode === "newPassword" ? "New password" : "Password"}
+                    {mode === "signin" && (
+                      <button
+                        type="button"
+                        onClick={() => switchMode("reset")}
+                        className="text-[11px] font-semibold normal-case tracking-normal text-green transition hover:text-green/80"
+                      >
+                        Forgot password?
+                      </button>
+                    )}
+                  </span>
+                  <PasswordField
+                    value={password}
+                    onChange={setPassword}
+                    placeholder={mode === "signup" || mode === "newPassword" ? "At least 8 characters" : "Your password"}
+                    autoComplete={mode === "signin" ? "current-password" : "new-password"}
+                    show={showPassword}
+                    onToggle={() => setShowPassword((value) => !value)}
                   />
-                </div>
-              </label>
-              <label className="field-label">
-                Password
-                <input
-                  required
-                  type="password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  placeholder={mode === "signup" ? "At least 8 characters" : "Your password"}
-                  autoComplete={mode === "signup" ? "new-password" : "current-password"}
-                  minLength={8}
-                />
-              </label>
+                </label>
+              )}
+              {mode === "newPassword" && (
+                <label className="field-label">
+                  Confirm new password
+                  <PasswordField
+                    value={confirm}
+                    onChange={setConfirm}
+                    placeholder="Type it again"
+                    autoComplete="new-password"
+                    show={showPassword}
+                    onToggle={() => setShowPassword((value) => !value)}
+                  />
+                </label>
+              )}
 
               {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-xs font-semibold leading-5 text-red-600">{error}</p>}
               {notice && <p role="status" className="rounded-xl bg-green/10 p-3 text-xs font-semibold leading-5 text-green">{notice}</p>}
 
-              <Button type="submit" disabled={busy} className="w-full bg-green text-white hover:bg-green/90">
-                {busy ? <Loader2 size={16} className="animate-spin" /> : mode === "signin" ? <Lock size={15} /> : <User size={15} />}
-                {mode === "signin" ? "Sign in" : "Create account"}
+              <Button type="submit" disabled={busy || !configured} className="w-full bg-green text-white hover:bg-green/90">
+                {busy ? <Loader2 size={16} className="animate-spin" /> : mode === "reset" || mode === "newPassword" ? <KeyRound size={15} /> : mode === "signin" ? <Lock size={15} /> : <User size={15} />}
+                {mode === "signin" ? "Sign in" : mode === "signup" ? "Create account" : mode === "reset" ? "Send reset link" : "Save new password"}
               </Button>
             </form>
 
-            <div className="my-5 flex items-center gap-3 text-[10px] font-bold uppercase tracking-[.18em] text-muted">
-              <span className="h-px flex-1 bg-border" /> or <span className="h-px flex-1 bg-border" />
-            </div>
+            {showGoogle && (
+              <>
+                <div className="my-5 flex items-center gap-3 text-[10px] font-bold uppercase tracking-[.18em] text-muted">
+                  <span className="h-px flex-1 bg-border" /> or <span className="h-px flex-1 bg-border" />
+                </div>
 
-            <Button type="button" variant="outline" disabled={busy} onClick={continueWithGoogle} className="w-full">
-              <GoogleMark /> Continue with Google
-            </Button>
+                <Button type="button" variant="outline" disabled={busy || !configured} onClick={continueWithGoogle} className="w-full">
+                  <GoogleMark /> Continue with Google
+                </Button>
+              </>
+            )}
 
             <p className="mt-6 flex items-start gap-2 text-[11px] leading-5 text-muted">
               <ShieldCheck size={14} className="mt-0.5 shrink-0 text-green" />
