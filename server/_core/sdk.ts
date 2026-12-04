@@ -2,6 +2,9 @@ import { COOKIE_NAME, ONE_YEAR_MS, SESSION_AUDIENCE } from "../../shared/const.j
 import { ForbiddenError } from "../../shared/_core/errors.js";
 import { parse as parseCookieHeader } from "cookie";
 import type { Request } from "express";
+
+// Augment the express Request type to ensure headers are typed as IncomingHttpHeaders
+type ExpressRequest = Request & { headers: Record<string, string | string[] | undefined> };
 import { SignJWT, jwtVerify } from "jose";
 import type { User } from "../../drizzle/schema.js";
 import * as db from "../db.js";
@@ -88,7 +91,7 @@ class SDKServer {
     return new Map(Object.entries(parseCookieHeader(cookieHeader)));
   }
 
-  async authenticateRequest(req: Request): Promise<User> {
+  async authenticateRequest(req: ExpressRequest): Promise<User> {
     // 1. Session cookie (web).
     const cookies = this.parseCookies(req.headers.cookie);
     let sessionToken = cookies.get(COOKIE_NAME);

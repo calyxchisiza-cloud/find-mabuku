@@ -1,5 +1,4 @@
 import path from "node:path";
-import type { Request, Response, NextFunction } from "express";
 import { createApiApp } from "../server/_core/api.js";
 
 const app = createApiApp();
@@ -7,7 +6,8 @@ const app = createApiApp();
 // Vercel serves static files (assets, covers, images, brand) from dist/public
 // before applying the catch-all rewrite, so only API calls and client routes
 // reach this function.
-app.use((req: Request, res: Response, next: NextFunction) => {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+app.use((req: any, res: any, next: any) => {
   if (req.method !== "GET" || req.path.startsWith("/api/") || req.path.startsWith("/manus-storage/")) {
     next();
     return;

@@ -6,7 +6,7 @@ const buckets = new Map<string, Bucket>();
 
 export type RateLimitOptions = { limit: number; windowMs: number };
 
-export function clientIp(req: Pick<Request, "headers" | "ip"> & { headers: Record<string, string | string[] | undefined> }): string {
+export function clientIp(req: Pick<Request, "headers" | "ip">): string {
   const forwarded = req.headers["x-forwarded-for"];
   const first = Array.isArray(forwarded) ? forwarded[0] : forwarded;
   return first?.split(",")[0]?.trim() || req.ip || "unknown";
