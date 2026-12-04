@@ -186,6 +186,7 @@ export default function ReaderScreen() {
             }
           }}
           onError={() => setEmbedFailed(true)}
+          onRenderProcessGone={() => setEmbedFailed(true)}
         />
       );
     }
@@ -222,6 +223,7 @@ export default function ReaderScreen() {
             }
           }}
           onError={() => setEmbedFailed(true)}
+          onRenderProcessGone={() => setEmbedFailed(true)}
         />
       );
     }

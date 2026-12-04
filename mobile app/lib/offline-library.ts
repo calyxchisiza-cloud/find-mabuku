@@ -165,7 +165,7 @@ export async function ensureOfflineViewer(entry: OfflineEntry): Promise<string |
     });
   }
   const viewer = await viewerPromise;
-  return `${viewer.uri}#${encodeURIComponent(entry.fileName)}`;
+  return `${viewer.uri}#${encodeURIComponent(`../${entry.fileName}`)}`;
 }
 
 export async function saveOffline(
