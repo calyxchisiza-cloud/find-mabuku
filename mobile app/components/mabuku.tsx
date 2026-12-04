@@ -33,7 +33,7 @@ export function AvatarStrip() {
 export function CoverArt({ item, size = "medium" }: { item: CatalogItem; size?: "small" | "medium" | "large" }) {
   const [failed, setFailed] = useState(false);
   const dimension = size === "small" ? 58 : size === "large" ? 146 : 92;
-  const initial = item.title.trim().slice(0, 1).toUpperCase();
+  const initial = (item.title ?? "").trim().slice(0, 1).toUpperCase() || "?";
   return <View style={[styles.cover, { width: dimension, height: dimension * 1.28 }]}>{!failed ? <Image source={coverUrl(item)} style={StyleSheet.absoluteFill} contentFit="cover" onError={() => setFailed(true)} /> : <View style={[StyleSheet.absoluteFill, { backgroundColor: item.itemType === "paper" ? MabukuColors.primary : MabukuColors.sage }]}><View style={styles.coverFallback}><Text style={styles.coverLetter}>{initial}</Text><View style={styles.coverLine} /></View></View>}<View style={styles.coverBadge}><Text style={styles.coverBadgeText}>{item.itemType === "paper" ? "PAPER" : "BOOK"}</Text></View></View>;
 }
 

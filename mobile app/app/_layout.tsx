@@ -18,6 +18,14 @@ import type { EdgeInsets, Metrics, Rect } from "react-native-safe-area-context";
 
 import { trpc, createTRPCClient } from "@/lib/trpc";
 import { initManusRuntime, subscribeSafeAreaInsets } from "@/lib/_core/manus-runtime";
+import { recordError } from "@/lib/last-error";
+
+export { RouteErrorBoundary as ErrorBoundary } from "@/components/RouteErrorBoundary";
+
+type ErrorUtilsLike = {
+  getGlobalHandler?: () => ((error: Error, isFatal?: boolean) => void) | undefined;
+  setGlobalHandler?: (handler: (error: Error, isFatal?: boolean) => void) => void;
+};
 
 const DEFAULT_WEB_INSETS: EdgeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 const DEFAULT_WEB_FRAME: Rect = { x: 0, y: 0, width: 0, height: 0 };
@@ -36,6 +44,19 @@ export default function RootLayout() {
   // Initialize Manus runtime for cookie injection from parent container
   useEffect(() => {
     initManusRuntime();
+  }, []);
+
+  // Record any surviving JS error on the device so a release build can explain
+  // itself on the Saved screen. The previous handler stays in charge of crashing.
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    const errorUtils = (globalThis as { ErrorUtils?: ErrorUtilsLike }).ErrorUtils;
+    if (!errorUtils?.setGlobalHandler) return;
+    const previous = errorUtils.getGlobalHandler?.();
+    errorUtils.setGlobalHandler((error, isFatal) => {
+      void recordError(`${isFatal ? "Fatal error: " : "Error: "}${error?.message ?? "Unknown"}`, error?.stack);
+      previous?.(error, isFatal);
+    });
   }, []);
 
   const handleSafeAreaUpdate = useCallback((metrics: Metrics) => {

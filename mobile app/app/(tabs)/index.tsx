@@ -31,3 +31,5 @@ export default function HomeScreen() {
     <View><Heading eyebrow="SUBJECTS" title="Find your next answer." body="Browse what learners are opening most often." /><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pillRail} style={{ marginTop: 13 }}>{subjects.map(([subject, count]) => <Pressable key={subject} onPress={() => router.push({ pathname: "/library", params: { q: subject } })} style={[styles.pill, { backgroundColor: MabukuColors.mint, borderColor: MabukuColors.mint }]}><Text style={styles.pillText}>{subject} · {count}</Text></Pressable>)}</ScrollView></View>
   </ScrollView></Screen>;
 }
+
+export { RouteErrorBoundary as ErrorBoundary } from "@/components/RouteErrorBoundary";

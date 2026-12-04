@@ -1,11 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { useState } from "react";
-import { ActivityIndicator, Alert, Platform, Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import { ActivityIndicator, Alert, Platform, Pressable, Text, View } from "react-native";
 
 import { MabukuColors, type CatalogItem } from "@/constants/mabuku";
 import { ResourceCard, Screen, styles } from "@/components/mabuku";
+import { clearLastError, readLastError } from "@/lib/last-error";
 import { getCatalog, getSavedKeys, toggleSaved } from "@/lib/mabuku-api";
 import { formatBytes, getOfflineEntries } from "@/lib/offline-library";
 
@@ -17,11 +18,18 @@ export default function SavedScreen() {
   const offlineQuery = useQuery({ queryKey: ["mabuku-offline"], queryFn: getOfflineEntries, enabled: native });
   const [savedKeys, setSavedKeys] = useState<string[] | null>(null);
   const [removingKey, setRemovingKey] = useState<string | null>(null);
+  const [lastError, setLastError] = useState<string | null>(null);
+
+  useEffect(() => {
+    void readLastError().then((entry) => setLastError(entry?.message ?? null));
+  }, []);
 
   const keys = savedKeys ?? savedQuery.data ?? [];
   const webItems = (catalogQuery.data ?? []).filter((item) => keys.includes(item.key));
   const entries = offlineQuery.data ?? [];
-  const items: CatalogItem[] = native ? entries.map((entry) => entry.item) : webItems;
+  const items: CatalogItem[] = native
+    ? entries.map((entry) => entry.item).filter((item): item is CatalogItem => Boolean(item?.key && item?.title))
+    : webItems;
   const totalBytes = entries.reduce((sum, entry) => sum + (entry.bytes ?? 0), 0);
   const loading = native ? offlineQuery.isLoading : catalogQuery.isLoading || savedQuery.isLoading;
 
@@ -52,8 +60,11 @@ export default function SavedScreen() {
         {!loading && !items.length ? <View style={{ alignItems: "center", paddingVertical: 70 }}><Ionicons name="cloud-download-outline" size={44} color={MabukuColors.sage} /><Text style={[styles.sectionTitle, { marginTop: 14 }]}>Your shelf is waiting.</Text><Text style={[styles.headingBody, { textAlign: "center", maxWidth: 260, marginTop: 5 }]}>Tap the bookmark on any book or paper to save it for offline reading.</Text></View> : null}
         <View style={{ gap: 12 }}>{items.map((item) => <ResourceCard key={item.key} item={item} saved saving={removingKey === item.key} onToggleSave={() => void remove(item)} onPress={() => router.push(`/book/${item.key.replace(":", "-")}`)} />)}</View>
         {native && entries.length ? <View style={{ flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: MabukuColors.cream, borderRadius: 13, padding: 12 }}><Ionicons name="lock-closed-outline" size={16} color={MabukuColors.ink} /><Text style={{ flex: 1, color: MabukuColors.ink, fontSize: 12, lineHeight: 17 }}>These files live in the app's private storage. Removing a book here deletes its copy from this device.</Text></View> : null}
+        {lastError ? <View style={{ gap: 6, backgroundColor: MabukuColors.card, borderWidth: 1, borderColor: MabukuColors.border, borderRadius: 13, padding: 12 }}><Text style={{ color: MabukuColors.muted, fontSize: 10, fontWeight: "900", letterSpacing: 0.8 }}>LAST APP ERROR</Text><Text style={{ color: MabukuColors.ink, fontSize: 12, lineHeight: 17 }}>{lastError}</Text><Pressable onPress={() => { void clearLastError(); setLastError(null); }} hitSlop={8}><Text style={{ color: MabukuColors.primary, fontSize: 12, fontWeight: "800" }}>Dismiss</Text></Pressable></View> : null}
         {native && removingKey ? <ActivityIndicator color={MabukuColors.primary} /> : null}
       </View>
     </Screen>
   );
 }
+
+export { RouteErrorBoundary as ErrorBoundary } from "@/components/RouteErrorBoundary";

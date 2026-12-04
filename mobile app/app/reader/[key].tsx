@@ -258,3 +258,5 @@ export default function ReaderScreen() {
     </Screen>
   );
 }
+
+export { RouteErrorBoundary as ErrorBoundary } from "@/components/RouteErrorBoundary";

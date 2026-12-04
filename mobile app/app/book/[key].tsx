@@ -56,3 +56,5 @@ export default function BookDetailScreen() {
     </Screen>
   );
 }
+
+export { RouteErrorBoundary as ErrorBoundary } from "@/components/RouteErrorBoundary";

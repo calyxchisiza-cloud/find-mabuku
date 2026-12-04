@@ -77,3 +77,5 @@ export default function LibraryScreen() {
     </Screen>
   );
 }
+
+export { RouteErrorBoundary as ErrorBoundary } from "@/components/RouteErrorBoundary";

@@ -20,3 +20,5 @@ export default function ProfileScreen() {
     </Screen>
   );
 }
+
+export { RouteErrorBoundary as ErrorBoundary } from "@/components/RouteErrorBoundary";

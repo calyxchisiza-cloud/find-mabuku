@@ -1,12 +1,16 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Directory, File, Paths } from "expo-file-system";
+import * as FileSystem from "expo-file-system/legacy";
 import { Platform } from "react-native";
 
 import { MABUKU_BASE_URL, type CatalogItem } from "@/constants/mabuku";
+import { recordError } from "@/lib/last-error";
 import { buildOfflineViewerHtml } from "@/lib/pdf-viewer-html";
 
 // Books saved "offline" are stored in the app's private document directory. They
 // never appear in the device Downloads folder and only the app can open them.
+// This layer uses expo-file-system's stable async API and never throws at the
+// call sites that feed the UI: a damaged index or unreadable file degrades to an
+// empty shelf instead of taking the app down.
 
 const INDEX_KEY = "mabuku.offline.v1";
 const ROOT_DIR = "offline-library";
@@ -26,14 +30,34 @@ export function offlineSupported(): boolean {
   return Platform.OS !== "web";
 }
 
-function rootDir(): Directory {
-  return new Directory(Paths.document, ROOT_DIR);
+function rootDirUri(): string {
+  const base = FileSystem.documentDirectory;
+  return base ? `${base}${ROOT_DIR}/` : "";
 }
 
-function ensureRootDir(): Directory {
-  const dir = rootDir();
-  if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
-  return dir;
+function fileUri(name: string): string {
+  const dir = rootDirUri();
+  return dir ? `${dir}${name}` : "";
+}
+
+async function pathExists(uri: string): Promise<{ exists: boolean; size: number }> {
+  if (!uri) return { exists: false, size: 0 };
+  try {
+    const info = await FileSystem.getInfoAsync(uri);
+    if (!info.exists) return { exists: false, size: 0 };
+    return { exists: true, size: typeof info.size === "number" ? info.size : 0 };
+  } catch {
+    return { exists: false, size: 0 };
+  }
+}
+
+async function removePath(uri: string): Promise<void> {
+  if (!uri) return;
+  try {
+    await FileSystem.deleteAsync(uri, { idempotent: true });
+  } catch {
+    // Removal is best-effort; the index decides what the shelf shows.
+  }
 }
 
 function documentUrl(item: Pick<CatalogItem, "storageKey" | "sourceUrl">): string {
@@ -49,30 +73,57 @@ function htmlFileName(item: Pick<CatalogItem, "itemType" | "id">): string {
   return `${item.itemType}-${item.id}.html`;
 }
 
-async function readIndex(): Promise<Record<string, OfflineEntry>> {
-  const raw = await AsyncStorage.getItem(INDEX_KEY);
-  if (!raw) return {};
-  let parsed: Record<string, OfflineEntry> = {};
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return {};
-  }
-
-  const dir = rootDir();
-  const kept: Record<string, OfflineEntry> = {};
-  let changed = false;
-  for (const [key, entry] of Object.entries(parsed)) {
-    const file = new File(dir, entry.fileName);
-    if (file.exists) kept[key] = entry;
-    else changed = true;
-  }
-  if (changed) await AsyncStorage.setItem(INDEX_KEY, JSON.stringify(kept));
-  return kept;
+function isOfflineEntry(value: unknown): value is OfflineEntry {
+  if (!value || typeof value !== "object") return false;
+  const entry = value as Partial<OfflineEntry> & { item?: Partial<CatalogItem> };
+  return (
+    typeof entry.key === "string" &&
+    typeof entry.title === "string" &&
+    typeof entry.fileName === "string" &&
+    /^[A-Za-z0-9_-]+\.pdf$/.test(entry.fileName) &&
+    typeof entry.savedAt === "string" &&
+    typeof entry.bytes === "number" &&
+    !!entry.item &&
+    typeof entry.item === "object" &&
+    entry.item.key === entry.key &&
+    typeof entry.item.title === "string"
+  );
 }
 
-async function writeIndex(index: Record<string, OfflineEntry>): Promise<void> {
-  await AsyncStorage.setItem(INDEX_KEY, JSON.stringify(index));
+async function readIndex(): Promise<Record<string, OfflineEntry>> {
+  try {
+    const raw = await AsyncStorage.getItem(INDEX_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return {};
+
+    const kept: Record<string, OfflineEntry> = {};
+    let changed = false;
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!isOfflineEntry(value)) {
+        changed = true;
+        continue;
+      }
+      const info = await pathExists(fileUri(value.fileName));
+      if (info.exists) kept[key] = value;
+      else changed = true;
+    }
+    if (changed) await writeIndex(kept);
+    return kept;
+  } catch (error) {
+    void recordError("Could not read the offline shelf index", String(error));
+    return {};
+  }
+}
+
+async function writeIndex(index: Record<string, OfflineEntry>): Promise<boolean> {
+  try {
+    await AsyncStorage.setItem(INDEX_KEY, JSON.stringify(index));
+    return true;
+  } catch (error) {
+    void recordError("Could not write the offline shelf index", String(error));
+    return false;
+  }
 }
 
 export async function getOfflineItems(): Promise<CatalogItem[]> {
@@ -95,29 +146,39 @@ export async function getOfflineEntry(key: string): Promise<OfflineEntry | null>
   return index[key] ?? null;
 }
 
-export function offlinePdfUri(entry: OfflineEntry): string | null {
-  const file = new File(rootDir(), entry.fileName);
-  return file.exists ? file.uri : null;
+async function offlinePdfUri(entry: OfflineEntry): Promise<string | null> {
+  const uri = fileUri(entry.fileName);
+  const info = await pathExists(uri);
+  return info.exists ? uri : null;
 }
 
 let vendorPromise: Promise<{ lib: string; worker: string }> | null = null;
 
+async function downloadIfMissing(uri: string, url: string, minBytes: number): Promise<void> {
+  const info = await pathExists(uri);
+  if (info.exists && info.size >= minBytes) return;
+  await removePath(uri);
+  const result = await FileSystem.downloadAsync(url, uri);
+  if (!result || (typeof result.status === "number" && (result.status < 200 || result.status >= 400))) {
+    throw new Error(`Could not download the reader engine (${result?.status ?? "no response"}).`);
+  }
+}
+
 async function ensurePdfjsVendor(): Promise<{ lib: string; worker: string }> {
   if (!vendorPromise) {
     vendorPromise = (async () => {
-      const dir = ensureRootDir();
-      const vendorDir = new Directory(dir, VENDOR_DIR);
-      if (!vendorDir.exists) vendorDir.create({ intermediates: true, idempotent: true });
-
-      const libFile = new File(vendorDir, "pdf.min.js");
-      const workerFile = new File(vendorDir, "pdf.worker.min.js");
-      if (!libFile.exists || (libFile.size ?? 0) < 100_000) {
-        await File.downloadFileAsync(`${PDFJS_CDN}/pdf.min.js`, libFile, { idempotent: true });
-      }
-      if (!workerFile.exists || (workerFile.size ?? 0) < 500_000) {
-        await File.downloadFileAsync(`${PDFJS_CDN}/pdf.worker.min.js`, workerFile, { idempotent: true });
-      }
-      return { lib: await libFile.text(), worker: await workerFile.text() };
+      const vendorDir = fileUri(`${VENDOR_DIR}/`);
+      if (!vendorDir) throw new Error("This device has no writable app storage.");
+      await FileSystem.makeDirectoryAsync(vendorDir, { intermediates: true });
+      const libUri = fileUri(`${VENDOR_DIR}/pdf.min.js`);
+      const workerUri = fileUri(`${VENDOR_DIR}/pdf.worker.min.js`);
+      await downloadIfMissing(libUri, `${PDFJS_CDN}/pdf.min.js`, 100_000);
+      await downloadIfMissing(workerUri, `${PDFJS_CDN}/pdf.worker.min.js`, 500_000);
+      const [lib, worker] = await Promise.all([
+        FileSystem.readAsStringAsync(libUri),
+        FileSystem.readAsStringAsync(workerUri),
+      ]);
+      return { lib, worker };
     })().catch((error) => {
       vendorPromise = null;
       throw error;
@@ -126,46 +187,39 @@ async function ensurePdfjsVendor(): Promise<{ lib: string; worker: string }> {
   return vendorPromise;
 }
 
-async function ensureViewerFile(): Promise<File> {
-  const vendorDir = new Directory(ensureRootDir(), VENDOR_DIR);
-  if (!vendorDir.exists) vendorDir.create({ intermediates: true, idempotent: true });
-  const viewerFile = new File(vendorDir, "viewer.html");
-  if (viewerFile.exists && (viewerFile.size ?? 0) > 200_000) return viewerFile;
+async function ensureViewerFile(): Promise<string> {
+  const viewerUri = fileUri(`${VENDOR_DIR}/viewer.html`);
+  if (!viewerUri) throw new Error("This device has no writable app storage.");
+  const info = await pathExists(viewerUri);
+  if (info.exists && info.size > 200_000) return viewerUri;
   const vendor = await ensurePdfjsVendor();
   const html = buildOfflineViewerHtml(vendor.lib, vendor.worker);
-  if (viewerFile.exists) viewerFile.delete();
-  await viewerFile.write(html);
-  return viewerFile;
+  await FileSystem.writeAsStringAsync(viewerUri, html);
+  return viewerUri;
 }
 
-let viewerPromise: Promise<File> | null = null;
-
-function legacyHtmlFile(entry: OfflineEntry): File {
-  return new File(rootDir(), htmlFileName(entry.item));
-}
+let viewerPromise: Promise<string> | null = null;
 
 // The viewer is shared by every saved book; the book's file name rides in the
 // URL hash. Legacy per-book HTML (one giant file per book) is removed here.
 export async function ensureOfflineViewer(entry: OfflineEntry): Promise<string | null> {
-  if (Platform.OS !== "android") return offlinePdfUri(entry);
-  const pdfFile = new File(rootDir(), entry.fileName);
-  if (!pdfFile.exists) return null;
-  const legacy = legacyHtmlFile(entry);
-  if (legacy.exists) {
-    try {
-      legacy.delete();
-    } catch {
-      // Reclaiming space is best-effort.
+  try {
+    if (Platform.OS !== "android") return offlinePdfUri(entry);
+    const pdfUri = await offlinePdfUri(entry);
+    if (!pdfUri) return null;
+    void removePath(fileUri(htmlFileName(entry.item)));
+    if (!viewerPromise) {
+      viewerPromise = ensureViewerFile().catch((error) => {
+        viewerPromise = null;
+        throw error;
+      });
     }
+    const viewerUri = await viewerPromise;
+    return `${viewerUri}#${encodeURIComponent(`../${entry.fileName}`)}`;
+  } catch (error) {
+    void recordError("Could not prepare the offline reader", String(error));
+    return null;
   }
-  if (!viewerPromise) {
-    viewerPromise = ensureViewerFile().catch((error) => {
-      viewerPromise = null;
-      throw error;
-    });
-  }
-  const viewer = await viewerPromise;
-  return `${viewer.uri}#${encodeURIComponent(`../${entry.fileName}`)}`;
 }
 
 export async function saveOffline(
@@ -175,22 +229,26 @@ export async function saveOffline(
   if (!offlineSupported()) throw new Error("Offline saving is only available in the app.");
   const url = documentUrl(item);
   if (!url) throw new Error("This item has no downloadable file.");
+  const dir = rootDirUri();
+  if (!dir) throw new Error("This device has no writable app storage.");
 
-  const dir = ensureRootDir();
-  const pdfFile = new File(dir, pdfFileName(item));
-  if (pdfFile.exists) pdfFile.delete();
+  await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
+  const pdfUri = fileUri(pdfFileName(item));
+  await removePath(pdfUri);
 
-  const downloaded = await File.downloadFileAsync(url, pdfFile, {
-    idempotent: true,
-    onProgress: onProgress
-      ? ({ bytesWritten, totalBytes }) => {
-          if (totalBytes > 0) onProgress(Math.min(0.95, bytesWritten / totalBytes));
-        }
-      : undefined,
+  const download = FileSystem.createDownloadResumable(url, pdfUri, {}, (progress) => {
+    const total = progress.totalBytesExpectedToWrite;
+    if (onProgress && total > 0) onProgress(Math.min(0.95, progress.totalBytesWritten / total));
   });
-  if (!downloaded.exists || !(downloaded.size && downloaded.size > 10240)) {
-    if (downloaded.exists) downloaded.delete();
+  const result = await download.downloadAsync();
+  if (!result || (typeof result.status === "number" && (result.status < 200 || result.status >= 400))) {
+    await removePath(pdfUri);
     throw new Error("The download did not complete. Check your connection and try again.");
+  }
+  const info = await pathExists(pdfUri);
+  if (!info.exists || info.size <= 10240) {
+    await removePath(pdfUri);
+    throw new Error("The downloaded file was empty. Check your connection and try again.");
   }
 
   const entry: OfflineEntry = {
@@ -198,7 +256,7 @@ export async function saveOffline(
     title: item.title,
     item,
     fileName: pdfFileName(item),
-    bytes: downloaded.size ?? 0,
+    bytes: info.size,
     savedAt: new Date().toISOString(),
   };
 
@@ -212,29 +270,25 @@ export async function saveOffline(
 
   const index = await readIndex();
   index[entry.key] = entry;
-  await writeIndex(index);
+  if (!(await writeIndex(index))) {
+    throw new Error("This book was downloaded but could not be added to your shelf.");
+  }
   onProgress?.(1);
   return entry;
 }
 
 export async function removeOffline(key: string): Promise<void> {
   if (!offlineSupported()) return;
-  const index = await readIndex();
-  const entry = index[key];
-  if (entry) {
-    const dir = rootDir();
-    for (const name of [entry.fileName, htmlFileName(entry.item)]) {
-      const file = new File(dir, name);
-      if (file.exists) {
-        try {
-          file.delete();
-        } catch {
-          // Keep going: the index is the source of truth for the shelf.
-        }
-      }
-    }
+  try {
+    const index = await readIndex();
+    const entry = index[key];
+    if (!entry) return;
+    await removePath(fileUri(entry.fileName));
+    await removePath(fileUri(htmlFileName(entry.item)));
     delete index[key];
     await writeIndex(index);
+  } catch (error) {
+    void recordError("Could not remove the offline copy", String(error));
   }
 }
 
