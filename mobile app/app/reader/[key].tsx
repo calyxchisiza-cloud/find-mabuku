@@ -9,7 +9,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MabukuColors } from "@/constants/mabuku";
 import { CoverArt, Screen, styles } from "@/components/mabuku";
 import { getCatalog, parseItemKey, readerUrl, resolveDocumentUrl, keyFor, toggleSaved } from "@/lib/mabuku-api";
-import { ensureOfflineHtml, getOfflineEntries } from "@/lib/offline-library";
+import { ensureOfflineViewer, getOfflineEntries } from "@/lib/offline-library";
 import { buildPdfViewerHtml } from "@/lib/pdf-viewer-html";
 
 function LoadingState({ label = "Loading document…" }: { label?: string }) {
@@ -91,7 +91,7 @@ export default function ReaderScreen() {
     let cancelled = false;
     setPreparingOffline(true);
     setEmbedFailed(false);
-    void ensureOfflineHtml(offlineEntry)
+    void ensureOfflineViewer(offlineEntry)
       .then((uri) => {
         if (cancelled) return;
         setOfflineUri(uri);
@@ -173,6 +173,7 @@ export default function ReaderScreen() {
           source={{ uri: offlineUri }}
           originWhitelist={["*"]}
           allowFileAccess
+          allowFileAccessFromFileURLs
           style={{ flex: 1, backgroundColor: MabukuColors.paper }}
           startInLoadingState
           renderLoading={() => <LoadingState label="Opening your saved copy…" />}

@@ -3,7 +3,7 @@ import { Directory, File, Paths } from "expo-file-system";
 import { Platform } from "react-native";
 
 import { MABUKU_BASE_URL, type CatalogItem } from "@/constants/mabuku";
-import { buildOfflinePdfViewerHtml } from "@/lib/pdf-viewer-html";
+import { buildOfflineViewerHtml } from "@/lib/pdf-viewer-html";
 
 // Books saved "offline" are stored in the app's private document directory. They
 // never appear in the device Downloads folder and only the app can open them.
@@ -100,11 +100,6 @@ export function offlinePdfUri(entry: OfflineEntry): string | null {
   return file.exists ? file.uri : null;
 }
 
-export function offlineHtmlUri(entry: OfflineEntry): string | null {
-  const file = new File(rootDir(), htmlFileName(entry.item));
-  return file.exists ? file.uri : null;
-}
-
 let vendorPromise: Promise<{ lib: string; worker: string }> | null = null;
 
 async function ensurePdfjsVendor(): Promise<{ lib: string; worker: string }> {
@@ -131,25 +126,46 @@ async function ensurePdfjsVendor(): Promise<{ lib: string; worker: string }> {
   return vendorPromise;
 }
 
-async function writeOfflineHtml(entry: OfflineEntry): Promise<string | null> {
-  if (Platform.OS !== "android") return null;
-  const dir = rootDir();
-  const pdfFile = new File(dir, entry.fileName);
-  if (!pdfFile.exists) return null;
-
+async function ensureViewerFile(): Promise<File> {
+  const vendorDir = new Directory(ensureRootDir(), VENDOR_DIR);
+  if (!vendorDir.exists) vendorDir.create({ intermediates: true, idempotent: true });
+  const viewerFile = new File(vendorDir, "viewer.html");
+  if (viewerFile.exists && (viewerFile.size ?? 0) > 200_000) return viewerFile;
   const vendor = await ensurePdfjsVendor();
-  const html = buildOfflinePdfViewerHtml(await pdfFile.base64(), vendor.lib, vendor.worker);
-  const htmlFile = new File(dir, htmlFileName(entry.item));
-  if (htmlFile.exists) htmlFile.delete();
-  await htmlFile.write(html);
-  return htmlFile.uri;
+  const html = buildOfflineViewerHtml(vendor.lib, vendor.worker);
+  if (viewerFile.exists) viewerFile.delete();
+  await viewerFile.write(html);
+  return viewerFile;
 }
 
-export async function ensureOfflineHtml(entry: OfflineEntry): Promise<string | null> {
+let viewerPromise: Promise<File> | null = null;
+
+function legacyHtmlFile(entry: OfflineEntry): File {
+  return new File(rootDir(), htmlFileName(entry.item));
+}
+
+// The viewer is shared by every saved book; the book's file name rides in the
+// URL hash. Legacy per-book HTML (one giant file per book) is removed here.
+export async function ensureOfflineViewer(entry: OfflineEntry): Promise<string | null> {
   if (Platform.OS !== "android") return offlinePdfUri(entry);
-  const existing = offlineHtmlUri(entry);
-  if (existing) return existing;
-  return writeOfflineHtml(entry);
+  const pdfFile = new File(rootDir(), entry.fileName);
+  if (!pdfFile.exists) return null;
+  const legacy = legacyHtmlFile(entry);
+  if (legacy.exists) {
+    try {
+      legacy.delete();
+    } catch {
+      // Reclaiming space is best-effort.
+    }
+  }
+  if (!viewerPromise) {
+    viewerPromise = ensureViewerFile().catch((error) => {
+      viewerPromise = null;
+      throw error;
+    });
+  }
+  const viewer = await viewerPromise;
+  return `${viewer.uri}#${encodeURIComponent(entry.fileName)}`;
 }
 
 export async function saveOffline(
@@ -188,9 +204,9 @@ export async function saveOffline(
 
   if (Platform.OS === "android") {
     try {
-      await writeOfflineHtml(entry);
+      await ensureViewerFile();
     } catch {
-      // The PDF is saved; the viewer gets built the first time it is opened.
+      // The PDF is saved; the viewer is retried the first time it is opened.
     }
   }
 
