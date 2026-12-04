@@ -183,7 +183,7 @@ export async function storagePut(
   const s3 = activeS3();
 
   if (s3) {
-    await s3.client.send(
+    await (s3.client as any).send(
       new PutObjectCommand({
         Bucket: s3.bucket,
         Key: key,
