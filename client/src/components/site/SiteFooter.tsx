@@ -1,8 +1,11 @@
 import { Mail, ShieldCheck } from "lucide-react";
 import { Link } from "wouter";
+import { useAuth } from "@/_core/hooks/useAuth";
 import { categories } from "@/components/library/catalog";
 
 export function SiteFooter() {
+  const { user } = useAuth();
+  const workspaceHref = user?.role === "admin" ? "/admin" : "/dashboard";
   return (
     <footer className="site-footer">
       <div className="container">
@@ -25,7 +28,7 @@ export function SiteFooter() {
             <div className="mt-4 space-y-2.5">
               <Link href="/ai-lab" className="footer-link">AI study lab</Link>
               <Link href="/how-it-works" className="footer-link">How it works</Link>
-              <Link href="/dashboard" className="footer-link">Your dashboard</Link>
+              {user ? <Link href={workspaceHref} className="footer-link">{user.role === "admin" ? "Admin console" : "Your dashboard"}</Link> : <Link href="/signin" className="footer-link">Sign in</Link>}
             </div>
           </div>
           <div>

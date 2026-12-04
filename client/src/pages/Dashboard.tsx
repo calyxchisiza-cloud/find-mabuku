@@ -1,26 +1,21 @@
-import { useMemo, useState } from "react";
-import { Bookmark, BookOpen, CheckCircle2, Clock3, FileText, LayoutDashboard, Loader2, LogIn, LogOut, Plus, ShieldCheck, Upload, UploadCloud, User, XCircle } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Bookmark, BookOpen, CheckCircle2, Clock3, Download, Eye, FileText, LayoutDashboard, Loader2, LogIn, Plus, Sparkles, Trash2, Upload, UploadCloud, User, XCircle } from "lucide-react";
 import { Link, useLocation } from "wouter";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { BookCard } from "@/components/library/BookCard";
-import { paperToItem, resourceToItem } from "@/components/library/catalog";
+import { paperToItem, resourceToItem, useLibraryCatalog } from "@/components/library/catalog";
 import { ReaderModal } from "@/components/library/ReaderModal";
 import { ShareDialog } from "@/components/library/ShareDialog";
 import { SubmitBookModal } from "@/components/library/SubmitBookModal";
 import { SubmitPaperModal } from "@/components/library/SubmitPaperModal";
 import { useBookActions } from "@/components/library/useBookActions";
-import { SiteFooter } from "@/components/site/SiteFooter";
-import { SiteHeader } from "@/components/site/SiteHeader";
+import { DashboardShell, AppPageHeader, type ShellNavItem } from "@/components/dashboard/DashboardShell";
+import { ActivityChart, ChartLegend } from "@/components/dashboard/ActivityChart";
 
-type Tab = "saved" | "uploads" | "account";
-
-const tabs: { id: Tab; label: string; icon: typeof Bookmark }[] = [
-  { id: "saved", label: "Saved library", icon: Bookmark },
-  { id: "uploads", label: "My uploads", icon: UploadCloud },
-  { id: "account", label: "Account", icon: User },
-];
+type Tab = "overview" | "saved" | "uploads" | "ai" | "account";
 
 const statusStyles: Record<string, string> = {
   pending: "bg-yellow/20 text-[#8b641c]",
@@ -36,20 +31,118 @@ const statusIcons: Record<string, typeof Clock3> = {
   rejected: XCircle,
 };
 
+const aiKindLabels: Record<string, string> = {
+  study_pack: "Practice pack",
+  predict_questions: "Pattern guide",
+  scan_paper: "Paper scan",
+};
+
 function formatDate(value: Date | string) {
   return new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
+function timeAgo(value: Date | string) {
+  const diff = Date.now() - new Date(value).getTime();
+  const minutes = Math.floor(diff / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}d ago`;
+  return new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+
+function Kpi({ icon: Icon, label, value, hint }: { icon: typeof BookOpen; label: string; value: number; hint: string }) {
+  return (
+    <div className="app-kpi">
+      <span className="app-kpi-icon"><Icon size={18} /></span>
+      <div className="min-w-0">
+        <p className="app-kpi-value">{value}</p>
+        <p className="app-kpi-label">{label}</p>
+        <p className="app-kpi-hint">{hint}</p>
+      </div>
+    </div>
+  );
+}
+
+function AiWorkCard({ work, onRemove }: { work: { id: number; kind: string; title: string; qualification: string | null; form: string | null; subject: string | null; createdAt: Date | string; payload: unknown }; onRemove: (id: number) => void }) {
+  const [open, setOpen] = useState(false);
+  const payload = (work.payload ?? {}) as Record<string, unknown>;
+  return (
+    <article className="app-panel">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex gap-3">
+          <span className="app-kpi-icon shrink-0"><Sparkles size={17} /></span>
+          <div>
+            <p className="font-display text-lg font-semibold text-ink">{work.title}</p>
+            <p className="mt-1 text-xs text-muted">{aiKindLabels[work.kind] ?? "AI work"}{work.subject ? ` · ${work.subject}` : ""}{work.form ? ` · ${work.form}` : ""} · {formatDate(work.createdAt)}</p>
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          <Button variant="ghost" size="sm" onClick={() => setOpen((value) => !value)}>{open ? "Hide" : "Open"}</Button>
+          <Button variant="ghost" size="icon-sm" onClick={() => onRemove(work.id)} aria-label={`Delete ${work.title}`}><Trash2 size={15} /></Button>
+        </div>
+      </div>
+
+      {open && work.kind === "study_pack" && (
+        <div className="mt-4 space-y-3">
+          {Array.isArray(payload.focusAreas) && (payload.focusAreas as string[]).length > 0 && (
+            <div className="flex flex-wrap gap-2">{(payload.focusAreas as string[]).map((area) => <span key={area} className="rounded-full bg-green/10 px-3 py-1 text-xs font-semibold text-green">{area}</span>)}</div>
+          )}
+          {Array.isArray(payload.questions) && (payload.questions as Array<{ question: string; answer: string; explanation: string; difficulty: string }>).map((item, index) => (
+            <div key={index} className="rounded-xl border border-border bg-paper p-4">
+              <div className="flex items-start justify-between gap-4"><p className="font-semibold text-ink">{index + 1}. {item.question}</p><span className="text-[10px] font-bold uppercase tracking-wider text-muted">{item.difficulty}</span></div>
+              <p className="mt-2 text-sm font-semibold text-green">Answer: {item.answer}</p>
+              <p className="mt-1 text-sm leading-6 text-muted">{item.explanation}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {open && work.kind === "predict_questions" && Array.isArray(payload.topics) && (
+        <div className="mt-4 space-y-3">
+          {(payload.topics as Array<{ topic: string; whyItMatters: string; practiceQuestion: string }>).map((item) => (
+            <div key={item.topic} className="rounded-xl border border-border bg-paper p-4">
+              <p className="font-semibold text-ink">{item.topic}</p>
+              <p className="mt-1 text-sm leading-6 text-muted">{item.whyItMatters}</p>
+              <p className="mt-2 text-sm font-semibold text-green">Try: {item.practiceQuestion}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {open && work.kind === "scan_paper" && (
+        <div className="mt-4 space-y-2">
+          {typeof payload.summary === "string" && <p className="text-sm leading-6 text-muted">{payload.summary}</p>}
+          {Array.isArray(payload.detectedTopics) && (payload.detectedTopics as string[]).length > 0 && <p className="text-xs font-semibold text-ink">Topics: <span className="font-normal text-muted">{(payload.detectedTopics as string[]).join(" · ")}</span></p>}
+          {Array.isArray(payload.suggestedQuestions) && (payload.suggestedQuestions as Array<{ question: string; answer: string }>).map((item, index) => (
+            <div key={index} className="rounded-xl border border-border bg-paper p-4">
+              <p className="font-semibold text-ink">{item.question}</p>
+              <p className="mt-1 text-sm font-semibold text-green">Answer: {item.answer}</p>
+            </div>
+          ))}
+        </div>
+      )}
+    </article>
+  );
 }
 
 export default function Dashboard() {
   const { user, loading, logout } = useAuth();
   const [, setLocation] = useLocation();
-  const [tab, setTab] = useState<Tab>("saved");
+  const utils = trpc.useUtils();
+  const [tab, setTab] = useState<Tab>("overview");
   const [showBook, setShowBook] = useState(false);
   const [showPaper, setShowPaper] = useState(false);
+  const [resume, setResume] = useState<{ key: string; page: number } | null>(null);
   const { savedKeys, handleToggleSave, selected, setSelected, shareItem, setShareItem } = useBookActions();
+  const { items: catalogItems } = useLibraryCatalog();
 
   const savedQuery = trpc.library.saved.list.useQuery(undefined, { enabled: Boolean(user), retry: false });
   const uploadsQuery = trpc.submissions.mine.useQuery(undefined, { enabled: Boolean(user), retry: false });
+  const summaryQuery = trpc.dashboard.summary.useQuery(undefined, { enabled: Boolean(user && user.role !== "admin"), retry: false });
+  const aiWorkQuery = trpc.aiWork.list.useQuery(undefined, { enabled: Boolean(user), retry: false });
 
   const savedItems = useMemo(() => {
     const data = savedQuery.data;
@@ -57,179 +150,289 @@ export default function Dashboard() {
     return [...data.resources.map(resourceToItem), ...data.papers.map(paperToItem)];
   }, [savedQuery.data]);
 
+  useEffect(() => {
+    if (user?.role === "admin") setLocation("/admin", { replace: true });
+  }, [user, setLocation]);
+
   const uploads = uploadsQuery.data;
   const pendingCount = (uploads?.books.filter((item) => item.status === "pending").length ?? 0) + (uploads?.papers.filter((item) => item.status === "pending").length ?? 0);
   const uploadCount = (uploads?.books.length ?? 0) + (uploads?.papers.length ?? 0);
+  const summary = summaryQuery.data;
+  const aiSavedCount = aiWorkQuery.data?.length ?? 0;
 
-  const signIn = () => {
-    setLocation("/signin?returnTo=/dashboard");
-  };
+  const nav: ShellNavItem[] = [
+    { id: "overview", label: "Overview", icon: LayoutDashboard },
+    { id: "saved", label: "Saved library", icon: Bookmark, badge: savedItems.length || undefined },
+    { id: "uploads", label: "My uploads", icon: UploadCloud, badge: uploadCount || undefined },
+    { id: "ai", label: "AI library", icon: Sparkles, badge: aiSavedCount || undefined },
+    { id: "account", label: "Account", icon: User },
+  ];
+
+  const removeAiWork = trpc.aiWork.remove.useMutation({
+    onSuccess: () => {
+      toast.success("Removed from your AI library");
+      void utils.aiWork.list.invalidate();
+      void utils.dashboard.summary.invalidate();
+    },
+    onError: (error) => toast.error(error.message),
+  });
 
   const signOut = async () => {
     await logout();
     setLocation("/");
   };
 
-  if (loading) {
+  const resumeReading = (itemType: "paper" | "resource", itemId: number, page: number) => {
+    const item = catalogItems.find((entry) => entry.itemType === itemType && entry.id === itemId);
+    if (!item) {
+      toast.error("This item is no longer in the library.");
+      return;
+    }
+    setResume({ key: item.key, page });
+    setSelected(item);
+  };
+
+  if (loading || (user && user.role === "admin")) {
     return <div className="flex min-h-screen items-center justify-center bg-paper text-muted"><Loader2 className="animate-spin" /></div>;
   }
 
   if (!user) {
     return (
       <div className="min-h-screen bg-paper text-ink">
-        <SiteHeader />
-        <main className="container flex min-h-[70vh] items-center justify-center py-16">
+        <main className="container flex min-h-screen items-center justify-center py-16">
           <div className="w-full max-w-md rounded-3xl border border-border bg-white p-8 text-center shadow-[0_20px_50px_rgba(23,32,29,.06)]">
             <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-green/10 text-green"><LayoutDashboard size={26} /></div>
-            <h1 className="mt-5 font-display text-2xl font-semibold text-ink">Your study dashboard</h1>
-            <p className="mt-3 text-sm leading-6 text-muted">Sign in to save books, share them with classmates, add material and follow your uploads through moderation.</p>
-            <Button className="mt-6 w-full bg-green text-white hover:bg-green/90" onClick={signIn}><LogIn size={16} /> Sign in</Button>
+            <h1 className="mt-5 font-display text-2xl font-semibold text-ink">Your learning dashboard</h1>
+            <p className="mt-3 text-sm leading-6 text-muted">Sign in to follow your reading progress, save books, keep AI study work and add material to the library.</p>
+            <Button className="mt-6 w-full bg-green text-white hover:bg-green/90" onClick={() => setLocation("/signin?returnTo=/dashboard")}><LogIn size={16} /> Sign in</Button>
             <Button asChild variant="outline" className="mt-2 w-full"><Link href="/library">Browse the library without an account</Link></Button>
             <p className="mt-4 text-xs text-muted">Reading is always free and never requires an account.</p>
           </div>
         </main>
-        <SiteFooter />
       </div>
     );
   }
 
+  const firstName = (user.name ?? "learner").split(" ")[0];
+
   return (
-    <div className="min-h-screen bg-paper text-ink">
-      <SiteHeader />
-      <main>
-        <section className="page-hero">
-          <div className="container flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
-            <div>
-              <p className="eyebrow">Your dashboard</p>
-              <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight sm:text-5xl">Hello, {(user.name ?? "learner").split(" ")[0]}.</h1>
-              <p className="mt-3 max-w-xl text-sm leading-7 text-muted">Everything you saved, uploaded and shared — in one place.</p>
-            </div>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Button className="bg-green text-white hover:bg-green/90" onClick={() => setShowBook(true)}><Plus size={16} /> Add a book</Button>
-              <Button variant="outline" onClick={() => setShowPaper(true)}><Upload size={15} /> Submit a paper</Button>
-            </div>
-          </div>
-        </section>
+    <DashboardShell role="user" nav={nav} active={tab} onNavigate={(id) => setTab(id as Tab)} user={user} onSignOut={signOut}>
+      {tab === "overview" && (
+        <>
+          <AppPageHeader
+            eyebrow="Overview"
+            title={`Hello, ${firstName}.`}
+            description="Your reading, downloads and saved work in one place."
+            actions={<><Button className="bg-green text-white hover:bg-green/90" onClick={() => setShowBook(true)}><Plus size={16} /> Add a book</Button><Button variant="outline" onClick={() => setShowPaper(true)}><Upload size={15} /> Submit a paper</Button></>}
+          />
 
-        <section className="container pb-20 pt-8">
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="dash-stat"><Bookmark size={18} className="text-green" /><div><p className="font-display text-2xl font-semibold text-ink">{savedItems.length}</p><p className="text-xs font-semibold uppercase tracking-wider text-muted">saved resources</p></div></div>
-            <div className="dash-stat"><UploadCloud size={18} className="text-green" /><div><p className="font-display text-2xl font-semibold text-ink">{uploadCount}</p><p className="text-xs font-semibold uppercase tracking-wider text-muted">uploads</p></div></div>
-            <div className="dash-stat"><Clock3 size={18} className="text-green" /><div><p className="font-display text-2xl font-semibold text-ink">{pendingCount}</p><p className="text-xs font-semibold uppercase tracking-wider text-muted">awaiting review</p></div></div>
+          <div className="app-kpi-grid">
+            <Kpi icon={BookOpen} label="Books read" value={summary?.totals.booksRead ?? 0} hint="Distinct titles opened" />
+            <Kpi icon={Download} label="Downloads" value={summary?.totals.downloads ?? 0} hint="Files saved to your device" />
+            <Kpi icon={Bookmark} label="Saved" value={summary?.totals.saved ?? savedItems.length} hint="On your shelf" />
+            <Kpi icon={Sparkles} label="AI packs kept" value={summary?.totals.aiSaved ?? aiSavedCount} hint="Saved study work" />
+            <Kpi icon={Clock3} label="In progress" value={summary?.totals.inProgress ?? 0} hint="Books you can resume" />
           </div>
 
-          <div className="mt-8 flex gap-1 overflow-x-auto border-b border-border pb-px">
-            {tabs.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button key={item.id} onClick={() => setTab(item.id)} className={`dash-tab ${tab === item.id ? "active" : ""}`}>
-                  <Icon size={15} /> {item.label}
-                  {item.id === "saved" && savedItems.length > 0 && <span className="dash-count">{savedItems.length}</span>}
-                  {item.id === "uploads" && uploadCount > 0 && <span className="dash-count">{uploadCount}</span>}
-                </button>
-              );
-            })}
+          <div className="mt-4 grid gap-4 xl:grid-cols-[1.55fr_1fr]">
+            <section className="app-panel">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div><p className="app-panel-title">Reading activity</p><p className="mt-1 text-xs text-muted">Views and downloads over the last 14 days</p></div>
+                <ChartLegend />
+              </div>
+              <div className="mt-4">
+                {summaryQuery.isLoading ? <div className="flex h-[250px] items-center justify-center text-muted"><Loader2 className="animate-spin" /></div> : <ActivityChart data={summary?.daily ?? []} />}
+              </div>
+            </section>
+
+            <section className="app-panel">
+              <div className="flex items-center justify-between gap-2"><p className="app-panel-title">Continue reading</p><BookOpen size={16} className="text-muted" /></div>
+              <div className="mt-3 space-y-2.5">
+                {summary?.continueReading.length ? summary.continueReading.map((row) => (
+                  <button key={`${row.itemType}-${row.itemId}`} type="button" onClick={() => resumeReading(row.itemType, row.itemId, row.page)} className="app-continue">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="truncate text-sm font-semibold text-ink">{row.title}</p>
+                      <span className="shrink-0 text-[11px] font-bold text-green">{row.percent}%</span>
+                    </div>
+                    <p className="mt-0.5 truncate text-xs text-muted">{row.subject ?? row.form ?? "Library item"} · page {row.page} of {row.totalPages}</p>
+                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-paper"><div className="h-full rounded-full bg-green" style={{ width: `${Math.max(3, row.percent)}%` }} /></div>
+                  </button>
+                )) : <p className="rounded-xl bg-paper p-4 text-sm text-muted">Open a book in the reader and your page is kept here automatically.</p>}
+              </div>
+            </section>
           </div>
 
-          {tab === "saved" && (
-            <div className="pt-8">
-              {savedQuery.isLoading && <div className="book-grid">{Array.from({ length: 3 }).map((_, index) => <div key={index} className="book-card h-80 animate-pulse bg-white" />)}</div>}
-              {!savedQuery.isLoading && savedItems.length === 0 && (
-                <div className="empty-state">
-                  <Bookmark size={26} className="mx-auto text-muted" />
-                  <p className="mt-3 font-semibold text-ink">Nothing saved yet.</p>
-                  <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted">Tap the bookmark on any book or paper to keep it here.</p>
-                  <Button asChild className="mt-5 bg-green text-white hover:bg-green/90"><Link href="/library"><BookOpen size={16} /> Browse the library</Link></Button>
-                </div>
-              )}
-              {savedItems.length > 0 && <div className="book-grid">{savedItems.map((item) => <BookCard key={item.key} item={item} saved onOpen={setSelected} onToggleSave={handleToggleSave} onShare={setShareItem} />)}</div>}
-            </div>
-          )}
-
-          {tab === "uploads" && (
-            <div className="pt-8">
-              {uploadsQuery.isLoading && <p className="flex items-center gap-2 text-sm text-muted"><Loader2 size={15} className="animate-spin" /> Loading your uploads…</p>}
-              {!uploadsQuery.isLoading && uploadCount === 0 && (
-                <div className="empty-state">
-                  <UploadCloud size={26} className="mx-auto text-muted" />
-                  <p className="mt-3 font-semibold text-ink">You have not uploaded anything yet.</p>
-                  <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted">Add a book with your account or submit a past paper anonymously. Approved items appear in the public library.</p>
-                  <div className="mt-5 flex flex-wrap justify-center gap-2">
-                    <Button className="bg-green text-white hover:bg-green/90" onClick={() => setShowBook(true)}><Plus size={16} /> Add a book</Button>
-                    <Button variant="outline" onClick={() => setShowPaper(true)}><Upload size={15} /> Submit a paper</Button>
+          <div className="mt-4 grid gap-4 xl:grid-cols-[1.55fr_1fr]">
+            <section className="app-panel">
+              <div className="flex items-center justify-between gap-2"><p className="app-panel-title">Recent activity</p><span className="text-xs text-muted">Views & downloads</span></div>
+              <div className="mt-3 divide-y divide-border">
+                {summary?.recent.length ? summary.recent.map((row, index) => (
+                  <div key={`${row.itemType}-${row.itemId}-${index}`} className="flex items-center gap-3 py-2.5">
+                    <span className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${row.kind === "view" ? "bg-green/10 text-green" : "bg-yellow/20 text-[#8b641c]"}`}>{row.kind === "view" ? <Eye size={15} /> : <Download size={15} />}</span>
+                    <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-ink">{row.title}</p><p className="text-xs text-muted">{row.kind === "view" ? "Viewed" : "Downloaded"} · {timeAgo(row.createdAt)}</p></div>
                   </div>
-                </div>
-              )}
-              {uploadCount > 0 && (
-                <div className="grid gap-4 lg:grid-cols-2">
-                  {uploads?.books.map((item) => {
-                    const Icon = statusIcons[item.status] ?? Clock3;
-                    return (
-                      <article key={`book-${item.id}`} className="rounded-2xl border border-border bg-white p-5">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="flex gap-3"><span className="paper-icon shrink-0"><BookOpen size={19} /></span><div><p className="font-display text-lg font-semibold text-ink">{item.title}</p><p className="mt-1 text-xs text-muted">Book · {item.form} · {item.subject}{item.year ? ` · ${item.year}` : ""}</p></div></div>
-                          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${statusStyles[item.status]}`}><Icon size={11} /> {item.status}</span>
-                        </div>
-                        <p className="mt-3 text-xs text-muted">Submitted {formatDate(item.createdAt)}</p>
-                        {item.moderationNote && <p className="mt-3 rounded-xl bg-paper p-3 text-xs leading-5 text-muted"><span className="font-semibold text-ink">Moderator note:</span> {item.moderationNote}</p>}
-                        {item.status === "approved" && <p className="mt-3 text-xs font-semibold text-green">Live in the public library.</p>}
-                      </article>
-                    );
-                  })}
-                  {uploads?.papers.map((item) => {
-                    const Icon = statusIcons[item.status] ?? Clock3;
-                    return (
-                      <article key={`paper-${item.id}`} className="rounded-2xl border border-border bg-white p-5">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="flex gap-3"><span className="paper-icon shrink-0"><FileText size={19} /></span><div><p className="font-display text-lg font-semibold text-ink">{item.title}</p><p className="mt-1 text-xs text-muted">Past paper · {item.form} · {item.subject} · {item.year}</p></div></div>
-                          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${statusStyles[item.status]}`}><Icon size={11} /> {item.status}</span>
-                        </div>
-                        <p className="mt-3 text-xs text-muted">Submitted {formatDate(item.createdAt)}</p>
-                        {item.moderationNote && <p className="mt-3 rounded-xl bg-paper p-3 text-xs leading-5 text-muted"><span className="font-semibold text-ink">Moderator note:</span> {item.moderationNote}</p>}
-                        {item.status === "approved" && <p className="mt-3 text-xs font-semibold text-green">Live in the public library.</p>}
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
+                )) : <p className="py-4 text-sm text-muted">Nothing yet — open a book from the library to start your history.</p>}
+              </div>
+            </section>
 
-          {tab === "account" && (
-            <div className="grid gap-4 pt-8 lg:grid-cols-[1.2fr_.8fr]">
-              <div className="rounded-2xl border border-border bg-white p-6">
-                <div className="flex items-center gap-4">
-                  <span className="flex size-14 items-center justify-center rounded-2xl bg-green/10 font-display text-2xl font-semibold text-green">{(user.name ?? user.email ?? "M").slice(0, 1).toUpperCase()}</span>
-                  <div><p className="font-display text-xl font-semibold text-ink">{user.name ?? "Learner"}</p><p className="text-sm text-muted">{user.email ?? "No email on this account"}</p></div>
-                </div>
-                <dl className="mt-6 grid gap-4 sm:grid-cols-2">
-                  <div className="rounded-xl bg-paper p-4"><dt className="text-[10px] font-bold uppercase tracking-wider text-muted">Role</dt><dd className="mt-1 font-semibold capitalize text-ink">{user.role}</dd></div>
-                  <div className="rounded-xl bg-paper p-4"><dt className="text-[10px] font-bold uppercase tracking-wider text-muted">Saved resources</dt><dd className="mt-1 font-semibold text-ink">{savedItems.length}</dd></div>
-                </dl>
-                <div className="mt-6 flex flex-wrap gap-2">
-                  <Button variant="outline" onClick={signOut}><LogOut size={15} /> Sign out</Button>
-                  {user.role === "admin" && <Button asChild className="bg-ink text-white hover:bg-ink/90"><Link href="/admin"><ShieldCheck size={15} /> Admin console</Link></Button>}
-                </div>
+            <section className="app-panel">
+              <p className="app-panel-title">Jump back in</p>
+              <div className="mt-3 grid gap-2">
+                <Link href="/library" className="app-quick"><BookOpen size={16} /> Browse the library</Link>
+                <Link href="/ai-lab" className="app-quick"><Sparkles size={16} /> Open the AI study lab</Link>
+                <button type="button" className="app-quick" onClick={() => setShowBook(true)}><Upload size={16} /> Add a book</button>
+                <button type="button" className="app-quick" onClick={() => setShowPaper(true)}><FileText size={16} /> Submit a past paper</button>
               </div>
-              <div className="rounded-2xl border border-border bg-white p-6">
-                <p className="font-display text-lg font-semibold text-ink">Your account, your shelf</p>
-                <p className="mt-2 text-sm leading-6 text-muted">Saved resources are tied to this account. Shared links work for anyone, even without signing in.</p>
-                <div className="mt-4 space-y-2 text-sm text-muted">
-                  <p className="flex items-center gap-2"><CheckCircle2 size={15} className="text-green" /> Save from any book card</p>
-                  <p className="flex items-center gap-2"><CheckCircle2 size={15} className="text-green" /> Track uploads and moderator notes</p>
-                  <p className="flex items-center gap-2"><CheckCircle2 size={15} className="text-green" /> Share by link or WhatsApp</p>
-                </div>
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <div className="rounded-xl bg-paper p-3"><p className="text-[10px] font-bold uppercase tracking-wider text-muted">Uploads</p><p className="mt-1 font-display text-xl font-semibold text-ink">{uploadCount}</p></div>
+                <div className="rounded-xl bg-paper p-3"><p className="text-[10px] font-bold uppercase tracking-wider text-muted">Awaiting review</p><p className="mt-1 font-display text-xl font-semibold text-ink">{pendingCount}</p></div>
+              </div>
+            </section>
+          </div>
+        </>
+      )}
+
+      {tab === "saved" && (
+        <>
+          <AppPageHeader eyebrow="Your shelf" title="Saved library" description="Books and papers you keep for later. Shared links keep working even when you are signed out." actions={<Button asChild variant="outline"><Link href="/library"><BookOpen size={15} /> Browse more</Link></Button>} />
+          {savedQuery.isLoading && <div className="book-grid">{Array.from({ length: 3 }).map((_, index) => <div key={index} className="book-card h-80 animate-pulse bg-white" />)}</div>}
+          {!savedQuery.isLoading && savedItems.length === 0 && (
+            <div className="app-panel text-center">
+              <Bookmark size={26} className="mx-auto text-muted" />
+              <p className="mt-3 font-semibold text-ink">Nothing saved yet.</p>
+              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted">Tap the bookmark on any book or paper to keep it here.</p>
+              <Button asChild className="mt-5 bg-green text-white hover:bg-green/90"><Link href="/library"><BookOpen size={16} /> Browse the library</Link></Button>
+            </div>
+          )}
+          {savedItems.length > 0 && <div className="book-grid">{savedItems.map((item) => <BookCard key={item.key} item={item} saved onOpen={setSelected} onToggleSave={handleToggleSave} onShare={setShareItem} />)}</div>}
+        </>
+      )}
+
+      {tab === "uploads" && (
+        <>
+          <AppPageHeader eyebrow="Contributions" title="My uploads" description="Follow each submission from review to publication in the public library." actions={<><Button className="bg-green text-white hover:bg-green/90" onClick={() => setShowBook(true)}><Plus size={16} /> Add a book</Button><Button variant="outline" onClick={() => setShowPaper(true)}><Upload size={15} /> Submit a paper</Button></>} />
+          {uploadsQuery.isLoading && <p className="flex items-center gap-2 text-sm text-muted"><Loader2 size={15} className="animate-spin" /> Loading your uploads…</p>}
+          {!uploadsQuery.isLoading && uploadCount === 0 && (
+            <div className="app-panel text-center">
+              <UploadCloud size={26} className="mx-auto text-muted" />
+              <p className="mt-3 font-semibold text-ink">You have not uploaded anything yet.</p>
+              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted">Add a book with your account or submit a past paper anonymously. Approved items appear in the public library.</p>
+              <div className="mt-5 flex flex-wrap justify-center gap-2">
+                <Button className="bg-green text-white hover:bg-green/90" onClick={() => setShowBook(true)}><Plus size={16} /> Add a book</Button>
+                <Button variant="outline" onClick={() => setShowPaper(true)}><Upload size={15} /> Submit a paper</Button>
               </div>
             </div>
           )}
-        </section>
-      </main>
-      <SiteFooter />
+          {uploadCount > 0 && (
+            <div className="grid gap-4 lg:grid-cols-2">
+              {uploads?.books.map((item) => {
+                const Icon = statusIcons[item.status] ?? Clock3;
+                return (
+                  <article key={`book-${item.id}`} className="app-panel">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex gap-3"><span className="app-kpi-icon shrink-0"><BookOpen size={18} /></span><div><p className="font-display text-lg font-semibold text-ink">{item.title}</p><p className="mt-1 text-xs text-muted">Book · {item.form} · {item.subject}{item.year ? ` · ${item.year}` : ""}</p></div></div>
+                      <span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${statusStyles[item.status]}`}><Icon size={11} /> {item.status}</span>
+                    </div>
+                    <p className="mt-3 text-xs text-muted">Submitted {formatDate(item.createdAt)}</p>
+                    {item.moderationNote && <p className="mt-3 rounded-xl bg-paper p-3 text-xs leading-5 text-muted"><span className="font-semibold text-ink">Moderator note:</span> {item.moderationNote}</p>}
+                    {item.status === "approved" && <p className="mt-3 text-xs font-semibold text-green">Live in the public library.</p>}
+                  </article>
+                );
+              })}
+              {uploads?.papers.map((item) => {
+                const Icon = statusIcons[item.status] ?? Clock3;
+                return (
+                  <article key={`paper-${item.id}`} className="app-panel">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex gap-3"><span className="app-kpi-icon shrink-0"><FileText size={18} /></span><div><p className="font-display text-lg font-semibold text-ink">{item.title}</p><p className="mt-1 text-xs text-muted">Past paper · {item.form} · {item.subject} · {item.year}</p></div></div>
+                      <span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${statusStyles[item.status]}`}><Icon size={11} /> {item.status}</span>
+                    </div>
+                    <p className="mt-3 text-xs text-muted">Submitted {formatDate(item.createdAt)}</p>
+                    {item.moderationNote && <p className="mt-3 rounded-xl bg-paper p-3 text-xs leading-5 text-muted"><span className="font-semibold text-ink">Moderator note:</span> {item.moderationNote}</p>}
+                    {item.status === "approved" && <p className="mt-3 text-xs font-semibold text-green">Live in the public library.</p>}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </>
+      )}
+
+      {tab === "ai" && (
+        <>
+          <AppPageHeader eyebrow="AI study work" title="Your AI library" description="Practice packs, pattern guides and paper scans you saved. Generate more in the AI study lab, then press Save to dashboard." actions={<Button asChild className="bg-green text-white hover:bg-green/90"><Link href="/ai-lab"><Sparkles size={15} /> Open the AI lab</Link></Button>} />
+          {aiWorkQuery.isLoading && <p className="flex items-center gap-2 text-sm text-muted"><Loader2 size={15} className="animate-spin" /> Loading saved AI work…</p>}
+          {!aiWorkQuery.isLoading && aiSavedCount === 0 && (
+            <div className="app-panel text-center">
+              <Sparkles size={26} className="mx-auto text-muted" />
+              <p className="mt-3 font-semibold text-ink">No saved AI work yet.</p>
+              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted">Create a practice pack or scan a paper, then save it here to revise from it later.</p>
+              <Button asChild className="mt-5 bg-green text-white hover:bg-green/90"><Link href="/ai-lab"><Sparkles size={16} /> Try the AI study lab</Link></Button>
+            </div>
+          )}
+          {aiSavedCount > 0 && (
+            <div className="grid gap-4 xl:grid-cols-2">
+              {aiWorkQuery.data?.map((work) => <AiWorkCard key={work.id} work={work} onRemove={(id) => removeAiWork.mutate({ id })} />)}
+            </div>
+          )}
+        </>
+      )}
+
+      {tab === "account" && (
+        <>
+          <AppPageHeader eyebrow="Settings" title="Your account" description="Update how your name appears and review what your account holds." />
+          <div className="grid gap-4 xl:grid-cols-[1.1fr_.9fr]">
+            <div className="app-panel">
+              <div className="flex items-center gap-4">
+                <span className="flex size-14 items-center justify-center rounded-2xl bg-green/10 font-display text-2xl font-semibold text-green">{(user.name ?? user.email ?? "M").slice(0, 1).toUpperCase()}</span>
+                <div><p className="font-display text-xl font-semibold text-ink">{user.name ?? "Learner"}</p><p className="text-sm text-muted">{user.email ?? "No email on this account"}</p></div>
+              </div>
+              <ProfileForm name={user.name ?? ""} />
+              <dl className="mt-5 grid gap-3 sm:grid-cols-2">
+                <div className="rounded-xl bg-paper p-4"><dt className="text-[10px] font-bold uppercase tracking-wider text-muted">Role</dt><dd className="mt-1 font-semibold capitalize text-ink">{user.role}</dd></div>
+                <div className="rounded-xl bg-paper p-4"><dt className="text-[10px] font-bold uppercase tracking-wider text-muted">Member since</dt><dd className="mt-1 font-semibold text-ink">{formatDate(user.createdAt)}</dd></div>
+                <div className="rounded-xl bg-paper p-4"><dt className="text-[10px] font-bold uppercase tracking-wider text-muted">Books read</dt><dd className="mt-1 font-semibold text-ink">{summary?.totals.booksRead ?? 0}</dd></div>
+                <div className="rounded-xl bg-paper p-4"><dt className="text-[10px] font-bold uppercase tracking-wider text-muted">Saved resources</dt><dd className="mt-1 font-semibold text-ink">{savedItems.length}</dd></div>
+              </dl>
+            </div>
+            <div className="app-panel">
+              <p className="app-panel-title">Your account, your shelf</p>
+              <p className="mt-2 text-sm leading-6 text-muted">Saved resources, reading progress and AI study work are tied to this account. Shared links work for anyone, even without signing in.</p>
+              <div className="mt-4 space-y-2 text-sm text-muted">
+                <p className="flex items-center gap-2"><CheckCircle2 size={15} className="text-green" /> Reading progress saved automatically</p>
+                <p className="flex items-center gap-2"><CheckCircle2 size={15} className="text-green" /> Track uploads and moderator notes</p>
+                <p className="flex items-center gap-2"><CheckCircle2 size={15} className="text-green" /> Keep AI study work for revision</p>
+                <p className="flex items-center gap-2"><CheckCircle2 size={15} className="text-green" /> Share by link or WhatsApp</p>
+              </div>
+              <Button variant="outline" className="mt-5" onClick={signOut}>Sign out</Button>
+            </div>
+          </div>
+        </>
+      )}
 
       {showBook && <SubmitBookModal onClose={() => setShowBook(false)} />}
       {showPaper && <SubmitPaperModal onClose={() => setShowPaper(false)} />}
-      {selected && <ReaderModal item={selected} saved={savedKeys.has(selected.key)} onClose={() => setSelected(null)} onToggleSave={handleToggleSave} onShare={setShareItem} />}
+      {selected && <ReaderModal item={selected} saved={savedKeys.has(selected.key)} initialPage={resume?.key === selected.key ? resume.page : undefined} onClose={() => { setSelected(null); setResume(null); void utils.dashboard.summary.invalidate(); }} onToggleSave={handleToggleSave} onShare={setShareItem} />}
       {shareItem && <ShareDialog item={shareItem} onClose={() => setShareItem(null)} />}
-    </div>
+    </DashboardShell>
+  );
+}
+
+function ProfileForm({ name }: { name: string }) {
+  const utils = trpc.useUtils();
+  const [value, setValue] = useState(name);
+  const updateProfile = trpc.dashboard.updateProfile.useMutation({
+    onSuccess: () => {
+      toast.success("Profile updated");
+      void utils.auth.me.invalidate();
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  useEffect(() => { setValue(name); }, [name]);
+  return (
+    <form className="mt-5 space-y-3" onSubmit={(event) => { event.preventDefault(); updateProfile.mutate({ name: value }); }}>
+      <label className="field-label">Display name<input value={value} onChange={(event) => setValue(event.target.value)} maxLength={120} placeholder="e.g. Chisomo Banda" /></label>
+      <Button type="submit" size="sm" disabled={updateProfile.isPending || !value.trim() || value.trim() === name} className="bg-green text-white hover:bg-green/90">{updateProfile.isPending ? <Loader2 size={14} className="animate-spin" /> : null} Save name</Button>
+    </form>
   );
 }

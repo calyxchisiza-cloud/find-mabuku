@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 
 GlobalWorkerOptions.workerSrc = workerSrc;
 
-export function PdfViewer({ src, title }: { src: string; title: string }) {
+export function PdfViewer({ src, title, initialPage, onProgress }: { src: string; title: string; initialPage?: number; onProgress?: (page: number, totalPages: number) => void }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const renderTaskRef = useRef<{ cancel: () => void } | null>(null);
@@ -26,9 +26,10 @@ export function PdfViewer({ src, title }: { src: string; title: string }) {
     const task = getDocument({ url: src });
     task.promise.then((document) => {
       if (cancelled) { void task.destroy(); return; }
+      const start = initialPage && initialPage > 1 ? Math.min(initialPage, document.numPages) : 1;
       setPdf(document);
-      setPageNumber(1);
-      setPageInput("1");
+      setPageNumber(start);
+      setPageInput(String(start));
       setLoading(false);
     }).catch((loadError: unknown) => {
       if (cancelled) return;
@@ -41,7 +42,15 @@ export function PdfViewer({ src, title }: { src: string; title: string }) {
       renderTaskRef.current?.cancel();
       void task.destroy();
     };
+    // initialPage applies only when a document is first opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [src]);
+
+  useEffect(() => {
+    if (!pdf || !onProgress) return;
+    onProgress(pageNumber, pdf.numPages);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pdf, pageNumber]);
 
   useEffect(() => {
     const element = wrapRef.current;

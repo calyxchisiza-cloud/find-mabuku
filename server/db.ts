@@ -1,9 +1,9 @@
-import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
-import { InsertAiRun, InsertEducationalResource, InsertPaper, InsertPaperSubmission, InsertResourceSubmission, InsertUser, aiRuns, educationalResources, paperSubmissions, papers, resourceSubmissions, savedItems, users } from "../drizzle/schema.js";
+import { InsertAiRun, InsertEducationalResource, InsertPaper, InsertPaperSubmission, InsertResourceSubmission, InsertUser, aiRuns, educationalResources, libraryEvents, paperSubmissions, papers, readingProgress, resourceSubmissions, savedAiWork, savedItems, users } from "../drizzle/schema.js";
 import { ENV } from './_core/env.js';
-import { storagePutPublic, storageRead } from "./storage.js";
+import { storagePutPublic, storageRead, storageDelete, storageList } from "./storage.js";
 
 const IDLE_TIMEOUT_MS = 240_000;
 const CONNECTION_LOST_CODES = new Set(["PROTOCOL_CONNECTION_LOST", "ECONNRESET", "EPIPE"]);
@@ -326,4 +326,350 @@ export async function incrementItemCounter(itemType: LibraryFileItemType, id: nu
   await db.update(educationalResources)
     .set(kind === "view" ? { viewCount: sql`${educationalResources.viewCount} + 1` } : { downloadCount: sql`${educationalResources.downloadCount} + 1` })
     .where(eq(educationalResources.id, id));
+}
+
+export async function recordLibraryEvent(input: { userId?: number | null; itemType: LibraryFileItemType; itemId: number; kind: "view" | "download" }) {
+  const db = await getDb();
+  if (!db) return;
+  await db.insert(libraryEvents).values({ userId: input.userId ?? null, itemType: input.itemType, itemId: input.itemId, kind: input.kind });
+}
+
+export async function saveReadingProgress(userId: number, itemType: LibraryFileItemType, itemId: number, page: number, totalPages: number) {
+  const db = await getDb();
+  if (!db) return;
+  const safePage = Math.max(1, Math.min(Math.round(page), Math.max(1, Math.round(totalPages))));
+  const safeTotal = Math.max(1, Math.round(totalPages));
+  await db.insert(readingProgress)
+    .values({ userId, itemType, itemId, page: safePage, totalPages: safeTotal })
+    .onDuplicateKeyUpdate({ set: { page: safePage, totalPages: safeTotal } });
+}
+
+type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
+
+function dayKey(date: Date) {
+  const month = `${date.getMonth() + 1}`.padStart(2, "0");
+  const day = `${date.getDate()}`.padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+function buildDailySeries(rows: Array<{ day: string; kind: string; total: number }>) {
+  const byDay = new Map<string, { views: number; downloads: number }>();
+  for (const row of rows) {
+    const entry = byDay.get(row.day) ?? { views: 0, downloads: 0 };
+    if (row.kind === "view") entry.views += Number(row.total);
+    else entry.downloads += Number(row.total);
+    byDay.set(row.day, entry);
+  }
+  const series: Array<{ day: string; label: string; views: number; downloads: number }> = [];
+  for (let offset = 13; offset >= 0; offset -= 1) {
+    const date = new Date();
+    date.setHours(0, 0, 0, 0);
+    date.setDate(date.getDate() - offset);
+    const key = dayKey(date);
+    const entry = byDay.get(key) ?? { views: 0, downloads: 0 };
+    series.push({ day: key, label: date.toLocaleDateString("en-GB", { day: "numeric", month: "short" }), ...entry });
+  }
+  return series;
+}
+
+async function dailyEventRows(db: Db, userId?: number) {
+  const since = new Date();
+  since.setHours(0, 0, 0, 0);
+  since.setDate(since.getDate() - 13);
+  const where = userId === undefined
+    ? gte(libraryEvents.createdAt, since)
+    : and(gte(libraryEvents.createdAt, since), eq(libraryEvents.userId, userId));
+  // Aggregate in JS: TiDB rejects unqualified SELECT expressions against a qualified GROUP BY.
+  const rows = await db.select({ createdAt: libraryEvents.createdAt, kind: libraryEvents.kind })
+    .from(libraryEvents).where(where);
+  const totals = new Map<string, { day: string; kind: string; total: number }>();
+  for (const row of rows) {
+    const day = dayKey(row.createdAt);
+    const key = `${day}|${row.kind}`;
+    const entry = totals.get(key) ?? { day, kind: row.kind, total: 0 };
+    entry.total += 1;
+    totals.set(key, entry);
+  }
+  return [...totals.values()];
+}
+
+type ItemRef = { itemType: "paper" | "resource"; itemId: number };
+
+async function resolveItemTitles(db: Db, refs: ItemRef[]) {
+  const paperIds = [...new Set(refs.filter((ref) => ref.itemType === "paper").map((ref) => ref.itemId))];
+  const resourceIds = [...new Set(refs.filter((ref) => ref.itemType === "resource").map((ref) => ref.itemId))];
+  const map = new Map<string, { title: string; subject: string | null; form: string | null }>();
+  if (paperIds.length) {
+    const rows = await db.select({ id: papers.id, title: papers.title, subject: papers.subject, form: papers.form }).from(papers).where(inArray(papers.id, paperIds));
+    for (const row of rows) map.set(`paper:${row.id}`, { title: row.title, subject: row.subject, form: row.form });
+  }
+  if (resourceIds.length) {
+    const rows = await db.select({ id: educationalResources.id, title: educationalResources.title, subject: educationalResources.subject, form: educationalResources.form }).from(educationalResources).where(inArray(educationalResources.id, resourceIds));
+    for (const row of rows) map.set(`resource:${row.id}`, { title: row.title, subject: row.subject, form: row.form });
+  }
+  return map;
+}
+
+export async function getUserDashboard(userId: number) {
+  const db = await getDb();
+  if (!db) {
+    return {
+      totals: { booksRead: 0, downloads: 0, saved: 0, aiSaved: 0, uploads: 0, inProgress: 0 },
+      daily: buildDailySeries([]),
+      continueReading: [],
+      recent: [],
+    };
+  }
+  const [viewAgg] = await db.select({ count: sql<number>`count(distinct concat(${libraryEvents.itemType}, ':', ${libraryEvents.itemId}))` })
+    .from(libraryEvents).where(and(eq(libraryEvents.userId, userId), eq(libraryEvents.kind, "view")));
+  const [downloadAgg] = await db.select({ count: sql<number>`count(*)` })
+    .from(libraryEvents).where(and(eq(libraryEvents.userId, userId), eq(libraryEvents.kind, "download")));
+  const [savedAgg] = await db.select({ count: sql<number>`count(*)` }).from(savedItems).where(eq(savedItems.userId, userId));
+  const [aiAgg] = await db.select({ count: sql<number>`count(*)` }).from(savedAiWork).where(eq(savedAiWork.userId, userId));
+  const [progressAgg] = await db.select({ count: sql<number>`count(*)` }).from(readingProgress)
+    .where(and(eq(readingProgress.userId, userId), sql`${readingProgress.page} < ${readingProgress.totalPages}`));
+  const [paperUploadAgg] = await db.select({ count: sql<number>`count(*)` }).from(paperSubmissions).where(eq(paperSubmissions.uploaderUserId, userId));
+  const [bookUploadAgg] = await db.select({ count: sql<number>`count(*)` }).from(resourceSubmissions).where(eq(resourceSubmissions.uploaderUserId, userId));
+
+  const daily = buildDailySeries(await dailyEventRows(db, userId));
+
+  const progressRows = await db.select().from(readingProgress).where(eq(readingProgress.userId, userId)).orderBy(desc(readingProgress.updatedAt)).limit(8);
+  const recentRows = await db.select().from(libraryEvents).where(eq(libraryEvents.userId, userId)).orderBy(desc(libraryEvents.createdAt)).limit(12);
+  const titles = await resolveItemTitles(db, [
+    ...progressRows.map((row) => ({ itemType: row.itemType, itemId: row.itemId })),
+    ...recentRows.map((row) => ({ itemType: row.itemType, itemId: row.itemId })),
+  ]);
+
+  return {
+    totals: {
+      booksRead: Number(viewAgg?.count ?? 0),
+      downloads: Number(downloadAgg?.count ?? 0),
+      saved: Number(savedAgg?.count ?? 0),
+      aiSaved: Number(aiAgg?.count ?? 0),
+      uploads: Number(paperUploadAgg?.count ?? 0) + Number(bookUploadAgg?.count ?? 0),
+      inProgress: Number(progressAgg?.count ?? 0),
+    },
+    daily,
+    continueReading: progressRows.map((row) => {
+      const meta = titles.get(`${row.itemType}:${row.itemId}`);
+      return {
+        itemType: row.itemType,
+        itemId: row.itemId,
+        title: meta?.title ?? "Library item",
+        subject: meta?.subject ?? null,
+        form: meta?.form ?? null,
+        page: row.page,
+        totalPages: row.totalPages,
+        percent: Math.round((Math.min(row.page, row.totalPages) / Math.max(1, row.totalPages)) * 100),
+        updatedAt: row.updatedAt,
+      };
+    }),
+    recent: recentRows.map((row) => {
+      const meta = titles.get(`${row.itemType}:${row.itemId}`);
+      return {
+        itemType: row.itemType,
+        itemId: row.itemId,
+        title: meta?.title ?? "Library item",
+        kind: row.kind,
+        createdAt: row.createdAt,
+      };
+    }),
+  };
+}
+
+export async function getAdminAnalytics() {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const [paperAgg] = await db.select({
+    total: sql<number>`count(*)`,
+    published: sql<number>`coalesce(sum(case when ${papers.status} = 'published' then 1 else 0 end), 0)`,
+    views: sql<number>`coalesce(sum(${papers.viewCount}), 0)`,
+    downloads: sql<number>`coalesce(sum(${papers.downloadCount}), 0)`,
+  }).from(papers);
+  const [resourceAgg] = await db.select({
+    total: sql<number>`count(*)`,
+    published: sql<number>`coalesce(sum(case when ${educationalResources.status} = 'published' then 1 else 0 end), 0)`,
+    views: sql<number>`coalesce(sum(${educationalResources.viewCount}), 0)`,
+    downloads: sql<number>`coalesce(sum(${educationalResources.downloadCount}), 0)`,
+  }).from(educationalResources);
+  const [userAgg] = await db.select({
+    total: sql<number>`count(*)`,
+    admins: sql<number>`coalesce(sum(case when ${users.role} = 'admin' then 1 else 0 end), 0)`,
+    newThisWeek: sql<number>`coalesce(sum(case when ${users.createdAt} >= date_sub(now(), interval 7 day) then 1 else 0 end), 0)`,
+  }).from(users);
+  const [paperQueue] = await db.select({ pending: sql<number>`coalesce(sum(case when ${paperSubmissions.status} = 'pending' then 1 else 0 end), 0)`, total: sql<number>`count(*)` }).from(paperSubmissions);
+  const [bookQueue] = await db.select({ pending: sql<number>`coalesce(sum(case when ${resourceSubmissions.status} = 'pending' then 1 else 0 end), 0)`, total: sql<number>`count(*)` }).from(resourceSubmissions);
+  const [aiAgg] = await db.select({ total: sql<number>`count(*)`, failed: sql<number>`coalesce(sum(case when ${aiRuns.status} = 'failed' then 1 else 0 end), 0)` }).from(aiRuns);
+  const [todayAgg] = await db.select({
+    views: sql<number>`coalesce(sum(case when ${libraryEvents.kind} = 'view' then 1 else 0 end), 0)`,
+    downloads: sql<number>`coalesce(sum(case when ${libraryEvents.kind} = 'download' then 1 else 0 end), 0)`,
+  }).from(libraryEvents).where(gte(libraryEvents.createdAt, sql`date_sub(now(), interval 1 day)`));
+
+  const topPapers = await db.select({ id: papers.id, title: papers.title, subject: papers.subject, form: papers.form, views: papers.viewCount, downloads: papers.downloadCount })
+    .from(papers).orderBy(desc(sql`${papers.viewCount} + ${papers.downloadCount}`)).limit(5);
+  const topResources = await db.select({ id: educationalResources.id, title: educationalResources.title, subject: educationalResources.subject, form: educationalResources.form, views: educationalResources.viewCount, downloads: educationalResources.downloadCount })
+    .from(educationalResources).orderBy(desc(sql`${educationalResources.viewCount} + ${educationalResources.downloadCount}`)).limit(5);
+  const topItems = [
+    ...topPapers.map((row) => ({ ...row, itemType: "paper" as const })),
+    ...topResources.map((row) => ({ ...row, itemType: "resource" as const })),
+  ].sort((a, b) => (b.views + b.downloads) - (a.views + a.downloads)).slice(0, 6);
+
+  const recentUsers = await db.select({ id: users.id, name: users.name, email: users.email, role: users.role, createdAt: users.createdAt, lastSignedIn: users.lastSignedIn })
+    .from(users).orderBy(desc(users.createdAt)).limit(6);
+
+  return {
+    library: {
+      papers: { total: Number(paperAgg?.total ?? 0), published: Number(paperAgg?.published ?? 0), views: Number(paperAgg?.views ?? 0), downloads: Number(paperAgg?.downloads ?? 0) },
+      resources: { total: Number(resourceAgg?.total ?? 0), published: Number(resourceAgg?.published ?? 0), views: Number(resourceAgg?.views ?? 0), downloads: Number(resourceAgg?.downloads ?? 0) },
+    },
+    users: { total: Number(userAgg?.total ?? 0), admins: Number(userAgg?.admins ?? 0), newThisWeek: Number(userAgg?.newThisWeek ?? 0) },
+    submissions: { papersPending: Number(paperQueue?.pending ?? 0), papersTotal: Number(paperQueue?.total ?? 0), booksPending: Number(bookQueue?.pending ?? 0), booksTotal: Number(bookQueue?.total ?? 0) },
+    ai: { runs: Number(aiAgg?.total ?? 0), failed: Number(aiAgg?.failed ?? 0) },
+    today: { views: Number(todayAgg?.views ?? 0), downloads: Number(todayAgg?.downloads ?? 0) },
+    daily: buildDailySeries(await dailyEventRows(db)),
+    topItems,
+    recentUsers,
+  };
+}
+
+export async function listUsersWithStats() {
+  const db = await getDb();
+  if (!db) return [];
+  const rows = await db.select().from(users).orderBy(desc(users.createdAt)).limit(500);
+  const savedCounts = await db.select({ userId: savedItems.userId, total: sql<number>`count(*)` }).from(savedItems).groupBy(savedItems.userId);
+  const readCounts = await db.select({ userId: libraryEvents.userId, total: sql<number>`count(distinct concat(${libraryEvents.itemType}, ':', ${libraryEvents.itemId}))` })
+    .from(libraryEvents).where(and(isNotNull(libraryEvents.userId), eq(libraryEvents.kind, "view"))).groupBy(libraryEvents.userId);
+  const savedMap = new Map(savedCounts.map((row) => [row.userId, Number(row.total)]));
+  const readMap = new Map(readCounts.map((row) => [row.userId, Number(row.total)]));
+  return rows.map((row) => ({ id: row.id, name: row.name, email: row.email, role: row.role, createdAt: row.createdAt, lastSignedIn: row.lastSignedIn, savedCount: savedMap.get(row.id) ?? 0, readCount: readMap.get(row.id) ?? 0 }));
+}
+
+export async function setUserRole(id: number, role: "user" | "admin") {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const rows = await db.select().from(users).where(eq(users.id, id)).limit(1);
+  const target = rows[0];
+  if (!target) throw new Error("User not found");
+  if (role === "user" && ENV.ownerEmail && target.email?.toLowerCase() === ENV.ownerEmail.toLowerCase()) {
+    throw new Error("The owner account must stay an admin.");
+  }
+  await db.update(users).set({ role }).where(eq(users.id, id));
+  return { id, role };
+}
+
+export async function updateUserProfile(userId: number, input: { name: string }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const name = input.name.trim().slice(0, 120);
+  if (!name) throw new Error("Please enter your name.");
+  await db.update(users).set({ name }).where(eq(users.id, userId));
+  return { id: userId, name };
+}
+
+function compact<T extends Record<string, unknown>>(input: T): Partial<T> {
+  const out: Partial<T> = {};
+  for (const [key, value] of Object.entries(input)) {
+    if (value !== undefined) (out as Record<string, unknown>)[key] = value;
+  }
+  return out;
+}
+
+export type PaperEditable = Partial<Pick<InsertPaper, "title" | "subject" | "form" | "year" | "qualification" | "description" | "rightsStatus" | "status" | "sourceUrl" | "paperType">>;
+export type ResourceEditable = Partial<Pick<InsertEducationalResource, "title" | "subject" | "form" | "year" | "qualification" | "description" | "rightsStatus" | "status" | "sourceUrl" | "resourceType" | "publisher">>;
+
+export async function updatePaperRecord(id: number, patch: PaperEditable) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const rows = await db.select().from(papers).where(eq(papers.id, id)).limit(1);
+  const item = rows[0];
+  if (!item) throw new Error("Paper not found");
+  if ((patch.status ?? item.status) === "published" && !item.storageKey) throw new Error("Add a hosted file before publishing this paper.");
+  await db.update(papers).set(compact(patch)).where(eq(papers.id, id));
+  return { ...item, ...patch };
+}
+
+export async function updateResourceRecord(id: number, patch: ResourceEditable) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const rows = await db.select().from(educationalResources).where(eq(educationalResources.id, id)).limit(1);
+  const item = rows[0];
+  if (!item) throw new Error("Resource not found");
+  if ((patch.status ?? item.status) === "published" && !item.storageKey) throw new Error("Add a hosted file before publishing this resource.");
+  await db.update(educationalResources).set(compact(patch)).where(eq(educationalResources.id, id));
+  return { ...item, ...patch };
+}
+
+async function removeItemReferences(itemType: LibraryFileItemType, id: number) {
+  const db = await getDb();
+  if (!db) return;
+  await db.delete(savedItems).where(and(eq(savedItems.itemType, itemType), eq(savedItems.itemId, id)));
+  await db.delete(libraryEvents).where(and(eq(libraryEvents.itemType, itemType), eq(libraryEvents.itemId, id)));
+  await db.delete(readingProgress).where(and(eq(readingProgress.itemType, itemType), eq(readingProgress.itemId, id)));
+}
+
+export async function deletePaperRecord(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const rows = await db.select().from(papers).where(eq(papers.id, id)).limit(1);
+  const item = rows[0];
+  if (!item) throw new Error("Paper not found");
+  await removeItemReferences("paper", id);
+  await db.delete(papers).where(eq(papers.id, id));
+  if (item.storageKey?.startsWith("public/")) await storageDelete(item.storageKey).catch(() => undefined);
+  return { id };
+}
+
+export async function deleteResourceRecord(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const rows = await db.select().from(educationalResources).where(eq(educationalResources.id, id)).limit(1);
+  const item = rows[0];
+  if (!item) throw new Error("Resource not found");
+  await removeItemReferences("resource", id);
+  await db.delete(educationalResources).where(eq(educationalResources.id, id));
+  if (item.storageKey?.startsWith("public/")) await storageDelete(item.storageKey).catch(() => undefined);
+  return { id };
+}
+
+export async function listBackups() {
+  const objects = await storageList("private/backups/");
+  return objects
+    .sort((a, b) => b.key.localeCompare(a.key))
+    .map((object) => ({ key: object.key, name: object.key.split("/").pop() ?? object.key, bytes: object.size, lastModified: object.lastModified }));
+}
+
+export type SavedAiKind = "study_pack" | "predict_questions" | "scan_paper";
+
+function parsePayload(raw: string): unknown {
+  try { return JSON.parse(raw); } catch { return null; }
+}
+
+export async function saveAiWorkToLibrary(userId: number, input: { kind: SavedAiKind; title: string; qualification?: string | null; form?: string | null; subject?: string | null; payload: unknown }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const title = input.title.trim().slice(0, 255) || "AI study pack";
+  const result = await db.insert(savedAiWork).values({
+    userId,
+    kind: input.kind,
+    title,
+    qualification: input.qualification ?? null,
+    form: input.form ?? null,
+    subject: input.subject ?? null,
+    payloadJson: JSON.stringify(input.payload),
+  });
+  return { id: Number(result[0].insertId), title };
+}
+
+export async function listSavedAiWork(userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  const rows = await db.select().from(savedAiWork).where(eq(savedAiWork.userId, userId)).orderBy(desc(savedAiWork.createdAt)).limit(100);
+  return rows.map((row) => ({ ...row, payload: parsePayload(row.payloadJson) }));
+}
+
+export async function deleteSavedAiWork(userId: number, id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.delete(savedAiWork).where(and(eq(savedAiWork.id, id), eq(savedAiWork.userId, userId)));
+  return { ok: true } as const;
 }

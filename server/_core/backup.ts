@@ -3,7 +3,7 @@ import { aiRuns, educationalResources, paperSubmissions, papers, resourceSubmiss
 import { getDb } from "../db.js";
 import { storageDelete, storageList, storagePutPrivate } from "../storage.js";
 
-const BACKUP_PREFIX = "backups/";
+const BACKUP_PREFIX = "private/backups/";
 const RETENTION = 10;
 
 async function pruneOldBackups() {

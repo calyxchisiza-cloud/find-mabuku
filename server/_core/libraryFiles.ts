@@ -1,6 +1,7 @@
 import type { Express, Request } from "express";
-import { getPublishedItemFile, incrementItemCounter, type LibraryFileItemType } from "../db.js";
+import { getPublishedItemFile, incrementItemCounter, recordLibraryEvent, type LibraryFileItemType } from "../db.js";
 import { storageRead } from "../storage.js";
+import { sdk } from "./sdk.js";
 
 function parseTarget(req: Request): { itemType: LibraryFileItemType; id: number } | null {
   const rawType = (req.params as Record<string, string>).itemType;
@@ -94,7 +95,11 @@ export function registerLibraryFileRoutes(app: Express) {
       res.set("Content-Length", String(buffer.length));
       res.set("Cache-Control", "private, max-age=0");
       res.end(buffer);
-      void incrementItemCounter(target.itemType, target.id, "download").catch((error) => console.error("[LibraryFiles] counter failed:", error));
+      void (async () => {
+        const user = await sdk.authenticateRequest(req as Parameters<typeof sdk.authenticateRequest>[0]).catch(() => null);
+        await incrementItemCounter(target.itemType, target.id, "download");
+        await recordLibraryEvent({ userId: user?.id ?? null, itemType: target.itemType, itemId: target.id, kind: "download" });
+      })().catch((error) => console.error("[LibraryFiles] counter failed:", error));
     } catch (error) {
       console.error("[LibraryFiles] download failed:", error);
       res.status(502).json({ error: "The document could not be downloaded. Please try again." });

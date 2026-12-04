@@ -2,12 +2,13 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { invokeLLM } from "./_core/llm.js";
 import { clientIp, consume, limitFromEnv } from "./_core/rateLimit.js";
+import { createDatabaseBackup } from "./_core/backup.js";
 import { COOKIE_NAME } from "../shared/const.js";
 import { getSessionCookieOptions } from "./_core/cookies.js";
 import { assertStorageHeadroom, getStorageUsage, storageLimitBytes } from "./_core/storageUsage.js";
 import { systemRouter } from "./_core/systemRouter.js";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc.js";
-import { createEducationalResource, createPaper, createResourceSubmission, createSubmission, getPaperSubmission, getPublishedItemFile, getResourceSubmission, incrementItemCounter, listAllPapers, listAllResources, listMyUploads, listPublishedPapers, listPublishedResources, listResourceSubmissions, listSavedItemKeys, listSavedLibrary, listSubmissions, moderateResourceSubmission, moderateSubmission, recordAiRun, setPaperStatus, setResourceStatus, toggleSavedItem } from "./db.js";
+import { createEducationalResource, createPaper, createResourceSubmission, createSubmission, deletePaperRecord, deleteResourceRecord, deleteSavedAiWork, getAdminAnalytics, getPaperSubmission, getPublishedItemFile, getResourceSubmission, getUserDashboard, incrementItemCounter, listAllPapers, listAllResources, listBackups, listMyUploads, listPublishedPapers, listPublishedResources, listResourceSubmissions, listSavedAiWork, listSavedItemKeys, listSavedLibrary, listSubmissions, listUsersWithStats, moderateResourceSubmission, moderateSubmission, recordAiRun, recordLibraryEvent, saveAiWorkToLibrary, saveReadingProgress, setPaperStatus, setResourceStatus, setUserRole, toggleSavedItem, updatePaperRecord, updateResourceRecord, updateUserProfile } from "./db.js";
 import { storageGetSignedUrl, storagePutPrivate, storagePutPublic } from "./storage.js";
 
 const paperTypeSchema = z.enum(["question_paper", "answer_key", "marking_scheme", "mock_paper", "study_notes"]);
@@ -145,10 +146,22 @@ export const appRouter = router({
   }),
 
   library: router({
-    recordView: publicProcedure.input(z.object({ itemType: z.enum(["paper", "resource"]), itemId: z.number().int().positive() })).mutation(async ({ input }) => {
+    recordView: publicProcedure.input(z.object({ itemType: z.enum(["paper", "resource"]), itemId: z.number().int().positive() })).mutation(async ({ input, ctx }) => {
       const item = await getPublishedItemFile(input.itemType, input.itemId);
-      if (item) await incrementItemCounter(input.itemType, input.itemId, "view");
+      if (item) {
+        await incrementItemCounter(input.itemType, input.itemId, "view");
+        await recordLibraryEvent({ userId: ctx.user?.id ?? null, itemType: input.itemType, itemId: input.itemId, kind: "view" }).catch(() => undefined);
+      }
       return { ok: Boolean(item) } as const;
+    }),
+    saveProgress: protectedProcedure.input(z.object({
+      itemType: z.enum(["paper", "resource"]),
+      itemId: z.number().int().positive(),
+      page: z.number().int().min(1).max(100_000),
+      totalPages: z.number().int().min(1).max(100_000),
+    })).mutation(async ({ input, ctx }) => {
+      await saveReadingProgress(ctx.user.id, input.itemType, input.itemId, input.page, input.totalPages);
+      return { ok: true } as const;
     }),
     saved: router({
       list: protectedProcedure.query(({ ctx }) => listSavedLibrary(ctx.user.id)),
@@ -158,6 +171,27 @@ export const appRouter = router({
         return { saved } as const;
       }),
     }),
+  }),
+
+  dashboard: router({
+    summary: protectedProcedure.query(({ ctx }) => getUserDashboard(ctx.user.id)),
+    updateProfile: protectedProcedure.input(z.object({ name: z.string().min(1).max(120) })).mutation(({ input, ctx }) => updateUserProfile(ctx.user.id, { name: input.name })),
+  }),
+
+  aiWork: router({
+    list: protectedProcedure.query(({ ctx }) => listSavedAiWork(ctx.user.id)),
+    save: protectedProcedure.input(z.object({
+      kind: z.enum(["study_pack", "predict_questions", "scan_paper"]),
+      title: z.string().min(1).max(255),
+      qualification: z.string().max(120).optional(),
+      form: z.string().max(32).optional(),
+      subject: z.string().max(120).optional(),
+      payload: z.unknown(),
+    })).mutation(({ input, ctx }) => {
+      if (JSON.stringify(input.payload ?? null).length > 400_000) throw new TRPCError({ code: "PAYLOAD_TOO_LARGE", message: "This result is too large to save. Try a smaller practice pack." });
+      return saveAiWorkToLibrary(ctx.user.id, input);
+    }),
+    remove: protectedProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ input, ctx }) => deleteSavedAiWork(ctx.user.id, input.id)),
   }),
 
   submissions: router({
@@ -252,6 +286,18 @@ export const appRouter = router({
   }),
 
   admin: router({
+    analytics: adminProcedure.query(() => getAdminAnalytics()),
+    users: router({
+      list: adminProcedure.query(() => listUsersWithStats()),
+      setRole: adminProcedure.input(z.object({ id: z.number().int().positive(), role: z.enum(["user", "admin"]) })).mutation(({ input }) => setUserRole(input.id, input.role)),
+    }),
+    backups: router({
+      list: adminProcedure.query(() => listBackups()),
+      run: adminProcedure.mutation(async () => {
+        const result = await createDatabaseBackup();
+        return { key: result.key, bytes: result.bytes, counts: result.counts };
+      }),
+    }),
     storage: adminProcedure.query(async () => {
       const usage = await getStorageUsage(true);
       const limit = storageLimitBytes();
@@ -278,6 +324,23 @@ export const appRouter = router({
     papers: router({
       list: adminProcedure.query(() => listAllPapers()),
       setStatus: adminProcedure.input(z.object({ id: z.number().int().positive(), status: z.enum(["draft", "published"]) })).mutation(({ input }) => setPaperStatus(input.id, input.status)),
+      update: adminProcedure.input(z.object({
+        id: z.number().int().positive(),
+        title: z.string().min(3).max(255).optional(),
+        subject: z.string().min(2).max(120).optional(),
+        form: z.string().min(1).max(32).optional(),
+        year: z.number().int().min(1950).max(2100).nullable().optional(),
+        qualification: qualificationSchema.optional(),
+        description: z.string().max(5000).nullable().optional(),
+        rightsStatus: z.enum(["link_only", "permission_cleared", "user_owned", "public_domain", "pending_review", "rejected"]).optional(),
+        status: z.enum(["draft", "published", "pending", "rejected"]).optional(),
+        sourceUrl: z.string().url().max(1000).nullable().optional().or(z.literal("")),
+        paperType: paperTypeSchema.optional(),
+      })).mutation(({ input }) => {
+        const { id, sourceUrl, ...rest } = input;
+        return updatePaperRecord(id, { ...rest, ...(sourceUrl !== undefined ? { sourceUrl: sourceUrl || null } : {}) });
+      }),
+      remove: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ input }) => deletePaperRecord(input.id)),
       create: adminProcedure.input(z.object({ title: z.string().min(3), qualification: qualificationSchema, form: z.string(), subject: z.string(), year: z.number().int(), paperType: paperTypeSchema, sourceUrl: z.string().url().optional(), sourceLabel: z.string().optional(), storageKey: z.string().optional(), rightsStatus: z.enum(["link_only", "permission_cleared", "user_owned", "public_domain", "pending_review", "rejected"]), status: z.enum(["draft", "published", "pending", "rejected"]), description: z.string().optional() })).mutation(({ input, ctx }) => createPaper({ ...input, uploaderUserId: ctx.user.id, sourceUrl: input.sourceUrl ?? null, sourceLabel: input.sourceLabel ?? null, storageKey: input.storageKey ?? null, description: input.description ?? null })),
       upload: adminProcedure.input(z.object({ title: z.string().min(3).max(255), qualification: qualificationSchema, form: z.string().min(1).max(32), subject: z.string().min(2).max(120), year: z.number().int().min(1950).max(2100), paperType: paperTypeSchema, sourceUrl: z.string().url().max(1000).optional().or(z.literal("")), sourceLabel: z.string().max(255).optional(), description: z.string().max(5000).optional(), rightsStatus: z.enum(["permission_cleared", "user_owned", "public_domain"]), fileName: z.string().max(255), mimeType: z.enum(["application/pdf", "image/jpeg", "image/png"]), fileBase64: z.string().max(45_000_000) })).mutation(async ({ input, ctx }) => {
         if (Buffer.byteLength(input.fileBase64, "base64") > 30 * 1024 * 1024) throw new Error("Files must be 30 MB or smaller.");
@@ -291,6 +354,24 @@ export const appRouter = router({
       create: adminProcedure.input(z.object({ title: z.string().min(3).max(255), resourceType: z.enum(["textbook", "workbook", "revision_guide", "teacher_guide", "dictionary", "syllabus", "course_material", "other"]), curriculum: z.string().max(120).default("Malawi curriculum"), qualification: qualificationSchema.nullable().optional(), form: z.string().min(1).max(32), subject: z.string().min(2).max(120), publisher: z.string().max(255).optional(), year: z.number().int().min(1900).max(2100).nullable().optional(), sourceUrl: z.string().url().max(1000).optional().or(z.literal("")), sourceLabel: z.string().max(255).optional(), description: z.string().max(5000).optional(), rightsStatus: z.enum(["link_only", "permission_cleared", "user_owned", "public_domain"]), storageKey: z.string().max(512).optional() })).mutation(({ input, ctx }) => createEducationalResource({ ...input, qualification: input.qualification ?? null, year: input.year ?? null, sourceUrl: input.sourceUrl || null, sourceLabel: input.sourceLabel || null, description: input.description || null, storageKey: input.storageKey || null, status: "published", uploaderUserId: ctx.user.id })),
       list: adminProcedure.query(() => listAllResources()),
       setStatus: adminProcedure.input(z.object({ id: z.number().int().positive(), status: z.enum(["draft", "published"]) })).mutation(({ input }) => setResourceStatus(input.id, input.status)),
+      update: adminProcedure.input(z.object({
+        id: z.number().int().positive(),
+        title: z.string().min(3).max(255).optional(),
+        subject: z.string().min(2).max(120).optional(),
+        form: z.string().min(1).max(32).optional(),
+        year: z.number().int().min(1900).max(2100).nullable().optional(),
+        qualification: z.string().max(120).nullable().optional(),
+        description: z.string().max(5000).nullable().optional(),
+        rightsStatus: z.enum(["link_only", "permission_cleared", "user_owned", "public_domain", "pending_review", "rejected"]).optional(),
+        status: z.enum(["draft", "published", "pending", "rejected"]).optional(),
+        sourceUrl: z.string().url().max(1000).nullable().optional().or(z.literal("")),
+        resourceType: z.enum(["textbook", "workbook", "revision_guide", "teacher_guide", "dictionary", "syllabus", "course_material", "other"]).optional(),
+        publisher: z.string().max(255).nullable().optional(),
+      })).mutation(({ input }) => {
+        const { id, sourceUrl, ...rest } = input;
+        return updateResourceRecord(id, { ...rest, ...(sourceUrl !== undefined ? { sourceUrl: sourceUrl || null } : {}) });
+      }),
+      remove: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ input }) => deleteResourceRecord(input.id)),
       upload: adminProcedure.input(z.object({
         title: z.string().min(3).max(255),
         resourceType: z.enum(["textbook", "workbook", "revision_guide", "teacher_guide", "dictionary", "syllabus", "course_material", "other"]),

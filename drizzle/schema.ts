@@ -107,6 +107,37 @@ export const paperSubmissions = mysqlTable("paperSubmissions", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
+export const libraryEvents = mysqlTable("libraryEvents", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId"),
+  itemType: mysqlEnum("itemType", ["paper", "resource"]).notNull(),
+  itemId: int("itemId").notNull(),
+  kind: mysqlEnum("kind", ["view", "download"]).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export const readingProgress = mysqlTable("readingProgress", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  itemType: mysqlEnum("itemType", ["paper", "resource"]).notNull(),
+  itemId: int("itemId").notNull(),
+  page: int("page").default(1).notNull(),
+  totalPages: int("totalPages").default(1).notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => [uniqueIndex("readingProgress_user_item").on(table.userId, table.itemType, table.itemId)]);
+
+export const savedAiWork = mysqlTable("savedAiWork", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  kind: mysqlEnum("kind", ["study_pack", "predict_questions", "scan_paper"]).notNull(),
+  title: varchar("title", { length: 255 }).notNull(),
+  qualification: varchar("qualification", { length: 120 }),
+  form: varchar("form", { length: 32 }),
+  subject: varchar("subject", { length: 120 }),
+  payloadJson: text("payloadJson").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
 export const aiRuns = mysqlTable("aiRuns", {
   id: int("id").autoincrement().primaryKey(),
   kind: mysqlEnum("kind", ["study_pack", "scan_paper", "predict_questions"]).notNull(),
@@ -133,3 +164,7 @@ export type ResourceSubmission = typeof resourceSubmissions.$inferSelect;
 export type InsertResourceSubmission = typeof resourceSubmissions.$inferInsert;
 export type AiRun = typeof aiRuns.$inferSelect;
 export type InsertAiRun = typeof aiRuns.$inferInsert;
+export type LibraryEvent = typeof libraryEvents.$inferSelect;
+export type ReadingProgress = typeof readingProgress.$inferSelect;
+export type SavedAiWork = typeof savedAiWork.$inferSelect;
+export type InsertSavedAiWork = typeof savedAiWork.$inferInsert;

@@ -1,24 +1,30 @@
 import { Bookmark, BookmarkCheck, Download, ExternalLink, Eye, Info, Loader2, Share2, X } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { downloadUrl, formatCount, hostedIsPdf, readerUrl, type LibraryItem } from "./catalog";
 import { ModalShell } from "./ModalShell";
 
 const PdfViewer = lazy(() => import("./PdfViewer").then((module) => ({ default: module.PdfViewer })));
 
-export function ReaderModal({ item, saved, onClose, onToggleSave, onShare }: { item: LibraryItem; saved?: boolean; onClose: () => void; onToggleSave: (item: LibraryItem) => void; onShare: (item: LibraryItem) => void }) {
+export function ReaderModal({ item, saved, initialPage, onClose, onToggleSave, onShare }: { item: LibraryItem; saved?: boolean; initialPage?: number; onClose: () => void; onToggleSave: (item: LibraryItem) => void; onShare: (item: LibraryItem) => void }) {
   const fileUrl = readerUrl(item);
   const download = downloadUrl(item);
   const hosted = Boolean(item.storageKey?.startsWith("public/"));
   const isPdf = hostedIsPdf(item);
   const utils = trpc.useUtils();
+  const { user } = useAuth();
   const counted = useRef(false);
+  const progressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const recordView = trpc.library.recordView.useMutation({
     onSuccess: () => {
       void utils.papers.list.invalidate();
       void utils.resources.list.invalidate();
     },
+  });
+  const saveProgress = trpc.library.saveProgress.useMutation({
+    onSuccess: () => { void utils.dashboard.summary.invalidate(); },
   });
 
   useEffect(() => {
@@ -28,6 +34,18 @@ export function ReaderModal({ item, saved, onClose, onToggleSave, onShare }: { i
     // Count a view once per reader session.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.key]);
+
+  useEffect(() => {
+    return () => { if (progressTimer.current) clearTimeout(progressTimer.current); };
+  }, []);
+
+  const reportProgress = (page: number, totalPages: number) => {
+    if (!user) return;
+    if (progressTimer.current) clearTimeout(progressTimer.current);
+    progressTimer.current = setTimeout(() => {
+      saveProgress.mutate({ itemType: item.itemType, itemId: item.id, page, totalPages });
+    }, 2200);
+  };
 
   return (
     <ModalShell onClose={onClose} labelledBy="reader-title" maxWidth="max-w-5xl">
@@ -46,7 +64,7 @@ export function ReaderModal({ item, saved, onClose, onToggleSave, onShare }: { i
 
       {isPdf && (
         <Suspense fallback={<div className="pdf-viewer mt-5"><div className="pdf-stage h-[40vh]"><Loader2 size={26} className="animate-spin text-muted" /><p className="mt-3 text-sm text-muted">Opening the reader…</p></div></div>}>
-          <PdfViewer src={fileUrl} title={item.title} />
+          <PdfViewer src={fileUrl} title={item.title} initialPage={initialPage} onProgress={reportProgress} />
         </Suspense>
       )}
       {hosted && !isPdf && <div className="reader-image mt-5"><img src={fileUrl} alt={item.title} className="mx-auto max-h-full max-w-full" /></div>}

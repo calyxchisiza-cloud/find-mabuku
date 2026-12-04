@@ -10,7 +10,6 @@ const navItems = [
   { href: "/library", label: "Browse library" },
   { href: "/ai-lab", label: "AI study lab" },
   { href: "/how-it-works", label: "How it works" },
-  { href: "/dashboard", label: "Dashboard" },
 ];
 
 export function SiteHeader() {
@@ -34,6 +33,8 @@ export function SiteHeader() {
   };
 
   const isActive = (href: string) => location === href || (href !== "/" && location.startsWith(`${href}/`));
+  const workspaceHref = user?.role === "admin" ? "/admin" : "/dashboard";
+  const workspaceLabel = user?.role === "admin" ? "Admin console" : "Dashboard";
 
   return (
     <header className="site-header">
@@ -68,7 +69,7 @@ export function SiteHeader() {
             </div>
             <Link href="/ai-lab" className={`nav-item ${isActive("/ai-lab") ? "active" : ""}`}>AI study lab</Link>
             <Link href="/how-it-works" className={`nav-item ${isActive("/how-it-works") ? "active" : ""}`}>How it works</Link>
-            <Link href="/dashboard" className={`nav-item ${isActive("/dashboard") ? "active" : ""}`}>Dashboard</Link>
+            {user && <Link href={workspaceHref} className={`nav-item ${isActive(workspaceHref) ? "active" : ""}`}>{workspaceLabel}</Link>}
           </nav>
 
           <div className="flex shrink-0 items-center gap-2">
@@ -80,7 +81,7 @@ export function SiteHeader() {
               <Plus size={16} />
             </button>
             {user ? (
-              <Link href="/dashboard" className="nav-avatar" aria-label="Open your dashboard" title="Your dashboard">
+              <Link href={workspaceHref} className="nav-avatar" aria-label={workspaceLabel} title={workspaceLabel}>
                 {(user.name ?? "M").slice(0, 1).toUpperCase()}
               </Link>
             ) : (
@@ -105,10 +106,15 @@ export function SiteHeader() {
             <Link href="/" onClick={() => setOpen(false)} className={`mobile-link ${location === "/" ? "active" : ""}`}>Home</Link>
             {navItems.map((item) => (
               <Link key={item.href} href={item.href} onClick={() => setOpen(false)} className={`mobile-link ${isActive(item.href) ? "active" : ""}`}>
-                {item.href === "/dashboard" ? <LayoutDashboard size={16} /> : item.href === "/ai-lab" ? <Sparkles size={16} /> : null}
+                {item.href === "/ai-lab" ? <Sparkles size={16} /> : null}
                 {item.label}
               </Link>
             ))}
+            {user && (
+              <Link href={workspaceHref} onClick={() => setOpen(false)} className={`mobile-link ${isActive(workspaceHref) ? "active" : ""}`}>
+                <LayoutDashboard size={16} /> {workspaceLabel}
+              </Link>
+            )}
             <div className="!mt-4 border-t border-border pt-3">
               <p className="px-2 pb-2 text-[10px] font-bold uppercase tracking-[.2em] text-muted">Categories</p>
               <div className="grid grid-cols-2 gap-1">
@@ -131,7 +137,7 @@ export function SiteHeader() {
             </div>
             <div className="!mt-4 grid grid-cols-2 gap-2 border-t border-border pt-3">
               <Button size="sm" className="bg-green text-white hover:bg-green/90" onClick={() => { setOpen(false); setShowSubmit(true); }}><Plus size={15} /> Add a book</Button>
-              {user ? <Button asChild size="sm" variant="outline"><Link href="/dashboard" onClick={() => setOpen(false)}>Dashboard</Link></Button> : <Button size="sm" variant="outline" onClick={signIn}><LogIn size={15} /> Sign in</Button>}
+              {user ? <Button asChild size="sm" variant="outline"><Link href={workspaceHref} onClick={() => setOpen(false)}>{workspaceLabel}</Link></Button> : <Button size="sm" variant="outline" onClick={signIn}><LogIn size={15} /> Sign in</Button>}
             </div>
           </div>
         </div>

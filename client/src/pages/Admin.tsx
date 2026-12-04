@@ -1,18 +1,38 @@
-import { useRef, useState } from "react";
-import { ArrowLeft, BookOpen, Check, ExternalLink, FileText, HardDrive, Loader2, ShieldCheck, Upload, X } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { ArrowLeft, BookOpen, Check, DatabaseBackup, Download, Eye, ExternalLink, FileText, HardDrive, Inbox, LayoutDashboard, Loader2, LogIn, Pencil, RefreshCw, ShieldCheck, Trash2, Upload, Users, X } from "lucide-react";
 import { toast } from "sonner";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
+import { ModalShell } from "@/components/library/ModalShell";
+import { DashboardShell, AppPageHeader, type ShellNavItem } from "@/components/dashboard/DashboardShell";
+import { ActivityChart, ChartLegend } from "@/components/dashboard/ActivityChart";
 
-const labels: Record<string, string> = {
+type Tab = "overview" | "library" | "submissions" | "users" | "backups" | "uploads";
+
+type PaperItem = {
+  id: number; title: string; subject: string; form: string; year: number | null; qualification: string;
+  description: string | null; sourceUrl: string | null; rightsStatus: string; status: string; paperType: string;
+  viewCount: number; downloadCount: number;
+};
+type ResourceItem = {
+  id: number; title: string; subject: string; form: string; year: number | null; qualification: string | null;
+  description: string | null; sourceUrl: string | null; rightsStatus: string; status: string; resourceType: string; publisher: string | null;
+  viewCount: number; downloadCount: number;
+};
+type Row = { kind: "paper"; item: PaperItem } | { kind: "resource"; item: ResourceItem };
+
+const paperTypeLabels: Record<string, string> = {
   question_paper: "Question paper",
   answer_key: "Answer key",
   marking_scheme: "Marking scheme",
   mock_paper: "Mock paper",
   study_notes: "Study notes",
 };
+
+const rightsOptions = ["permission_cleared", "user_owned", "public_domain", "link_only", "pending_review", "rejected"] as const;
+const statusOptions = ["published", "draft", "pending", "rejected"] as const;
 
 const defaultUpload = {
   title: "",
@@ -27,22 +47,9 @@ const defaultUpload = {
   rightsStatus: "permission_cleared" as "permission_cleared" | "user_owned" | "public_domain",
 };
 
-const resourceTypes = [
-  ["textbook", "Textbook"],
-  ["workbook", "Workbook"],
-  ["revision_guide", "Revision guide"],
-  ["teacher_guide", "Teacher guide"],
-  ["dictionary", "Dictionary"],
-  ["syllabus", "Syllabus"],
-  ["course_material", "Course material"],
-  ["other", "Other resource"],
-] as const;
-
-const resourceForms = ["Form 1", "Form 2", "Form 3", "Form 4", "Grade 7", "All levels"];
-
 const defaultResource = {
   title: "",
-  resourceType: "textbook" as (typeof resourceTypes)[number][0],
+  resourceType: "textbook" as "textbook" | "workbook" | "revision_guide" | "teacher_guide" | "dictionary" | "syllabus" | "course_material" | "other",
   curriculum: "Malawi curriculum",
   qualification: "",
   form: "Form 1",
@@ -55,6 +62,19 @@ const defaultResource = {
   rightsStatus: "permission_cleared" as "permission_cleared" | "user_owned" | "public_domain",
 };
 
+const resourceForms = ["Form 1", "Form 2", "Form 3", "Form 4", "Grade 7", "All levels"];
+
+function formatBytes(bytes: number) {
+  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${bytes} B`;
+}
+
+function formatDate(value: Date | string | null) {
+  if (!value) return "—";
+  return new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
 function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -62,6 +82,11 @@ function readFileAsDataUrl(file: File): Promise<string> {
     reader.onerror = () => reject(reader.error ?? new Error("Could not read file"));
     reader.readAsDataURL(file);
   });
+}
+
+function statusBadge(status: string) {
+  const style = status === "published" ? "bg-green/10 text-green" : status === "pending" ? "bg-yellow/20 text-[#8b641c]" : status === "rejected" ? "bg-red-50 text-red-600" : "bg-paper text-muted";
+  return <span className={`rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${style}`}>{status}</span>;
 }
 
 function AdminFileLink({ kind, id }: { kind: "paper" | "resource"; id: number }) {
@@ -83,59 +108,202 @@ function AdminFileLink({ kind, id }: { kind: "paper" | "resource"; id: number })
   return <Button size="sm" variant="outline" onClick={openFile} disabled={busy}>{busy ? <Loader2 size={14} className="animate-spin" /> : <ExternalLink size={14} />} View file</Button>;
 }
 
+function EditModal({ row, onClose }: { row: Row; onClose: () => void }) {
+  const utils = trpc.useUtils();
+  const isPaper = row.kind === "paper";
+  const [form, setForm] = useState({
+    title: row.item.title,
+    subject: row.item.subject,
+    form: row.item.form,
+    year: row.item.year ? String(row.item.year) : "",
+    qualification: row.item.qualification ?? "",
+    description: row.item.description ?? "",
+    sourceUrl: row.item.sourceUrl ?? "",
+    rightsStatus: row.item.rightsStatus,
+    status: row.item.status,
+    paperType: isPaper ? (row.item as PaperItem).paperType : "",
+    resourceType: isPaper ? "" : (row.item as ResourceItem).resourceType,
+    publisher: isPaper ? "" : ((row.item as ResourceItem).publisher ?? ""),
+  });
+  const paperUpdate = trpc.admin.papers.update.useMutation();
+  const resourceUpdate = trpc.admin.resources.update.useMutation();
+
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const year = Number(form.year);
+    try {
+      await (isPaper
+        ? paperUpdate.mutateAsync({
+            id: row.item.id,
+            title: form.title,
+            subject: form.subject,
+            form: form.form,
+            year: Number.isFinite(year) && year > 0 ? year : null,
+            qualification: form.qualification,
+            description: form.description || null,
+            sourceUrl: form.sourceUrl,
+            rightsStatus: form.rightsStatus as (typeof rightsOptions)[number],
+            status: form.status as (typeof statusOptions)[number],
+            paperType: form.paperType as "question_paper" | "answer_key" | "marking_scheme" | "mock_paper" | "study_notes",
+          })
+        : resourceUpdate.mutateAsync({
+            id: row.item.id,
+            title: form.title,
+            subject: form.subject,
+            form: form.form,
+            year: Number.isFinite(year) && year > 0 ? year : null,
+            qualification: form.qualification || null,
+            description: form.description || null,
+            sourceUrl: form.sourceUrl,
+            rightsStatus: form.rightsStatus as (typeof rightsOptions)[number],
+            status: form.status as (typeof statusOptions)[number],
+            resourceType: form.resourceType as "textbook" | "workbook" | "revision_guide" | "teacher_guide" | "dictionary" | "syllabus" | "course_material" | "other",
+            publisher: form.publisher || null,
+          }));
+      toast.success("Record updated");
+      void utils.admin.papers.list.invalidate();
+      void utils.admin.resources.list.invalidate();
+      void utils.admin.analytics.invalidate();
+      onClose();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not save changes.");
+    }
+  };
+
+  const busy = paperUpdate.isPending || resourceUpdate.isPending;
+
+  return (
+    <ModalShell onClose={onClose} labelledBy="edit-title" maxWidth="max-w-2xl">
+      <div className="flex items-start justify-between gap-4">
+        <div><p className="eyebrow">{isPaper ? "Edit paper" : "Edit book"}</p><h2 id="edit-title" className="mt-2 font-display text-2xl font-semibold text-ink">{row.item.title}</h2></div>
+        <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close"><X size={18} /></Button>
+      </div>
+      <form onSubmit={save} className="mt-5 space-y-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="field-label">Title<input required value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} /></label>
+          <label className="field-label">Subject<input required value={form.subject} onChange={(event) => setForm({ ...form, subject: event.target.value })} /></label>
+          <label className="field-label">Form / level<input required value={form.form} onChange={(event) => setForm({ ...form, form: event.target.value })} /></label>
+          <label className="field-label">Year<input type="number" min="1900" max="2100" value={form.year} onChange={(event) => setForm({ ...form, year: event.target.value })} /></label>
+          <label className="field-label">Sector / qualification<input value={form.qualification} onChange={(event) => setForm({ ...form, qualification: event.target.value })} /></label>
+          {isPaper && (
+            <label className="field-label">Paper type<select value={form.paperType} onChange={(event) => setForm({ ...form, paperType: event.target.value })}>{Object.entries(paperTypeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+          )}
+          {!isPaper && (
+            <label className="field-label">Resource type<select value={form.resourceType} onChange={(event) => setForm({ ...form, resourceType: event.target.value })}>{["textbook", "workbook", "revision_guide", "teacher_guide", "dictionary", "syllabus", "course_material", "other"].map((value) => <option key={value} value={value}>{value.replace(/_/g, " ")}</option>)}</select></label>
+          )}
+          {!isPaper && <label className="field-label">Publisher<input value={form.publisher} onChange={(event) => setForm({ ...form, publisher: event.target.value })} /></label>}
+          <label className="field-label">Rights<select value={form.rightsStatus} onChange={(event) => setForm({ ...form, rightsStatus: event.target.value })}>{rightsOptions.map((value) => <option key={value} value={value}>{value.replace(/_/g, " ")}</option>)}</select></label>
+          <label className="field-label">Status<select value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })}>{statusOptions.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
+        </div>
+        <label className="field-label">Source link<input type="url" value={form.sourceUrl} onChange={(event) => setForm({ ...form, sourceUrl: event.target.value })} placeholder="https://..." /></label>
+        <label className="field-label">Description<textarea rows={3} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+          <Button type="submit" disabled={busy} className="bg-green text-white hover:bg-green/90">{busy ? <Loader2 size={15} className="animate-spin" /> : <Pencil size={15} />} Save changes</Button>
+        </div>
+      </form>
+    </ModalShell>
+  );
+}
+
 export default function Admin() {
   const auth = useAuth();
   const [, setLocation] = useLocation();
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [message, setMessage] = useState("");
-  const [upload, setUpload] = useState(defaultUpload);
-  const submissions = trpc.admin.submissions.list.useQuery(undefined, { enabled: auth.user?.role === "admin", retry: false });
-  const storage = trpc.admin.storage.useQuery(undefined, { enabled: auth.user?.role === "admin", retry: false });
-  const moderate = trpc.admin.submissions.moderate.useMutation({
-    onSuccess: () => {
-      setMessage("Moderation decision saved.");
-      void submissions.refetch();
-    },
-  });
-  const directUpload = trpc.admin.papers.upload.useMutation({
-    onSuccess: () => {
-      setMessage("Paper uploaded and published in the library.");
-      setUpload(defaultUpload);
-      if (fileRef.current) fileRef.current.value = "";
-    },
-  });
-  const resourceFileRef = useRef<HTMLInputElement>(null);
-  const [resource, setResource] = useState(defaultResource);
-  const resources = trpc.admin.resources.list.useQuery(undefined, { enabled: auth.user?.role === "admin", retry: false });
-  const resourceUpload = trpc.admin.resources.upload.useMutation({
-    onSuccess: () => {
-      setMessage("Book uploaded and published in the library.");
-      setResource(defaultResource);
-      if (resourceFileRef.current) resourceFileRef.current.value = "";
-      void resources.refetch();
-    },
-  });
-  const papers = trpc.admin.papers.list.useQuery(undefined, { enabled: auth.user?.role === "admin", retry: false });
+  const utils = trpc.useUtils();
+  const [tab, setTab] = useState<Tab>("overview");
+  const [search, setSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState<"all" | "paper" | "resource">("all");
+  const [editing, setEditing] = useState<Row | null>(null);
+  const [deleting, setDeleting] = useState<Row | null>(null);
+  const isAdmin = auth.user?.role === "admin";
+
+  const analytics = trpc.admin.analytics.useQuery(undefined, { enabled: isAdmin, retry: false });
+  const storage = trpc.admin.storage.useQuery(undefined, { enabled: isAdmin, retry: false });
+  const usersQuery = trpc.admin.users.list.useQuery(undefined, { enabled: isAdmin && tab === "users", retry: false });
+  const backups = trpc.admin.backups.list.useQuery(undefined, { enabled: isAdmin && tab === "backups", retry: false });
+  const papersQuery = trpc.admin.papers.list.useQuery(undefined, { enabled: isAdmin && (tab === "library" || tab === "uploads"), retry: false });
+  const resourcesQuery = trpc.admin.resources.list.useQuery(undefined, { enabled: isAdmin && (tab === "library" || tab === "uploads"), retry: false });
+  const submissions = trpc.admin.submissions.list.useQuery(undefined, { enabled: isAdmin, retry: false });
+  const bookSubmissions = trpc.admin.resourceSubmissions.list.useQuery(undefined, { enabled: isAdmin, retry: false });
+
   const paperStatus = trpc.admin.papers.setStatus.useMutation({
-    onSuccess: (_result, variables) => {
-      setMessage(variables.status === "published" ? "Paper published." : "Paper unpublished.");
-      void papers.refetch();
-    },
+    onSuccess: () => { void papersQuery.refetch(); void utils.admin.analytics.invalidate(); },
   });
   const resourceStatus = trpc.admin.resources.setStatus.useMutation({
-    onSuccess: (_result, variables) => {
-      setMessage(variables.status === "published" ? "Book published." : "Book unpublished.");
-      void resources.refetch();
-    },
+    onSuccess: () => { void resourcesQuery.refetch(); void utils.admin.analytics.invalidate(); },
   });
-  const bookSubmissions = trpc.admin.resourceSubmissions.list.useQuery(undefined, { enabled: auth.user?.role === "admin", retry: false });
+  const deletePaper = trpc.admin.papers.remove.useMutation();
+  const deleteResource = trpc.admin.resources.remove.useMutation();
+  const setRole = trpc.admin.users.setRole.useMutation({
+    onSuccess: () => { toast.success("Role updated"); void usersQuery.refetch(); void utils.admin.analytics.invalidate(); },
+    onError: (error) => toast.error(error.message),
+  });
+  const runBackup = trpc.admin.backups.run.useMutation({
+    onSuccess: (result) => {
+      toast.success(`Backup created (${formatBytes(result.bytes)})`);
+      void backups.refetch();
+      void utils.admin.storage.invalidate();
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const moderate = trpc.admin.submissions.moderate.useMutation({
+    onSuccess: () => { toast.success("Paper decision saved"); void submissions.refetch(); void utils.admin.analytics.invalidate(); },
+    onError: (error) => toast.error(error.message),
+  });
   const moderateBook = trpc.admin.resourceSubmissions.moderate.useMutation({
-    onSuccess: () => {
-      setMessage("Book moderation decision saved.");
-      void bookSubmissions.refetch();
-      void resources.refetch();
-    },
+    onSuccess: () => { toast.success("Book decision saved"); void bookSubmissions.refetch(); void utils.admin.analytics.invalidate(); },
+    onError: (error) => toast.error(error.message),
   });
+
+  const [upload, setUpload] = useState(defaultUpload);
+  const [resource, setResource] = useState(defaultResource);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const resourceFileRef = useRef<HTMLInputElement>(null);
+  const directUpload = trpc.admin.papers.upload.useMutation({
+    onSuccess: () => {
+      toast.success("Paper uploaded and published");
+      setUpload(defaultUpload);
+      if (fileRef.current) fileRef.current.value = "";
+      void papersQuery.refetch();
+      void utils.admin.analytics.invalidate();
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const resourceUpload = trpc.admin.resources.upload.useMutation({
+    onSuccess: () => {
+      toast.success("Book uploaded and published");
+      setResource(defaultResource);
+      if (resourceFileRef.current) resourceFileRef.current.value = "";
+      void resourcesQuery.refetch();
+      void utils.admin.analytics.invalidate();
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  const rows = useMemo<Row[]>(() => {
+    const papers = (papersQuery.data ?? []).map((item) => ({ kind: "paper" as const, item }));
+    const resources = (resourcesQuery.data ?? []).map((item) => ({ kind: "resource" as const, item }));
+    return [...papers, ...resources];
+  }, [papersQuery.data, resourcesQuery.data]);
+
+  const filteredRows = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return rows.filter((row) => {
+      if (typeFilter !== "all" && row.kind !== typeFilter) return false;
+      if (!query) return true;
+      return [row.item.title, row.item.subject, row.item.form, row.item.year ?? ""].join(" ").toLowerCase().includes(query);
+    });
+  }, [rows, search, typeFilter]);
+
+  const pendingReviews = (analytics.data?.submissions.papersPending ?? 0) + (analytics.data?.submissions.booksPending ?? 0);
+  const nav: ShellNavItem[] = [
+    { id: "overview", label: "Overview", icon: LayoutDashboard },
+    { id: "library", label: "Library manager", icon: BookOpen },
+    { id: "submissions", label: "Review queue", icon: Inbox, badge: pendingReviews || undefined },
+    { id: "users", label: "Users & roles", icon: Users },
+    { id: "backups", label: "Storage & backups", icon: DatabaseBackup },
+    { id: "uploads", label: "Upload material", icon: Upload },
+  ];
 
   const handleUpload = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -170,92 +338,364 @@ export default function Admin() {
     });
   };
 
+  const confirmDelete = async () => {
+    if (!deleting) return;
+    try {
+      if (deleting.kind === "paper") await deletePaper.mutateAsync({ id: deleting.item.id });
+      else await deleteResource.mutateAsync({ id: deleting.item.id });
+      toast.success("Record and its file deleted");
+      setDeleting(null);
+      void utils.admin.papers.list.invalidate();
+      void utils.admin.resources.list.invalidate();
+      void utils.admin.analytics.invalidate();
+      void utils.admin.storage.invalidate();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not delete this record.");
+    }
+  };
+
   if (auth.loading) return <div className="flex min-h-screen items-center justify-center bg-paper text-muted"><Loader2 className="animate-spin" /></div>;
-  if (!auth.user) return <div className="flex min-h-screen items-center justify-center bg-paper p-6"><div className="w-full max-w-md rounded-2xl border border-border bg-white p-8 text-center"><ShieldCheck className="mx-auto text-green" size={36} /><h1 className="mt-4 font-display text-2xl font-semibold text-ink">Moderator sign-in required</h1><p className="mt-3 text-sm leading-6 text-muted">This area is only for the website moderator. Public learners can browse, save and share without an account.</p><Button className="mt-6 w-full bg-green text-white hover:bg-green/90" onClick={() => setLocation("/signin?returnTo=/admin")}>Sign in as moderator</Button><Button asChild variant="outline" className="mt-2 w-full"><a href="/">Return home</a></Button></div></div>;
-  if (auth.user.role !== "admin") return <div className="flex min-h-screen items-center justify-center bg-paper p-6"><div className="max-w-md rounded-2xl border border-border bg-white p-8 text-center"><ShieldCheck className="mx-auto text-green" size={36} /><h1 className="mt-4 font-display text-2xl font-semibold text-ink">Admin access required</h1><p className="mt-3 text-sm leading-6 text-muted">This area is only for the website moderator. Public learners can submit papers anonymously from the home page.</p><Button asChild className="mt-6 bg-ink text-white"><a href="/">Return home</a></Button></div></div>;
 
-  return <div className="min-h-screen bg-paper text-ink">
-    <header className="site-header"><div className="container flex items-center justify-between"><a href="/" className="inline-flex items-center gap-2 text-sm font-semibold text-muted hover:text-green"><ArrowLeft size={16} /> Back to library</a><div className="flex items-center gap-2 text-sm font-semibold text-green"><ShieldCheck size={16} /> Moderator console</div></div></header>
-    <main className="container py-12">
-      <div className="flex flex-col justify-between gap-4 border-b border-border pb-7 sm:flex-row sm:items-end"><div><p className="eyebrow">Private workspace</p><h1 className="mt-3 font-display text-3xl font-semibold tracking-tight">Review and publish papers</h1><p className="mt-3 max-w-xl text-sm leading-6 text-muted">Upload rights-cleared files directly, or check provenance, rights confirmation and metadata before approving a community submission.</p></div><div className="stat-pill"><span className="font-display text-2xl font-semibold text-green">{submissions.data?.length ?? 0}</span><span className="text-xs font-semibold uppercase tracking-wider text-muted">queue items</span></div></div>
-      {message && <div className="mt-5 rounded-xl border border-green/20 bg-green/10 p-3 text-sm font-semibold text-green">{message}</div>}
+  if (!auth.user) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-paper p-6">
+        <div className="w-full max-w-md rounded-2xl border border-border bg-white p-8 text-center">
+          <ShieldCheck className="mx-auto text-green" size={36} />
+          <h1 className="mt-4 font-display text-2xl font-semibold text-ink">Administrator sign-in required</h1>
+          <p className="mt-3 text-sm leading-6 text-muted">This console is only for the website administrator.</p>
+          <Button className="mt-6 w-full bg-green text-white hover:bg-green/90" onClick={() => setLocation("/signin?returnTo=/admin")}><LogIn size={16} /> Sign in as administrator</Button>
+          <Button asChild variant="outline" className="mt-2 w-full"><Link href="/library">Return to the library</Link></Button>
+        </div>
+      </div>
+    );
+  }
 
-      {storage.data && (
-        <section className="mt-6 rounded-2xl border border-border bg-white p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3"><div className="paper-icon shrink-0"><HardDrive size={19} /></div><div><p className="eyebrow">Storage</p><p className="mt-1 text-sm font-semibold text-ink">{(storage.data.bytes / 1024 / 1024).toFixed(0)} MB of {(storage.data.limit / 1024 / 1024).toFixed(0)} MB used · {storage.data.objects} files</p></div></div>
-            <span className={`font-display text-2xl font-semibold ${storage.data.percent >= 90 ? "text-red-600" : storage.data.percent >= 75 ? "text-[#8b641c]" : "text-green"}`}>{storage.data.percent}%</span>
-          </div>
-          <div className="mt-3 h-2 overflow-hidden rounded-full bg-paper"><div className={`h-full transition-all ${storage.data.percent >= 90 ? "bg-red-500" : storage.data.percent >= 75 ? "bg-amber-500" : "bg-green"}`} style={{ width: `${Math.max(2, storage.data.percent)}%` }} /></div>
-          <p className="mt-2 text-xs leading-5 text-muted">New uploads pause automatically when the bucket is full, so the library can never lose files to a silent overflow. Backups are stored separately under private/backups.</p>
-        </section>
+  if (!isAdmin) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-paper p-6">
+        <div className="max-w-md rounded-2xl border border-border bg-white p-8 text-center">
+          <ShieldCheck className="mx-auto text-green" size={36} />
+          <h1 className="mt-4 font-display text-2xl font-semibold text-ink">Admin access required</h1>
+          <p className="mt-3 text-sm leading-6 text-muted">This is the administrator console. Your learner dashboard has all the reading, saving and upload tools you need.</p>
+          <Button asChild className="mt-6 bg-green text-white hover:bg-green/90"><Link href="/dashboard">Open my dashboard</Link></Button>
+          <Button asChild variant="outline" className="mt-2"><Link href="/">Return home</Link></Button>
+        </div>
+      </div>
+    );
+  }
+
+  const signOut = async () => { await auth.logout(); setLocation("/"); };
+
+  return (
+    <DashboardShell role="admin" nav={nav} active={tab} onNavigate={(id) => setTab(id as Tab)} user={auth.user} onSignOut={signOut}>
+      {tab === "overview" && (
+        <>
+          <AppPageHeader eyebrow="Admin console" title="Library overview" description="Live health of the catalogue, readers and moderation queue." actions={<Button variant="outline" onClick={() => void analytics.refetch()} disabled={analytics.isFetching}>{analytics.isFetching ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />} Refresh</Button>} />
+          {analytics.isLoading ? <div className="flex h-64 items-center justify-center text-muted"><Loader2 className="animate-spin" /></div> : analytics.data && (
+            <>
+              <div className="app-kpi-grid">
+                <div className="app-kpi"><span className="app-kpi-icon"><BookOpen size={18} /></span><div><p className="app-kpi-value">{analytics.data.library.papers.total + analytics.data.library.resources.total}</p><p className="app-kpi-label">Library records</p><p className="app-kpi-hint">{analytics.data.library.papers.published + analytics.data.library.resources.published} published</p></div></div>
+                <div className="app-kpi"><span className="app-kpi-icon"><Eye size={18} /></span><div><p className="app-kpi-value">{analytics.data.library.papers.views + analytics.data.library.resources.views}</p><p className="app-kpi-label">Total views</p><p className="app-kpi-hint">{analytics.data.today.views} in the last 24h</p></div></div>
+                <div className="app-kpi"><span className="app-kpi-icon"><Download size={18} /></span><div><p className="app-kpi-value">{analytics.data.library.papers.downloads + analytics.data.library.resources.downloads}</p><p className="app-kpi-label">Downloads</p><p className="app-kpi-hint">{analytics.data.today.downloads} in the last 24h</p></div></div>
+                <div className="app-kpi"><span className="app-kpi-icon"><Users size={18} /></span><div><p className="app-kpi-value">{analytics.data.users.total}</p><p className="app-kpi-label">Accounts</p><p className="app-kpi-hint">{analytics.data.users.newThisWeek} new this week</p></div></div>
+                <div className="app-kpi"><span className="app-kpi-icon"><Inbox size={18} /></span><div><p className="app-kpi-value">{pendingReviews}</p><p className="app-kpi-label">Awaiting review</p><p className="app-kpi-hint">{analytics.data.submissions.papersTotal + analytics.data.submissions.booksTotal} submissions all time</p></div></div>
+              </div>
+
+              <div className="mt-4 grid gap-4 xl:grid-cols-[1.55fr_1fr]">
+                <section className="app-panel">
+                  <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="app-panel-title">Library activity</p><p className="mt-1 text-xs text-muted">All views and downloads, last 14 days</p></div><ChartLegend /></div>
+                  <div className="mt-4"><ActivityChart data={analytics.data.daily} /></div>
+                </section>
+                <section className="app-panel">
+                  <p className="app-panel-title">Most read items</p>
+                  <div className="mt-3 space-y-3">
+                    {analytics.data.topItems.length === 0 && <p className="text-sm text-muted">No items yet.</p>}
+                    {analytics.data.topItems.map((item) => {
+                      const total = item.views + item.downloads;
+                      const max = Math.max(1, ...analytics.data!.topItems.map((entry) => entry.views + entry.downloads));
+                      return (
+                        <div key={`${item.itemType}-${item.id}`}>
+                          <div className="flex items-center justify-between gap-2 text-sm"><p className="truncate font-semibold text-ink">{item.title}</p><span className="shrink-0 text-xs font-bold text-green">{total}</span></div>
+                          <p className="text-xs text-muted">{item.subject} · {item.form} · {item.views} views · {item.downloads} downloads</p>
+                          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-paper"><div className="h-full rounded-full bg-green" style={{ width: `${Math.max(4, Math.round((total / max) * 100))}%` }} /></div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              </div>
+
+              <div className="mt-4 grid gap-4 xl:grid-cols-[1fr_1fr_1fr]">
+                <section className="app-panel">
+                  <div className="flex items-center justify-between gap-2"><p className="app-panel-title">Storage</p><HardDrive size={16} className="text-muted" /></div>
+                  {storage.data ? (
+                    <>
+                      <p className="mt-2 text-sm font-semibold text-ink">{formatBytes(storage.data.bytes)} of {formatBytes(storage.data.limit)} · {storage.data.objects} files</p>
+                      <div className="mt-2 h-2 overflow-hidden rounded-full bg-paper"><div className={`h-full ${storage.data.percent >= 90 ? "bg-red-500" : storage.data.percent >= 75 ? "bg-amber-500" : "bg-green"}`} style={{ width: `${Math.max(2, storage.data.percent)}%` }} /></div>
+                      <p className="mt-2 text-xs text-muted">{storage.data.percent}% used. Uploads pause automatically when full.</p>
+                    </>
+                  ) : <p className="mt-2 text-sm text-muted">Checking storage…</p>}
+                  <Button variant="ghost" size="sm" className="mt-3 px-0" onClick={() => setTab("backups")}>Open storage & backups</Button>
+                </section>
+                <section className="app-panel">
+                  <p className="app-panel-title">Moderation</p>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <div className="rounded-xl bg-paper p-3"><p className="text-[10px] font-bold uppercase tracking-wider text-muted">Papers</p><p className="mt-1 font-display text-xl font-semibold text-ink">{analytics.data.submissions.papersPending}</p></div>
+                    <div className="rounded-xl bg-paper p-3"><p className="text-[10px] font-bold uppercase tracking-wider text-muted">Books</p><p className="mt-1 font-display text-xl font-semibold text-ink">{analytics.data.submissions.booksPending}</p></div>
+                  </div>
+                  <Button variant="ghost" size="sm" className="mt-2 px-0" onClick={() => setTab("submissions")}>Open review queue</Button>
+                </section>
+                <section className="app-panel">
+                  <p className="app-panel-title">AI study lab</p>
+                  <p className="mt-2 text-sm font-semibold text-ink">{analytics.data.ai.runs} runs logged</p>
+                  <p className="text-xs text-muted">{analytics.data.ai.failed} failed and recorded automatically.</p>
+                  <Button variant="ghost" size="sm" className="mt-3 px-0" onClick={() => setTab("users")}>Open users & roles</Button>
+                </section>
+              </div>
+
+              <section className="app-panel mt-4">
+                <div className="flex items-center justify-between gap-2"><p className="app-panel-title">Newest accounts</p><span className="text-xs text-muted">{analytics.data.users.admins} admins · {analytics.data.users.total} total</span></div>
+                <div className="mt-3 divide-y divide-border">
+                  {analytics.data.recentUsers.map((person) => (
+                    <div key={person.id} className="flex items-center justify-between gap-3 py-2.5">
+                      <div className="flex items-center gap-3"><span className="flex size-8 items-center justify-center rounded-full bg-green/10 text-xs font-bold text-green">{(person.name ?? person.email ?? "M").slice(0, 1).toUpperCase()}</span><div><p className="text-sm font-semibold text-ink">{person.name ?? "Unnamed learner"}</p><p className="text-xs text-muted">{person.email ?? "No email"} · joined {formatDate(person.createdAt)}</p></div></div>
+                      {statusBadge(person.role)}
+                    </div>
+                  ))}
+                </div>
+              </section>
+            </>
+          )}
+        </>
       )}
 
-      <section className="mt-8 rounded-2xl border border-border bg-white p-5 sm:p-7">
-        <div className="flex items-start gap-3"><div className="paper-icon shrink-0"><Upload size={21} /></div><div><p className="eyebrow">Admin upload</p><h2 className="mt-2 font-display text-2xl font-semibold">Add a rights-cleared paper</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-muted">Published files are stored in public project storage and can be read in the website viewer. Use this form only when the selected rights status has been checked.</p></div></div>
-        <form onSubmit={handleUpload} className="mt-6 space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <label className="field-label">Paper title<input required value={upload.title} onChange={(e) => setUpload({ ...upload, title: e.target.value })} placeholder="e.g. JCE Mathematics Paper 1" /></label>
-            <label className="field-label">Subject<input required value={upload.subject} onChange={(e) => setUpload({ ...upload, subject: e.target.value })} placeholder="Mathematics" /></label>
-            <label className="field-label">Sector / curriculum<select value={upload.qualification} onChange={(e) => setUpload({ ...upload, qualification: e.target.value })}><option>Primary school</option><option>Secondary school</option><option>Tertiary education</option><option>TVET</option><option>Teacher education</option><option>Cambridge</option><option>Other</option></select></label>
-            <label className="field-label">Form<select value={upload.form} onChange={(e) => setUpload({ ...upload, form: e.target.value })}>{["Form 1", "Form 2", "Form 3", "Form 4"].map((item) => <option key={item}>{item}</option>)}</select></label>
-            <label className="field-label">Year<input required type="number" min="1950" max="2100" value={upload.year} onChange={(e) => setUpload({ ...upload, year: e.target.value })} /></label>
-            <label className="field-label">Paper type<select value={upload.paperType} onChange={(e) => setUpload({ ...upload, paperType: e.target.value })}><option value="question_paper">Question paper</option><option value="answer_key">Answer key</option><option value="marking_scheme">Marking scheme</option><option value="mock_paper">Mock paper</option><option value="study_notes">Study notes</option></select></label>
+      {tab === "library" && (
+        <>
+          <AppPageHeader eyebrow="Library manager" title="Books & papers" description="View, edit, publish or remove any record in the catalogue." actions={<Button className="bg-green text-white hover:bg-green/90" onClick={() => setTab("uploads")}><Upload size={15} /> Upload material</Button>} />
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search title, subject, form or year…" className="w-full rounded-xl border border-border bg-white px-3 py-2.5 text-sm text-ink outline-none focus:border-green sm:max-w-sm" />
+            <div className="flex gap-1 rounded-xl bg-white p-1">
+              {(["all", "paper", "resource"] as const).map((value) => (
+                <button key={value} type="button" onClick={() => setTypeFilter(value)} className={`rounded-lg px-3 py-1.5 text-xs font-bold capitalize transition ${typeFilter === value ? "bg-green text-white" : "text-muted hover:text-ink"}`}>{value === "all" ? "All" : value === "paper" ? "Papers" : "Books"}</button>
+              ))}
+            </div>
+            <span className="text-xs font-semibold text-muted sm:ml-auto">{filteredRows.length} records</span>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="field-label">Rights status<select value={upload.rightsStatus} onChange={(e) => setUpload({ ...upload, rightsStatus: e.target.value as typeof upload.rightsStatus })}><option value="permission_cleared">Permission cleared</option><option value="user_owned">Uploader-owned</option><option value="public_domain">Public domain</option></select></label>
-            <label className="field-label">File <span className="font-normal text-muted">(PDF, JPG or PNG, max 30 MB)</span><input ref={fileRef} required type="file" accept="application/pdf,image/jpeg,image/png" className="file-input" /></label>
+
+          <div className="app-panel mt-4 overflow-x-auto p-0">
+            <table className="app-table">
+              <thead><tr><th>Title</th><th>Type</th><th>Status</th><th>Views</th><th>Downloads</th><th className="text-right">Actions</th></tr></thead>
+              <tbody>
+                {filteredRows.map((row) => (
+                  <tr key={`${row.kind}-${row.item.id}`}>
+                    <td>
+                      <p className="font-semibold text-ink">{row.item.title}</p>
+                      <p className="text-xs text-muted">{row.item.subject} · {row.item.form}{row.item.year ? ` · ${row.item.year}` : ""}{row.kind === "paper" ? ` · ${paperTypeLabels[(row.item as PaperItem).paperType] ?? "Paper"}` : ` · ${(row.item as ResourceItem).resourceType.replace(/_/g, " ")}`}</p>
+                    </td>
+                    <td><span className="text-xs font-semibold capitalize text-muted">{row.kind === "paper" ? "Paper" : "Book"}</span></td>
+                    <td>{statusBadge(row.item.status)}</td>
+                    <td className="text-sm font-semibold text-ink">{row.item.viewCount}</td>
+                    <td className="text-sm font-semibold text-ink">{row.item.downloadCount}</td>
+                    <td>
+                      <div className="flex justify-end gap-1">
+                        <Button variant="ghost" size="icon-sm" onClick={() => setEditing(row)} aria-label={`Edit ${row.item.title}`}><Pencil size={15} /></Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={paperStatus.isPending || resourceStatus.isPending}
+                          onClick={() => row.kind === "paper"
+                            ? paperStatus.mutate({ id: row.item.id, status: row.item.status === "published" ? "draft" : "published" })
+                            : resourceStatus.mutate({ id: row.item.id, status: row.item.status === "published" ? "draft" : "published" })}
+                        >
+                          {row.item.status === "published" ? "Unpublish" : "Publish"}
+                        </Button>
+                        <Button variant="ghost" size="icon-sm" onClick={() => setDeleting(row)} aria-label={`Delete ${row.item.title}`}><Trash2 size={15} className="text-red-600" /></Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!papersQuery.isLoading && !resourcesQuery.isLoading && filteredRows.length === 0 && <p className="px-5 py-10 text-center text-sm text-muted">No records match this search.</p>}
           </div>
-          <div className="grid gap-4 sm:grid-cols-2"><label className="field-label">Source link <span className="font-normal text-muted">(optional)</span><input type="url" value={upload.sourceUrl} onChange={(e) => setUpload({ ...upload, sourceUrl: e.target.value })} placeholder="https://..." /></label><label className="field-label">Source label <span className="font-normal text-muted">(optional)</span><input value={upload.sourceLabel} onChange={(e) => setUpload({ ...upload, sourceLabel: e.target.value })} placeholder="MANEB official or school archive" /></label></div>
-          <label className="field-label">Description <span className="font-normal text-muted">(optional)</span><textarea value={upload.description} onChange={(e) => setUpload({ ...upload, description: e.target.value })} rows={3} placeholder="Short context for learners and future moderators." /></label>
-          {directUpload.error && <p className="text-sm font-semibold text-red-600">{directUpload.error.message}</p>}
-          <Button type="submit" disabled={directUpload.isPending} className="bg-green text-white hover:bg-green/90">{directUpload.isPending ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />} Publish paper</Button>
-        </form>
-      </section>
+        </>
+      )}
 
-      <section className="mt-10 rounded-2xl border border-border bg-white p-5 sm:p-7">
-        <div className="flex items-start gap-3"><div className="paper-icon shrink-0"><BookOpen size={21} /></div><div><p className="eyebrow">Book / resource upload</p><h2 className="mt-2 font-display text-2xl font-semibold">Add a rights-cleared book or guide</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-muted">Textbooks, workbooks, revision guides, syllabi and other resources. The file is stored publicly and appears in the library as soon as it is saved.</p></div></div>
-        <form onSubmit={handleResourceUpload} className="mt-6 space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <label className="field-label">Title<input required value={resource.title} onChange={(e) => setResource({ ...resource, title: e.target.value })} placeholder="e.g. Siyavula Mathematics Grade 7" /></label>
-            <label className="field-label">Subject<input required value={resource.subject} onChange={(e) => setResource({ ...resource, subject: e.target.value })} placeholder="Mathematics" /></label>
-            <label className="field-label">Resource type<select value={resource.resourceType} onChange={(e) => setResource({ ...resource, resourceType: e.target.value as typeof resource.resourceType })}>{resourceTypes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-            <label className="field-label">Curriculum<input value={resource.curriculum} onChange={(e) => setResource({ ...resource, curriculum: e.target.value })} placeholder="Malawi curriculum" /></label>
-            <label className="field-label">Sector / qualification <span className="font-normal text-muted">(optional)</span><select value={resource.qualification} onChange={(e) => setResource({ ...resource, qualification: e.target.value })}><option value="">Not specified</option><option>Primary school</option><option>Secondary school</option><option>Tertiary education</option><option>TVET</option><option>Teacher education</option><option>Cambridge</option><option>Other</option></select></label>
-            <label className="field-label">Form / level<select value={resource.form} onChange={(e) => setResource({ ...resource, form: e.target.value })}>{resourceForms.map((item) => <option key={item}>{item}</option>)}</select></label>
+      {tab === "submissions" && (
+        <>
+          <AppPageHeader eyebrow="Review queue" title="Community submissions" description="Check provenance and rights before approving anything into the public library." />
+          <section className="app-panel">
+            <div className="flex items-center justify-between gap-2"><p className="app-panel-title">Book submissions</p><span className="app-count">{bookSubmissions.data?.filter((item) => item.status === "pending").length ?? 0} pending</span></div>
+            <div className="mt-4 space-y-3">
+              {bookSubmissions.data?.map((item) => (
+                <article key={item.id} className="rounded-xl border border-border p-4">
+                  <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-start">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2"><span className="font-semibold text-ink">{item.title}</span>{statusBadge(item.status)}</div>
+                      <p className="mt-1 text-xs text-muted">{item.resourceType.replace(/_/g, " ")} · {item.form} · {item.subject}{item.year ? ` · ${item.year}` : ""} · by {item.submitterLabel}</p>
+                      {item.description && <p className="mt-2 text-sm leading-6 text-muted">{item.description}</p>}
+                      {item.sourceUrl && <a href={item.sourceUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs font-semibold text-green underline underline-offset-4">Open submitted source</a>}
+                    </div>
+                    {item.status === "pending" && (
+                      <div className="flex shrink-0 flex-wrap gap-2">
+                        {item.storageKey && <AdminFileLink kind="resource" id={item.id} />}
+                        <Button size="sm" disabled={moderateBook.isPending || !item.storageKey} onClick={() => moderateBook.mutate({ id: item.id, status: "approved", moderationNote: "Reviewed by admin" })} className="bg-green text-white hover:bg-green/90"><Check size={14} /> Approve</Button>
+                        <Button size="sm" variant="outline" disabled={moderateBook.isPending} onClick={() => moderateBook.mutate({ id: item.id, status: "rejected", moderationNote: "Needs rights or metadata clarification" })}><X size={14} /> Reject</Button>
+                      </div>
+                    )}
+                  </div>
+                </article>
+              ))}
+              {!bookSubmissions.isLoading && (bookSubmissions.data?.length ?? 0) === 0 && <p className="text-sm text-muted">No book submissions yet.</p>}
+            </div>
+          </section>
+
+          <section className="app-panel mt-4">
+            <div className="flex items-center justify-between gap-2"><p className="app-panel-title">Paper submissions</p><span className="app-count">{submissions.data?.filter((item) => item.status === "pending").length ?? 0} pending</span></div>
+            <div className="mt-4 space-y-3">
+              {submissions.data?.map((item) => (
+                <article key={item.id} className="rounded-xl border border-border p-4">
+                  <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-start">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2"><span className="font-semibold text-ink">{item.title}</span>{statusBadge(item.status)}</div>
+                      <p className="mt-1 text-xs text-muted">{item.qualification} · {item.form} · {item.subject} · {item.year} · {paperTypeLabels[item.paperType]} · by {item.submitterLabel}</p>
+                      {item.note && <p className="mt-2 text-sm leading-6 text-muted">{item.note}</p>}
+                      {item.sourceUrl && <a href={item.sourceUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs font-semibold text-green underline underline-offset-4">Open submitted source</a>}
+                    </div>
+                    {item.status === "pending" && (
+                      <div className="flex shrink-0 flex-wrap gap-2">
+                        {item.storageKey && <AdminFileLink kind="paper" id={item.id} />}
+                        <Button size="sm" disabled={moderate.isPending || !item.storageKey} onClick={() => moderate.mutate({ id: item.id, status: "approved", moderationNote: "Reviewed by admin" })} className="bg-green text-white hover:bg-green/90"><Check size={14} /> Approve</Button>
+                        <Button size="sm" variant="outline" disabled={moderate.isPending} onClick={() => moderate.mutate({ id: item.id, status: "rejected", moderationNote: "Needs rights or metadata clarification" })}><X size={14} /> Reject</Button>
+                      </div>
+                    )}
+                  </div>
+                </article>
+              ))}
+              {!submissions.isLoading && (submissions.data?.length ?? 0) === 0 && <p className="text-sm text-muted">The paper queue is clear.</p>}
+            </div>
+          </section>
+        </>
+      )}
+
+      {tab === "users" && (
+        <>
+          <AppPageHeader eyebrow="Accounts" title="Users & roles" description="Promote trusted moderators or return an account to a learner role. The owner account always stays admin." />
+          <div className="app-panel overflow-x-auto p-0">
+            <table className="app-table">
+              <thead><tr><th>Person</th><th>Role</th><th>Reads</th><th>Saved</th><th>Joined</th><th className="text-right">Change role</th></tr></thead>
+              <tbody>
+                {usersQuery.data?.map((person) => (
+                  <tr key={person.id}>
+                    <td><p className="font-semibold text-ink">{person.name ?? "Unnamed learner"}</p><p className="text-xs text-muted">{person.email ?? "No email"} · last seen {formatDate(person.lastSignedIn)}</p></td>
+                    <td>{statusBadge(person.role)}</td>
+                    <td className="text-sm font-semibold text-ink">{person.readCount}</td>
+                    <td className="text-sm font-semibold text-ink">{person.savedCount}</td>
+                    <td className="text-xs text-muted">{formatDate(person.createdAt)}</td>
+                    <td><div className="flex justify-end gap-1"><Button size="sm" variant="outline" disabled={setRole.isPending || person.role === "admin"} onClick={() => setRole.mutate({ id: person.id, role: "admin" })}>Make admin</Button><Button size="sm" variant="ghost" disabled={setRole.isPending || person.role === "user"} onClick={() => setRole.mutate({ id: person.id, role: "user" })}>Make user</Button></div></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!usersQuery.isLoading && (usersQuery.data?.length ?? 0) === 0 && <p className="px-5 py-10 text-center text-sm text-muted">No accounts yet.</p>}
           </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <label className="field-label">Publisher <span className="font-normal text-muted">(optional)</span><input value={resource.publisher} onChange={(e) => setResource({ ...resource, publisher: e.target.value })} placeholder="Siyavula Education" /></label>
-            <label className="field-label">Year <span className="font-normal text-muted">(optional)</span><input type="number" min="1900" max="2100" value={resource.year} onChange={(e) => setResource({ ...resource, year: e.target.value })} /></label>
-            <label className="field-label">Rights status<select value={resource.rightsStatus} onChange={(e) => setResource({ ...resource, rightsStatus: e.target.value as typeof resource.rightsStatus })}><option value="permission_cleared">Permission cleared</option><option value="user_owned">Uploader-owned</option><option value="public_domain">Public domain</option></select></label>
+        </>
+      )}
+
+      {tab === "backups" && (
+        <>
+          <AppPageHeader eyebrow="Operations" title="Storage & backups" description="Keep an eye on the storage cap and the nightly database snapshots." actions={<Button className="bg-green text-white hover:bg-green/90" onClick={() => runBackup.mutate()} disabled={runBackup.isPending}>{runBackup.isPending ? <Loader2 size={15} className="animate-spin" /> : <DatabaseBackup size={15} />} Run backup now</Button>} />
+          <div className="grid gap-4 xl:grid-cols-[1fr_1.3fr]">
+            <section className="app-panel">
+              <div className="flex items-center justify-between gap-2"><p className="app-panel-title">Storage bucket</p><HardDrive size={16} className="text-muted" /></div>
+              {storage.data ? (
+                <>
+                  <p className="mt-3 font-display text-3xl font-semibold text-ink">{storage.data.percent}%</p>
+                  <p className="text-sm text-muted">{formatBytes(storage.data.bytes)} of {formatBytes(storage.data.limit)} used · {storage.data.objects} files</p>
+                  <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-paper"><div className={`h-full ${storage.data.percent >= 90 ? "bg-red-500" : storage.data.percent >= 75 ? "bg-amber-500" : "bg-green"}`} style={{ width: `${Math.max(2, storage.data.percent)}%` }} /></div>
+                  <p className="mt-3 text-xs leading-5 text-muted">New uploads pause automatically when the bucket is full so the library never loses files to a silent overflow. Backups are stored separately under private/backups.</p>
+                </>
+              ) : <p className="mt-3 text-sm text-muted">Checking storage…</p>}
+            </section>
+            <section className="app-panel">
+              <div className="flex items-center justify-between gap-2"><p className="app-panel-title">Database backups</p><span className="app-count">keeps last 10</span></div>
+              <p className="mt-1 text-xs text-muted">Automatic daily at 02:00 UTC, plus any manual runs.</p>
+              <div className="mt-3 divide-y divide-border">
+                {backups.data?.map((backup) => (
+                  <div key={backup.key} className="flex items-center justify-between gap-3 py-2.5">
+                    <div className="min-w-0"><p className="truncate text-sm font-semibold text-ink">{backup.name}</p><p className="text-xs text-muted">{formatDate(backup.lastModified)}{backup.lastModified ? ` · ${new Date(backup.lastModified).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : ""}</p></div>
+                    <span className="shrink-0 text-xs font-semibold text-muted">{formatBytes(backup.bytes)}</span>
+                  </div>
+                ))}
+                {!backups.isLoading && (backups.data?.length ?? 0) === 0 && <p className="py-6 text-sm text-muted">No backups yet. Run one now to create the first snapshot.</p>}
+                {backups.isLoading && <div className="flex justify-center py-6 text-muted"><Loader2 className="animate-spin" /></div>}
+              </div>
+            </section>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="field-label">Source link <span className="font-normal text-muted">(optional)</span><input type="url" value={resource.sourceUrl} onChange={(e) => setResource({ ...resource, sourceUrl: e.target.value })} placeholder="https://..." /></label>
-            <label className="field-label">Source label <span className="font-normal text-muted">(optional)</span><input value={resource.sourceLabel} onChange={(e) => setResource({ ...resource, sourceLabel: e.target.value })} placeholder="Siyavula official PDF" /></label>
+        </>
+      )}
+
+      {tab === "uploads" && (
+        <>
+          <AppPageHeader eyebrow="Admin upload" title="Add rights-cleared material" description="Published files go straight into the public library and can be read in the site viewer." />
+          <section className="app-panel">
+            <div className="flex items-start gap-3"><span className="app-kpi-icon shrink-0"><FileText size={18} /></span><div><p className="app-panel-title">Add a paper</p><p className="mt-1 text-sm leading-6 text-muted">Use only when the selected rights status has been checked.</p></div></div>
+            <form onSubmit={handleUpload} className="mt-5 space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <label className="field-label">Paper title<input required value={upload.title} onChange={(event) => setUpload({ ...upload, title: event.target.value })} placeholder="e.g. JCE Mathematics Paper 1" /></label>
+                <label className="field-label">Subject<input required value={upload.subject} onChange={(event) => setUpload({ ...upload, subject: event.target.value })} placeholder="Mathematics" /></label>
+                <label className="field-label">Sector / curriculum<select value={upload.qualification} onChange={(event) => setUpload({ ...upload, qualification: event.target.value })}><option>Primary school</option><option>Secondary school</option><option>Tertiary education</option><option>TVET</option><option>Teacher education</option><option>Cambridge</option><option>Other</option></select></label>
+                <label className="field-label">Form<select value={upload.form} onChange={(event) => setUpload({ ...upload, form: event.target.value })}>{["Form 1", "Form 2", "Form 3", "Form 4"].map((item) => <option key={item}>{item}</option>)}</select></label>
+                <label className="field-label">Year<input required type="number" min="1950" max="2100" value={upload.year} onChange={(event) => setUpload({ ...upload, year: event.target.value })} /></label>
+                <label className="field-label">Paper type<select value={upload.paperType} onChange={(event) => setUpload({ ...upload, paperType: event.target.value })}>{Object.entries(paperTypeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="field-label">Rights status<select value={upload.rightsStatus} onChange={(event) => setUpload({ ...upload, rightsStatus: event.target.value as typeof upload.rightsStatus })}><option value="permission_cleared">Permission cleared</option><option value="user_owned">Uploader-owned</option><option value="public_domain">Public domain</option></select></label>
+                <label className="field-label">File <span className="font-normal text-muted">(PDF, JPG or PNG, max 30 MB)</span><input ref={fileRef} required type="file" accept="application/pdf,image/jpeg,image/png" className="file-input" /></label>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2"><label className="field-label">Source link <span className="font-normal text-muted">(optional)</span><input type="url" value={upload.sourceUrl} onChange={(event) => setUpload({ ...upload, sourceUrl: event.target.value })} placeholder="https://..." /></label><label className="field-label">Source label <span className="font-normal text-muted">(optional)</span><input value={upload.sourceLabel} onChange={(event) => setUpload({ ...upload, sourceLabel: event.target.value })} placeholder="MANEB official or school archive" /></label></div>
+              <label className="field-label">Description <span className="font-normal text-muted">(optional)</span><textarea value={upload.description} onChange={(event) => setUpload({ ...upload, description: event.target.value })} rows={2} placeholder="Short context for learners and future moderators." /></label>
+              <Button type="submit" disabled={directUpload.isPending} className="bg-green text-white hover:bg-green/90">{directUpload.isPending ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />} Publish paper</Button>
+            </form>
+          </section>
+
+          <section className="app-panel mt-4">
+            <div className="flex items-start gap-3"><span className="app-kpi-icon shrink-0"><BookOpen size={18} /></span><div><p className="app-panel-title">Add a book or guide</p><p className="mt-1 text-sm leading-6 text-muted">Textbooks, workbooks, revision guides, syllabi and other resources.</p></div></div>
+            <form onSubmit={handleResourceUpload} className="mt-5 space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <label className="field-label">Title<input required value={resource.title} onChange={(event) => setResource({ ...resource, title: event.target.value })} placeholder="e.g. Siyavula Mathematics Grade 7" /></label>
+                <label className="field-label">Subject<input required value={resource.subject} onChange={(event) => setResource({ ...resource, subject: event.target.value })} placeholder="Mathematics" /></label>
+                <label className="field-label">Resource type<select value={resource.resourceType} onChange={(event) => setResource({ ...resource, resourceType: event.target.value as typeof resource.resourceType })}>{["textbook", "workbook", "revision_guide", "teacher_guide", "dictionary", "syllabus", "course_material", "other"].map((value) => <option key={value} value={value}>{value.replace(/_/g, " ")}</option>)}</select></label>
+                <label className="field-label">Curriculum<input value={resource.curriculum} onChange={(event) => setResource({ ...resource, curriculum: event.target.value })} placeholder="Malawi curriculum" /></label>
+                <label className="field-label">Sector / qualification <span className="font-normal text-muted">(optional)</span><select value={resource.qualification} onChange={(event) => setResource({ ...resource, qualification: event.target.value })}><option value="">Not specified</option><option>Primary school</option><option>Secondary school</option><option>Tertiary education</option><option>TVET</option><option>Teacher education</option><option>Cambridge</option><option>Other</option></select></label>
+                <label className="field-label">Form / level<select value={resource.form} onChange={(event) => setResource({ ...resource, form: event.target.value })}>{resourceForms.map((item) => <option key={item}>{item}</option>)}</select></label>
+                <label className="field-label">Publisher <span className="font-normal text-muted">(optional)</span><input value={resource.publisher} onChange={(event) => setResource({ ...resource, publisher: event.target.value })} placeholder="Siyavula Education" /></label>
+                <label className="field-label">Year <span className="font-normal text-muted">(optional)</span><input type="number" min="1900" max="2100" value={resource.year} onChange={(event) => setResource({ ...resource, year: event.target.value })} /></label>
+                <label className="field-label">Rights status<select value={resource.rightsStatus} onChange={(event) => setResource({ ...resource, rightsStatus: event.target.value as typeof resource.rightsStatus })}><option value="permission_cleared">Permission cleared</option><option value="user_owned">Uploader-owned</option><option value="public_domain">Public domain</option></select></label>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="field-label">Source link <span className="font-normal text-muted">(optional)</span><input type="url" value={resource.sourceUrl} onChange={(event) => setResource({ ...resource, sourceUrl: event.target.value })} placeholder="https://..." /></label>
+                <label className="field-label">Source label <span className="font-normal text-muted">(optional)</span><input value={resource.sourceLabel} onChange={(event) => setResource({ ...resource, sourceLabel: event.target.value })} placeholder="Siyavula official PDF" /></label>
+              </div>
+              <label className="field-label">Description <span className="font-normal text-muted">(optional)</span><textarea value={resource.description} onChange={(event) => setResource({ ...resource, description: event.target.value })} rows={2} placeholder="Short context for learners and future moderators." /></label>
+              <label className="field-label">File <span className="font-normal text-muted">(PDF, JPG or PNG, max 30 MB)</span><input ref={resourceFileRef} required type="file" accept="application/pdf,image/jpeg,image/png" className="file-input" /></label>
+              <Button type="submit" disabled={resourceUpload.isPending} className="bg-green text-white hover:bg-green/90">{resourceUpload.isPending ? <Loader2 size={16} className="animate-spin" /> : <BookOpen size={16} />} Publish book</Button>
+            </form>
+          </section>
+        </>
+      )}
+
+      {editing && <EditModal row={editing} onClose={() => setEditing(null)} />}
+      {deleting && (
+        <ModalShell onClose={() => setDeleting(null)} labelledBy="delete-title" maxWidth="max-w-md">
+          <h2 id="delete-title" className="font-display text-xl font-semibold text-ink">Delete this record?</h2>
+          <p className="mt-2 text-sm leading-6 text-muted">{deleting.item.title} will be removed from the library, along with its file, saves and reading history. This cannot be undone.</p>
+          <div className="mt-5 flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setDeleting(null)}>Cancel</Button>
+            <Button onClick={confirmDelete} disabled={deletePaper.isPending || deleteResource.isPending} className="bg-red-600 text-white hover:bg-red-700">{deletePaper.isPending || deleteResource.isPending ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />} Delete</Button>
           </div>
-          <label className="field-label">Description <span className="font-normal text-muted">(optional)</span><textarea value={resource.description} onChange={(e) => setResource({ ...resource, description: e.target.value })} rows={2} placeholder="Short context for learners and future moderators." /></label>
-          <label className="field-label">File <span className="font-normal text-muted">(PDF, JPG or PNG, max 30 MB)</span><input ref={resourceFileRef} required type="file" accept="application/pdf,image/jpeg,image/png" className="file-input" /></label>
-          {resourceUpload.error && <p className="text-sm font-semibold text-red-600">{resourceUpload.error.message}</p>}
-          <Button type="submit" disabled={resourceUpload.isPending} className="bg-green text-white hover:bg-green/90">{resourceUpload.isPending ? <Loader2 size={16} className="animate-spin" /> : <BookOpen size={16} />} Publish book</Button>
-        </form>
-      </section>
-
-      <section className="mt-10"><div className="flex items-end justify-between gap-4"><div><p className="eyebrow">Library records</p><h2 className="mt-2 font-display text-2xl font-semibold">Published books and resources</h2></div><div className="stat-pill"><span className="font-display text-2xl font-semibold text-green">{resources.data?.length ?? 0}</span><span className="text-xs font-semibold uppercase tracking-wider text-muted">records</span></div></div>
-        <div className="mt-5 grid gap-4 sm:grid-cols-2">{resources.data?.map((item) => <article key={item.id} className="rounded-2xl border border-border bg-white p-5"><div className="flex items-start justify-between gap-3"><div className="flex gap-3"><div className="paper-icon shrink-0"><BookOpen size={20} /></div><div><p className="font-display text-lg font-semibold text-ink">{item.title}</p><p className="mt-1 text-xs text-muted">{item.resourceType.replace(/_/g, " ")} · {item.form} · {item.subject}{item.year ? ` · ${item.year}` : ""}</p></div></div><span className={`rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${item.status === "published" ? "bg-green/10 text-green" : "bg-yellow/20 text-[#8b641c]"}`}>{item.status}</span></div><div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted"><span>{item.publisher ?? item.curriculum}</span><span className="text-border">•</span><span>{item.rightsStatus.replace(/_/g, " ")}</span>{item.storageKey?.startsWith("public/") && <a href={`/manus-storage/${item.storageKey}`} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 font-semibold text-green"><ExternalLink size={13} /> Open file</a>}</div><div className="mt-4 flex justify-end"><Button size="sm" variant={item.status === "published" ? "outline" : "default"} disabled={resourceStatus.isPending || (item.status !== "published" && !item.storageKey)} onClick={() => resourceStatus.mutate({ id: item.id, status: item.status === "published" ? "draft" : "published" })} className={item.status === "published" ? "" : "bg-green text-white hover:bg-green/90"}>{item.status === "published" ? "Unpublish" : "Publish"}</Button></div></article>)}</div>
-        {!resources.isLoading && resources.data?.length === 0 && <div className="empty-state mt-4"><BookOpen size={26} className="mx-auto text-muted" /><p className="mt-3 font-semibold text-ink">No books or resources uploaded yet.</p></div>}
-      </section>
-
-      <section className="mt-10"><div className="flex items-end justify-between gap-4"><div><p className="eyebrow">Paper records</p><h2 className="mt-2 font-display text-2xl font-semibold">Published papers</h2></div><div className="stat-pill"><span className="font-display text-2xl font-semibold text-green">{papers.data?.length ?? 0}</span><span className="text-xs font-semibold uppercase tracking-wider text-muted">records</span></div></div>
-        <div className="mt-5 grid gap-4 sm:grid-cols-2">{papers.data?.map((item) => <article key={item.id} className="rounded-2xl border border-border bg-white p-5"><div className="flex items-start justify-between gap-3"><div className="flex gap-3"><div className="paper-icon shrink-0"><FileText size={20} /></div><div><p className="font-display text-lg font-semibold text-ink">{item.title}</p><p className="mt-1 text-xs text-muted">{labels[item.paperType]} · {item.qualification} · {item.form} · {item.subject} · {item.year}</p></div></div><span className={`rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${item.status === "published" ? "bg-green/10 text-green" : "bg-yellow/20 text-[#8b641c]"}`}>{item.status}</span></div><div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted"><span>{item.sourceLabel ?? "Community index"}</span><span className="text-border">•</span><span>{item.rightsStatus.replace(/_/g, " ")}</span>{item.storageKey?.startsWith("public/") && <a href={`/manus-storage/${item.storageKey}`} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 font-semibold text-green"><ExternalLink size={13} /> Open file</a>}</div><div className="mt-4 flex justify-end"><Button size="sm" variant={item.status === "published" ? "outline" : "default"} disabled={paperStatus.isPending || (item.status !== "published" && !item.storageKey)} onClick={() => paperStatus.mutate({ id: item.id, status: item.status === "published" ? "draft" : "published" })} className={item.status === "published" ? "" : "bg-green text-white hover:bg-green/90"}>{item.status === "published" ? "Unpublish" : "Publish"}</Button></div></article>)}</div>
-        {!papers.isLoading && papers.data?.length === 0 && <div className="empty-state mt-4"><FileText size={26} className="mx-auto text-muted" /><p className="mt-3 font-semibold text-ink">No paper records yet.</p></div>}
-      </section>
-
-      <section className="mt-10"><div className="flex flex-wrap items-end justify-between gap-4"><div><p className="eyebrow">Community books</p><h2 className="mt-2 font-display text-2xl font-semibold">Review book submissions</h2></div><div className="stat-pill"><span className="font-display text-2xl font-semibold text-green">{bookSubmissions.data?.filter((item) => item.status === "pending").length ?? 0}</span><span className="text-xs font-semibold uppercase tracking-wider text-muted">awaiting review</span></div></div>
-        {moderateBook.error && <p className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-700">{moderateBook.error.message}</p>}
-        <div className="mt-5 space-y-4">{bookSubmissions.isLoading && <div className="py-12 text-center text-muted"><Loader2 className="mx-auto animate-spin" /></div>}{bookSubmissions.data?.map((item) => <article key={item.id} className="rounded-2xl border border-border bg-white p-5"><div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-start"><div className="flex gap-4"><div className="paper-icon shrink-0"><BookOpen size={21} /></div><div><div className="flex flex-wrap items-center gap-2"><span className="font-display text-xl font-semibold text-ink">{item.title}</span><span className={`rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${item.status === "pending" ? "bg-yellow/20 text-[#8b641c]" : item.status === "approved" ? "bg-green/10 text-green" : "bg-red-100 text-red-700"}`}>{item.status}</span></div><p className="mt-2 text-sm text-muted">{item.resourceType.replace(/_/g, " ")} · {item.form} · {item.subject}{item.year ? ` · ${item.year}` : ""}{item.publisher ? ` · ${item.publisher}` : ""}</p>{item.description && <p className="mt-3 text-sm leading-6 text-muted">{item.description}</p>}{item.sourceUrl && <a href={item.sourceUrl} target="_blank" rel="noreferrer" className="mt-3 inline-block text-sm font-semibold text-green underline underline-offset-4">Open submitted source</a>}{!item.storageKey && <p className="mt-2 text-xs font-semibold text-[#8b641c]">No file attached — this submission can only be rejected or sent back for a file.</p>}{item.moderationNote && <p className="mt-3 rounded-xl bg-paper p-3 text-xs leading-5 text-muted"><span className="font-semibold text-ink">Moderator note:</span> {item.moderationNote}</p>}<p className="mt-3 text-xs text-muted">Submitted by {item.submitterLabel} · {new Date(item.createdAt).toLocaleString()}</p></div></div>{item.status === "pending" && <div className="flex shrink-0 flex-wrap gap-2">{item.storageKey && <AdminFileLink kind="resource" id={item.id} />}<Button disabled={moderateBook.isPending || !item.storageKey} onClick={() => moderateBook.mutate({ id: item.id, status: "approved", moderationNote: "Reviewed by admin" })} className="bg-green text-white hover:bg-green/90"><Check size={15} /> Approve</Button><Button disabled={moderateBook.isPending} variant="outline" onClick={() => moderateBook.mutate({ id: item.id, status: "rejected", moderationNote: "Needs rights or metadata clarification" })}><X size={15} /> Reject</Button></div>}</div></article>)}{!bookSubmissions.isLoading && bookSubmissions.data?.length === 0 && <div className="empty-state"><BookOpen size={26} className="mx-auto text-muted" /><p className="mt-3 font-semibold text-ink">No book submissions yet.</p></div>}</div>
-      </section>
-
-      <section className="mt-10"><div className="flex items-end justify-between gap-4"><div><p className="eyebrow">Community queue</p><h2 className="mt-2 font-display text-2xl font-semibold">Review submissions</h2></div></div>{moderate.error && <p className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-700">{moderate.error.message}</p>}<div className="mt-5 space-y-4">{submissions.isLoading && <div className="py-12 text-center text-muted"><Loader2 className="mx-auto animate-spin" /></div>}{submissions.data?.map((item) => <article key={item.id} className="rounded-2xl border border-border bg-white p-5"><div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-start"><div className="flex gap-4"><div className="paper-icon shrink-0"><FileText size={22} /></div><div><div className="flex flex-wrap items-center gap-2"><span className="font-display text-xl font-semibold text-ink">{item.title}</span><span className={`rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${item.status === "pending" ? "bg-yellow/20 text-[#8b641c]" : item.status === "approved" ? "bg-green/10 text-green" : "bg-red-100 text-red-700"}`}>{item.status}</span></div><p className="mt-2 text-sm text-muted">{item.qualification} · {item.form} · {item.subject} · {item.year} · {labels[item.paperType]}</p><p className="mt-3 text-sm leading-6 text-muted">{item.note || "No moderator note provided."}</p>{item.sourceUrl && <a href={item.sourceUrl} target="_blank" rel="noreferrer" className="mt-3 inline-block text-sm font-semibold text-green underline underline-offset-4">Open submitted source</a>}{!item.storageKey && <p className="mt-2 text-xs font-semibold text-[#8b641c]">No file attached — ask the learner to resubmit the file before approving.</p>}<p className="mt-3 text-xs text-muted">Submitted as {item.submitterLabel} · {new Date(item.createdAt).toLocaleString()}</p></div></div>{item.status === "pending" && <div className="flex shrink-0 flex-wrap gap-2">{item.storageKey && <AdminFileLink kind="paper" id={item.id} />}<Button disabled={moderate.isPending || !item.storageKey} onClick={() => moderate.mutate({ id: item.id, status: "approved", moderationNote: "Reviewed by admin" })} className="bg-green text-white hover:bg-green/90"><Check size={15} /> Approve</Button><Button disabled={moderate.isPending} variant="outline" onClick={() => moderate.mutate({ id: item.id, status: "rejected", moderationNote: "Needs rights or metadata clarification" })}><X size={15} /> Reject</Button></div>}</div></article>)}{!submissions.isLoading && submissions.data?.length === 0 && <div className="empty-state"><ShieldCheck size={26} className="mx-auto text-muted" /><p className="mt-3 font-semibold text-ink">The moderation queue is clear.</p></div>}</div></section>
-    </main>
-  </div>;
+        </ModalShell>
+      )}
+    </DashboardShell>
+  );
 }

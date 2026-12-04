@@ -1,3 +1,5 @@
+import { lazy, Suspense } from "react";
+import { Loader2 } from "lucide-react";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthSync } from "@/components/auth/AuthSync";
@@ -9,23 +11,26 @@ import Home from "./pages/Home";
 import LibraryPage from "./pages/Library";
 import AiLabPage from "./pages/AiLab";
 import HowItWorksPage from "./pages/HowItWorks";
-import Dashboard from "./pages/Dashboard";
-import Admin from "./pages/Admin";
 import SignInPage from "./pages/SignIn";
+
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Admin = lazy(() => import("./pages/Admin"));
 
 function Router() {
   return (
-    <Switch>
-      <Route path="/" component={Home} />
-      <Route path="/library" component={LibraryPage} />
-      <Route path="/ai-lab" component={AiLabPage} />
-      <Route path="/how-it-works" component={HowItWorksPage} />
-      <Route path="/signin" component={SignInPage} />
-      <Route path="/dashboard" component={Dashboard} />
-      <Route path="/admin" component={Admin} />
-      <Route path="/404" component={NotFound} />
-      <Route component={NotFound} />
-    </Switch>
+    <Suspense fallback={<div className="flex min-h-screen items-center justify-center bg-paper text-muted"><Loader2 className="animate-spin" /></div>}>
+      <Switch>
+        <Route path="/" component={Home} />
+        <Route path="/library" component={LibraryPage} />
+        <Route path="/ai-lab" component={AiLabPage} />
+        <Route path="/how-it-works" component={HowItWorksPage} />
+        <Route path="/signin" component={SignInPage} />
+        <Route path="/dashboard" component={Dashboard} />
+        <Route path="/admin" component={Admin} />
+        <Route path="/404" component={NotFound} />
+        <Route component={NotFound} />
+      </Switch>
+    </Suspense>
   );
 }
 
