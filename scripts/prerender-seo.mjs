@@ -26,6 +26,12 @@ const pages = [
       "Turn the Malawi textbooks you read into original practice questions, quizzes and study plans. Free AI study aids for Form 1–4 — not leaked exam papers or mark schemes.",
   },
   {
+    path: "/shop",
+    title: "Mabuku Shop — Buy and Sell Textbooks, Pamphlets & Papers | Find Mabuku",
+    description:
+      "Buy study material from Malawian teachers and students, or sell your own book, pamphlet or paper. Pay with Airtel Money or TNM Mpamba. Sellers keep 90% of every sale.",
+  },
+  {
     path: "/how-it-works",
     title: "How Find Mabuku Works — Free Library, Rights Review & AI Policy",
     description:
