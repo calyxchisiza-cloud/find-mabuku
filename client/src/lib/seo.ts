@@ -5,7 +5,7 @@ const SITE_URL = "https://find-mabuku.vercel.app";
 type SeoInput = {
   title: string;
   description: string;
-  /** Canonical path for this page, e.g. "/library" or "/library?item=paper:36". Defaults to the current URL. */
+  /** Canonical path for this page, e.g. "/library" or "/read/paper/36". Defaults to the current URL. */
   canonicalPath?: string;
   noindex?: boolean;
 };
@@ -57,13 +57,13 @@ export function useSeo({ title, description, canonicalPath, noindex = false }: S
   }, [title, description, canonicalPath, noindex]);
 }
 
-export function itemSeo(item: { key: string; title: string; kindLabel: string; form: string; subject: string; description: string | null }) {
+export function itemSeo(item: { key: string; itemType?: "paper" | "resource"; id?: number; title: string; kindLabel: string; form: string; subject: string; description: string | null }) {
   const context = [item.form, item.subject].filter(Boolean).join(" ");
   return {
     title: `${item.title} — ${context || item.kindLabel} | Find Mabuku`,
     description:
       item.description?.trim() ||
       `Free ${item.kindLabel.toLowerCase()} for ${context || "Malawi learners"}. Read it in the site, download the PDF, or save it to your shelf on Find Mabuku.`,
-    canonicalPath: `/library?item=${item.key}`,
+    canonicalPath: item.itemType && item.id ? `/read/${item.itemType}/${item.id}` : `/library?item=${item.key}`,
   };
 }

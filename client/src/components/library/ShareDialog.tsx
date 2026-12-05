@@ -7,7 +7,7 @@ import { ModalShell } from "./ModalShell";
 
 export function ShareDialog({ item, onClose }: { item: LibraryItem; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
-  const link = `${window.location.origin}/library?item=${encodeURIComponent(item.key)}`;
+  const link = `${window.location.origin}/read/${item.itemType}/${item.id}`;
   const message = `${item.title} — free on Find Mabuku, Malawi's learning library`;
 
   const copy = async () => {

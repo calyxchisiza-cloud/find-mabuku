@@ -26,8 +26,8 @@ export function registerSeoRoutes(app: Express) {
     try {
       const [papers, resources] = await Promise.all([listPublishedPapers(), listPublishedResources()]);
       itemEntries = [
-        ...papers.map((paper) => urlEntry(`${base}/library?item=paper:${paper.id}`, new Date(paper.updatedAt).toISOString().slice(0, 10), "monthly")),
-        ...resources.map((resource) => urlEntry(`${base}/library?item=resource:${resource.id}`, new Date(resource.updatedAt).toISOString().slice(0, 10), "monthly")),
+        ...papers.map((paper) => urlEntry(`${base}/read/paper/${paper.id}`, new Date(paper.updatedAt).toISOString().slice(0, 10), "monthly")),
+        ...resources.map((resource) => urlEntry(`${base}/read/resource/${resource.id}`, new Date(resource.updatedAt).toISOString().slice(0, 10), "monthly")),
       ];
     } catch (error) {
       console.error("[Seo] sitemap item listing failed:", error);

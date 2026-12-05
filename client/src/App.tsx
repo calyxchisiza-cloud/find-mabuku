@@ -14,12 +14,14 @@ import HowItWorksPage from "./pages/HowItWorks";
 import PrivacyPage from "./pages/Privacy";
 import TermsPage from "./pages/Terms";
 import { CookieConsent } from "./components/site/CookieConsent";
+import { AdMomentHost } from "./components/site/AdMoment";
 import SignInPage from "./pages/SignIn";
 
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Admin = lazy(() => import("./pages/Admin"));
 const Shop = lazy(() => import("./pages/Shop"));
 const Account = lazy(() => import("./pages/Account"));
+const ReaderPage = lazy(() => import("./pages/Reader"));
 
 function Router() {
   return (
@@ -27,6 +29,7 @@ function Router() {
       <Switch>
         <Route path="/" component={Home} />
         <Route path="/library" component={LibraryPage} />
+        <Route path="/read/:kind/:id" component={ReaderPage} />
         <Route path="/ai-lab" component={AiLabPage} />
         <Route path="/how-it-works" component={HowItWorksPage} />
         <Route path="/privacy" component={PrivacyPage} />
@@ -52,6 +55,7 @@ function App() {
           <Toaster />
           <Router />
           <CookieConsent />
+          <AdMomentHost />
         </TooltipProvider>
       </ThemeProvider>
     </ErrorBoundary>

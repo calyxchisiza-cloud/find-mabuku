@@ -1,0 +1,289 @@
+import { BadgeCheck, Bookmark, BookmarkCheck, Download, ExternalLink, Eye, Info, Loader2, Share2 } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useParams, useSearch } from "wouter";
+import { Button } from "@/components/ui/button";
+import { SiteFooter } from "@/components/site/SiteFooter";
+import { SiteHeader } from "@/components/site/SiteHeader";
+import { BookCard } from "@/components/library/BookCard";
+import { ModalShell } from "@/components/library/ModalShell";
+import { ShareDialog } from "@/components/library/ShareDialog";
+import { downloadUrl, formatCount, hostedIsPdf, itemKey, useLibraryCatalog, type LibraryItem } from "@/components/library/catalog";
+import { showAdMoment } from "@/components/site/AdMoment";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { trpc } from "@/lib/trpc";
+import { itemSeo, useSeo } from "@/lib/seo";
+
+const ScrollPdfViewer = lazy(() => import("@/components/library/ScrollPdfViewer").then((module) => ({ default: module.ScrollPdfViewer })));
+
+function readerPath(item: Pick<LibraryItem, "itemType" | "id">) {
+  return `/read/${item.itemType}/${item.id}`;
+}
+
+export default function ReaderPage() {
+  const params = useParams();
+  const search = useSearch();
+  const [, navigate] = useLocation();
+  const { user } = useAuth();
+  const utils = trpc.useUtils();
+  const { items, isLoading, error } = useLibraryCatalog();
+
+  const kind = params.kind === "paper" || params.kind === "resource" ? params.kind : null;
+  const id = Number(params.id);
+  const key = kind && Number.isInteger(id) && id > 0 ? itemKey(kind, id) : "";
+  const item = useMemo(() => (key ? items.find((entry) => entry.key === key) : undefined), [items, key]);
+
+  const initialPage = useMemo(() => {
+    const requested = Number(new URLSearchParams(search).get("page"));
+    return Number.isInteger(requested) && requested > 1 ? requested : undefined;
+  }, [search]);
+
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareItem, setShareItem] = useState<LibraryItem | null>(null);
+  const [paywallOpen, setPaywallOpen] = useState(false);
+  const counted = useRef<string | null>(null);
+  const progressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const keysQuery = trpc.library.saved.keys.useQuery(undefined, { enabled: Boolean(user), retry: false });
+  const savedKeys = useMemo(() => new Set(keysQuery.data ?? []), [keysQuery.data]);
+  const saved = item ? savedKeys.has(item.key) : false;
+
+  const planStatus = trpc.subscription.status.useQuery(undefined, { enabled: Boolean(user), retry: false });
+  const subscribed = Boolean(planStatus.data?.active) || user?.role === "admin";
+
+  const recordView = trpc.library.recordView.useMutation({
+    onSuccess: () => {
+      void utils.papers.list.invalidate();
+      void utils.resources.list.invalidate();
+    },
+  });
+  const saveProgress = trpc.library.saveProgress.useMutation({
+    onSuccess: () => { void utils.dashboard.summary.invalidate(); },
+  });
+  const toggleSave = trpc.library.saved.toggle.useMutation({
+    onSuccess: (result) => {
+      void utils.library.saved.keys.invalidate();
+      void utils.library.saved.list.invalidate();
+    },
+    onError: (mutationError) => {
+      void utils.library.saved.keys.invalidate();
+      console.error("[Reader] save failed:", mutationError.message);
+    },
+  });
+
+  useEffect(() => {
+    if (!item || !item.storageKey?.startsWith("public/") || counted.current === item.key) return;
+    counted.current = item.key;
+    recordView.mutate({ itemType: item.itemType, itemId: item.id });
+    // Count a view once per reader session.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item?.key]);
+
+  useEffect(() => () => { if (progressTimer.current) clearTimeout(progressTimer.current); }, []);
+
+  const reportProgress = useCallback(
+    (page: number, totalPages: number) => {
+      if (!item || !user) return;
+      if (progressTimer.current) clearTimeout(progressTimer.current);
+      progressTimer.current = setTimeout(() => {
+        saveProgress.mutate({ itemType: item.itemType, itemId: item.id, page, totalPages });
+      }, 2200);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [item?.key, user?.id],
+  );
+
+  useSeo(
+    item
+      ? itemSeo(item)
+      : { title: "Reading — Find Mabuku", description: "Read free Malawi textbooks and past papers in the Find Mabuku reader.", canonicalPath: "/library" },
+  );
+
+  const related = useMemo(() => {
+    if (!item) return [];
+    const others = items.filter((entry) => entry.key !== item.key);
+    const rank = (entry: LibraryItem) => (entry.subject === item.subject ? 0 : entry.category === item.category ? 1 : entry.form === item.form ? 2 : 3);
+    return others
+      .map((entry) => ({ entry, rank: rank(entry) }))
+      .filter((row) => row.rank < 3)
+      .sort((a, b) => a.rank - b.rank || b.entry.viewCount - a.entry.viewCount)
+      .slice(0, 4)
+      .map((row) => row.entry);
+  }, [items, item]);
+
+  const hosted = Boolean(item?.storageKey?.startsWith("public/"));
+  const isPdf = item ? hostedIsPdf(item) : false;
+  const download = item ? downloadUrl(item) : null;
+  const fileUrl = item?.storageKey?.startsWith("public/") ? `/api/library/${item.itemType}/${item.id}/file` : item?.sourceUrl ?? "";
+
+  const handleSave = async () => {
+    if (!item) return;
+    if (!user) {
+      navigate(`/signin?returnTo=${encodeURIComponent(readerPath(item))}`);
+      return;
+    }
+    if (!saved) await showAdMoment();
+    toggleSave.mutate({ itemType: item.itemType, itemId: item.id });
+  };
+
+  const handleShare = async () => {
+    await showAdMoment();
+    setShareOpen(true);
+  };
+
+  const handleDownload = async () => {
+    if (!item || !download) return;
+    await showAdMoment();
+    let allowed = subscribed;
+    if (user && !allowed) {
+      try {
+        const fresh = await planStatus.refetch();
+        allowed = Boolean(fresh.data?.active);
+      } catch {
+        allowed = false;
+      }
+    }
+    if (!allowed) {
+      setPaywallOpen(true);
+      return;
+    }
+    const link = document.createElement("a");
+    link.href = download;
+    link.rel = "noopener";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  };
+
+  const handleSaveRelated = async (entry: LibraryItem) => {
+    if (!user) {
+      navigate(`/signin?returnTo=${encodeURIComponent(readerPath(entry))}`);
+      return;
+    }
+    if (!savedKeys.has(entry.key)) await showAdMoment();
+    toggleSave.mutate({ itemType: entry.itemType, itemId: entry.id });
+  };
+
+  const planHref = user
+    ? "/dashboard?tab=money&money=plan"
+    : `/signin?returnTo=${encodeURIComponent("/dashboard?tab=money&money=plan")}`;
+
+  if (isLoading && !item) {
+    return (
+      <div className="min-h-screen bg-paper text-ink">
+        <SiteHeader />
+        <main className="container flex min-h-[60vh] items-center justify-center py-16">
+          <div className="text-center text-muted"><Loader2 className="mx-auto animate-spin" /><p className="mt-3 text-sm">Opening the document…</p></div>
+        </main>
+        <SiteFooter />
+      </div>
+    );
+  }
+
+  if (!item) {
+    return (
+      <div className="min-h-screen bg-paper text-ink">
+        <SiteHeader />
+        <main className="container flex min-h-[60vh] items-center justify-center py-16">
+          <div className="max-w-md text-center">
+            <h1 className="font-display text-2xl font-semibold text-ink">{error ? "The library could not be loaded." : "That document is not on the shelf."}</h1>
+            <p className="mt-3 text-sm leading-6 text-muted">{error ? "Check your connection and try again." : "It may have been unpublished, or the link is old. Browse the library to find the title you need."}</p>
+            <Button asChild className="mt-6 bg-green text-white hover:bg-green/90"><Link href="/library">Browse the library</Link></Button>
+          </div>
+        </main>
+        <SiteFooter />
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-paper text-ink">
+      <SiteHeader />
+      <main className="container max-w-6xl pb-20 pt-6 sm:pt-8">
+        <Link href={`/library?q=${encodeURIComponent(item.subject)}`} className="text-sm font-semibold text-green underline underline-offset-4">← Back to the library</Link>
+
+        <header className="mt-4 border-b border-border pb-5">
+          <p className="eyebrow">{item.kindLabel}{item.qualification ? ` · ${item.qualification}` : ""} · {item.form}</p>
+          <h1 className="mt-2 max-w-4xl font-display text-3xl font-semibold leading-tight text-ink sm:text-4xl">{item.title}</h1>
+          <p className="mt-2 text-sm text-muted">{item.subject}{item.year ? ` · ${item.year}` : ""}{item.publisher ? ` · ${item.publisher}` : ""}</p>
+          <p className="book-stats mt-3">
+            <span className="inline-flex items-center gap-1"><Eye size={13} /> {formatCount(item.viewCount)} views</span>
+            <span className="inline-flex items-center gap-1"><Download size={13} /> {formatCount(item.downloadCount)} downloads</span>
+          </p>
+        </header>
+
+        <div className="reader-actions">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" onClick={handleSave} disabled={toggleSave.isPending}>
+              {saved ? <BookmarkCheck size={15} /> : <Bookmark size={15} />} {saved ? "Saved" : "Save"}
+            </Button>
+            <Button variant="outline" size="sm" onClick={handleShare}><Share2 size={15} /> Share</Button>
+            {download && (
+              <Button size="sm" className="bg-green text-white hover:bg-green/90" onClick={handleDownload} disabled={planStatus.isLoading}>
+                <Download size={15} /> Download
+              </Button>
+            )}
+            {!hosted && item.sourceUrl && (
+              <Button asChild variant="outline" size="sm"><a href={item.sourceUrl} target="_blank" rel="noreferrer"><ExternalLink size={15} /> Original source</a></Button>
+            )}
+          </div>
+          <p className="hidden text-xs text-muted sm:block">{subscribed ? "Mabuku Plus — no ads, downloads on" : "Reading is free. Downloads are part of Mabuku Plus."}</p>
+        </div>
+
+        <section className="mt-5">
+          {isPdf && (
+            <Suspense fallback={<div className="pdf-stage min-h-[50vh] rounded-2xl border border-border bg-white"><Loader2 size={26} className="animate-spin text-muted" /><p className="mt-3 text-sm text-muted">Opening the reader…</p></div>}>
+              <ScrollPdfViewer src={fileUrl} title={item.title} initialPage={initialPage} onProgress={reportProgress} sourceUrl={item.sourceUrl} />
+            </Suspense>
+          )}
+          {hosted && !isPdf && <div className="reader-image"><img src={fileUrl} alt={item.title} className="mx-auto max-h-full max-w-full" /></div>}
+          {!hosted && (
+            <div className="empty-state my-2">
+              <Info size={28} className="mx-auto text-muted" />
+              <p className="mt-3 font-semibold text-ink">No hosted copy for this record.</p>
+              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted">{fileUrl ? "This record links to the original publisher. Use the source link above to read it there." : "This catalogue entry has no approved file attached yet. Use the original source link when one is available."}</p>
+            </div>
+          )}
+        </section>
+
+        {item.description && <p className="mt-5 max-w-3xl text-sm leading-7 text-muted">{item.description}</p>}
+        <p className="mt-3 flex items-start gap-2 text-xs leading-5 text-muted"><Info size={13} className="mt-0.5 shrink-0" /> {hosted ? "Hosted after rights review and moderation." : "Source-linked: the original site controls access."}</p>
+
+        {related.length > 0 && (
+          <section className="mt-14">
+            <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
+              <div>
+                <p className="eyebrow">Keep studying</p>
+                <h2 className="mt-1 font-display text-2xl font-semibold text-ink">You would also love these books</h2>
+              </div>
+              <Link href={`/library?q=${encodeURIComponent(item.subject)}`} className="text-sm font-semibold text-green underline underline-offset-4">More in {item.subject}</Link>
+            </div>
+            <div className="book-grid mt-6">
+              {related.map((entry) => (
+                <BookCard key={entry.key} item={entry} saved={savedKeys.has(entry.key)} onOpen={(next) => navigate(readerPath(next))} onToggleSave={handleSaveRelated} onShare={(next) => { void showAdMoment().then(() => setShareItem(next)); }} />
+              ))}
+            </div>
+          </section>
+        )}
+      </main>
+      <SiteFooter />
+
+      {shareOpen && <ShareDialog item={item} onClose={() => setShareOpen(false)} />}
+      {shareItem && <ShareDialog item={shareItem} onClose={() => setShareItem(null)} />}
+
+      {paywallOpen && (
+        <ModalShell onClose={() => setPaywallOpen(false)} labelledBy="paywall-title" maxWidth="max-w-lg">
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex size-12 items-center justify-center rounded-full bg-green/10 text-green"><BadgeCheck size={22} /></div>
+          </div>
+          <h2 id="paywall-title" className="mt-4 font-display text-2xl font-semibold text-ink">Downloads are part of Mabuku Plus</h2>
+          <p className="mt-3 text-sm leading-6 text-muted">Mabuku Plus costs MK 5,000 for 30 days. It unlocks downloads of hosted books for offline study and removes every ad on the site and in the app.</p>
+          <p className="mt-2 text-sm leading-6 text-muted">Reading this book here stays free — you can keep scrolling without paying.</p>
+          <div className="mt-6 flex flex-col gap-2 sm:flex-row">
+            <Button asChild className="bg-green text-white hover:bg-green/90"><Link href={planHref}>See Mabuku Plus</Link></Button>
+            <Button variant="outline" onClick={() => setPaywallOpen(false)}>Keep reading</Button>
+          </div>
+        </ModalShell>
+      )}
+    </div>
+  );
+}

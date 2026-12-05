@@ -7,8 +7,8 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { BookCard } from "./BookCard";
 import { categories, formMatches, levels, levelMatches, searchHaystack, useLibraryCatalog, type CategoryId, type LevelId, type LibraryItem } from "./catalog";
-import { ReaderModal } from "./ReaderModal";
 import { ShareDialog } from "./ShareDialog";
+import { readerPath } from "./useBookActions";
 
 const PAGE_SIZE = 12;
 const sortOptions = [
@@ -17,7 +17,7 @@ const sortOptions = [
   { id: "title", label: "Title A–Z" },
 ] as const;
 
-export function LibraryBrowser({ initialQuery, initialCategory, initialForm, initialLevel, initialItem }: { initialQuery?: string; initialCategory?: CategoryId; initialForm?: string; initialLevel?: LevelId; initialItem?: string | null }) {
+export function LibraryBrowser({ initialQuery, initialCategory, initialForm, initialLevel }: { initialQuery?: string; initialCategory?: CategoryId; initialForm?: string; initialLevel?: LevelId }) {
   const { user } = useAuth();
   const utils = trpc.useUtils();
   const [, navigate] = useLocation();
@@ -31,7 +31,6 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
   const [sort, setSort] = useState<(typeof sortOptions)[number]["id"]>("newest");
   const [query, setQuery] = useState(initialQuery ?? "");
   const [visible, setVisible] = useState(PAGE_SIZE);
-  const [selectedKey, setSelectedKey] = useState<string | null>(initialItem ?? null);
   const [shareItem, setShareItem] = useState<LibraryItem | null>(null);
 
   const keysQuery = trpc.library.saved.keys.useQuery(undefined, { enabled: Boolean(user), retry: false });
@@ -62,10 +61,6 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
     setQuery(initialQuery ?? "");
     setVisible(PAGE_SIZE);
   }, [initialQuery]);
-
-  useEffect(() => {
-    setSelectedKey(initialItem ?? null);
-  }, [initialItem]);
 
   useEffect(() => {
     setVisible(PAGE_SIZE);
@@ -107,7 +102,6 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
     });
   }, [items, category, level, form, subject, year, query, sort]);
 
-  const selectedItem = selectedKey ? items.find((item) => item.key === selectedKey) ?? null : null;
   const activeFilters = category !== "all" || level !== "secondary" || form !== "All forms" || subject !== "All subjects" || year !== "All years" || query.trim().length > 0;
 
   const clearFilters = () => {
@@ -186,7 +180,7 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
       ) : (
         <div className="book-grid mt-6">
           {filtered.slice(0, visible).map((item) => (
-            <BookCard key={item.key} item={item} saved={savedKeys.has(item.key)} onOpen={(next) => setSelectedKey(next.key)} onToggleSave={handleToggleSave} onShare={setShareItem} />
+            <BookCard key={item.key} item={item} saved={savedKeys.has(item.key)} onOpen={(next) => navigate(readerPath(next))} onToggleSave={handleToggleSave} onShare={setShareItem} />
           ))}
         </div>
       )}
@@ -207,9 +201,6 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
 
       {toggleSave.isPending && <p className="mt-4 flex items-center gap-2 text-xs text-muted"><Loader2 size={13} className="animate-spin" /> Updating your saved list…</p>}
 
-      {selectedItem && (
-        <ReaderModal item={selectedItem} saved={savedKeys.has(selectedItem.key)} onClose={() => setSelectedKey(null)} onToggleSave={handleToggleSave} onShare={setShareItem} />
-      )}
       {shareItem && <ShareDialog item={shareItem} onClose={() => setShareItem(null)} />}
     </div>
   );

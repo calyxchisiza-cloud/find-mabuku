@@ -27,9 +27,11 @@
     <script>
       // Ads only load after the visitor accepts advertising cookies and the
       // server says ads are on for this visitor (global switch, per-user
-      // opt-out, admin, or subscriber). Skipped on workspace pages.
-      // Kept in the HTML source so the Monetag installer check still finds
-      // its tag.
+      // opt-out, or subscriber). Kept in the HTML source so the Monetag
+      // installer check still finds its tag.
+      // In-page push only: no popunders or full-screen vignettes while
+      // people browse. Anything shown on Save, Share or Download is the
+      // sponsored moment component in the app.
       (function () {
         var injected = false;
 
@@ -46,7 +48,7 @@
           var s = document.createElement("script");
           s.id = "monetag-tag";
           s.src = "https://quge5.com/88/tag.min.js";
-          s.setAttribute("data-zone", "321051");
+          s.setAttribute("data-zone", "12428407");
           s.setAttribute("data-cfasync", "false");
           s.async = true;
           document.head.appendChild(s);
@@ -70,7 +72,7 @@
         };
 
         var p = window.location.pathname;
-        if (p.indexOf("/dashboard") === 0 || p.indexOf("/admin") === 0) return;
+        if (p.indexOf("/dashboard") === 0 || p.indexOf("/admin") === 0 || p.indexOf("/shop") === 0) return;
         if (/(^|;\s*)fm_sub=1(;|$)/.test(document.cookie)) return;
 
         var consent = null;

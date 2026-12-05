@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { CoverImage } from "@/components/library/CoverImage";
 import { coverTone, formMatches, formSections, initials, useLibraryCatalog, type LibraryItem } from "@/components/library/catalog";
-import { ReaderModal } from "@/components/library/ReaderModal";
 import { ShareDialog } from "@/components/library/ShareDialog";
 import { SubmitBookModal } from "@/components/library/SubmitBookModal";
 import { SubmitPaperModal } from "@/components/library/SubmitPaperModal";
@@ -83,7 +82,7 @@ export default function Home() {
     ? "/dashboard?tab=money&money=plan"
     : `/signin?returnTo=${encodeURIComponent("/dashboard?tab=money&money=plan")}`;
   const { items } = useLibraryCatalog();
-  const { savedKeys, handleToggleSave, selected, setSelected, shareItem, setShareItem } = useBookActions();
+  const { savedKeys, handleToggleSave, openItem, shareItem, setShareItem } = useBookActions();
   const [, setLocation] = useLocation();
   const [query, setQuery] = useState("");
   const [showBook, setShowBook] = useState(false);
@@ -191,7 +190,7 @@ export default function Home() {
               </div>
               <div className="shelf-rail" ref={viewedRail}>
                 {mostViewed.map((item) => (
-                  <ShelfCard key={item.key} item={item} saved={savedKeys.has(item.key)} onOpen={setSelected} onToggleSave={handleToggleSave} />
+                  <ShelfCard key={item.key} item={item} saved={savedKeys.has(item.key)} onOpen={openItem} onToggleSave={handleToggleSave} />
                 ))}
                 {mostViewed.length === 0 && <p className="py-10 text-sm text-muted">The shelf is loading…</p>}
               </div>
@@ -213,7 +212,7 @@ export default function Home() {
               </div>
               <div className="shelf-rail" ref={downloadRail}>
                 {mostDownloaded.map((item) => (
-                  <ShelfCard key={item.key} item={item} saved={savedKeys.has(item.key)} onOpen={setSelected} onToggleSave={handleToggleSave} />
+                  <ShelfCard key={item.key} item={item} saved={savedKeys.has(item.key)} onOpen={openItem} onToggleSave={handleToggleSave} />
                 ))}
                 {mostDownloaded.length === 0 && <p className="py-10 text-sm text-muted">The shelf is loading…</p>}
               </div>
@@ -264,9 +263,9 @@ export default function Home() {
               <Button asChild className="mt-7 h-11 rounded-lg bg-white px-6 text-green hover:bg-white/90"><Link href="/library?category=papers">Browse past papers <ArrowRight size={15} /></Link></Button>
             </div>
             <div className="paper-collage">
-              {paperStacks[0] && <button type="button" onClick={() => setSelected(paperStacks[0])} className={`paper-stack left-2 top-4 -rotate-[9deg]`} aria-label={`Open ${paperStacks[0].title}`}><span className="float-monogram" aria-hidden="true">{initials(paperStacks[0].title)}</span><span className="relative z-10 flex h-full flex-col justify-between"><span className="text-[8px] font-bold uppercase tracking-[.18em] text-ink/50">{paperStacks[0].qualification} · {paperStacks[0].form}</span><span className="font-display text-base font-semibold leading-tight">{paperStacks[0].title}</span></span><CoverImage item={paperStacks[0]} /></button>}
-              {paperStacks[1] && <button type="button" onClick={() => setSelected(paperStacks[1])} className={`paper-stack left-1/2 top-0 -translate-x-1/2 rotate-[4deg]`} aria-label={`Open ${paperStacks[1].title}`}><span className="float-monogram" aria-hidden="true">{initials(paperStacks[1].title)}</span><span className="relative z-10 flex h-full flex-col justify-between"><span className="text-[8px] font-bold uppercase tracking-[.18em] text-ink/50">{paperStacks[1].qualification} · {paperStacks[1].form}</span><span className="font-display text-base font-semibold leading-tight">{paperStacks[1].title}</span></span><CoverImage item={paperStacks[1]} /></button>}
-              {paperStacks[2] && <button type="button" onClick={() => setSelected(paperStacks[2])} className={`paper-stack bottom-0 right-2 rotate-[10deg]`} aria-label={`Open ${paperStacks[2].title}`}><span className="float-monogram" aria-hidden="true">{initials(paperStacks[2].title)}</span><span className="relative z-10 flex h-full flex-col justify-between"><span className="text-[8px] font-bold uppercase tracking-[.18em] text-ink/50">{paperStacks[2].qualification} · {paperStacks[2].form}</span><span className="font-display text-base font-semibold leading-tight">{paperStacks[2].title}</span></span><CoverImage item={paperStacks[2]} /></button>}
+              {paperStacks[0] && <button type="button" onClick={() => openItem(paperStacks[0])} className={`paper-stack left-2 top-4 -rotate-[9deg]`} aria-label={`Open ${paperStacks[0].title}`}><span className="float-monogram" aria-hidden="true">{initials(paperStacks[0].title)}</span><span className="relative z-10 flex h-full flex-col justify-between"><span className="text-[8px] font-bold uppercase tracking-[.18em] text-ink/50">{paperStacks[0].qualification} · {paperStacks[0].form}</span><span className="font-display text-base font-semibold leading-tight">{paperStacks[0].title}</span></span><CoverImage item={paperStacks[0]} /></button>}
+              {paperStacks[1] && <button type="button" onClick={() => openItem(paperStacks[1])} className={`paper-stack left-1/2 top-0 -translate-x-1/2 rotate-[4deg]`} aria-label={`Open ${paperStacks[1].title}`}><span className="float-monogram" aria-hidden="true">{initials(paperStacks[1].title)}</span><span className="relative z-10 flex h-full flex-col justify-between"><span className="text-[8px] font-bold uppercase tracking-[.18em] text-ink/50">{paperStacks[1].qualification} · {paperStacks[1].form}</span><span className="font-display text-base font-semibold leading-tight">{paperStacks[1].title}</span></span><CoverImage item={paperStacks[1]} /></button>}
+              {paperStacks[2] && <button type="button" onClick={() => openItem(paperStacks[2])} className={`paper-stack bottom-0 right-2 rotate-[10deg]`} aria-label={`Open ${paperStacks[2].title}`}><span className="float-monogram" aria-hidden="true">{initials(paperStacks[2].title)}</span><span className="relative z-10 flex h-full flex-col justify-between"><span className="text-[8px] font-bold uppercase tracking-[.18em] text-ink/50">{paperStacks[2].qualification} · {paperStacks[2].form}</span><span className="font-display text-base font-semibold leading-tight">{paperStacks[2].title}</span></span><CoverImage item={paperStacks[2]} /></button>}
             </div>
           </div>
         </section>
@@ -409,7 +408,6 @@ export default function Home() {
 
       {showBook && <SubmitBookModal onClose={() => setShowBook(false)} />}
       {showPaper && <SubmitPaperModal onClose={() => setShowPaper(false)} />}
-      {selected && <ReaderModal item={selected} saved={savedKeys.has(selected.key)} onClose={() => setSelected(null)} onToggleSave={handleToggleSave} onShare={setShareItem} />}
       {shareItem && <ShareDialog item={shareItem} onClose={() => setShareItem(null)} />}
     </div>
   );

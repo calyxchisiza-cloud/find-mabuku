@@ -7,7 +7,6 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { BookCard } from "@/components/library/BookCard";
 import { paperToItem, resourceToItem, useLibraryCatalog } from "@/components/library/catalog";
-import { ReaderModal } from "@/components/library/ReaderModal";
 import { ShareDialog } from "@/components/library/ShareDialog";
 import { SubmitBookModal } from "@/components/library/SubmitBookModal";
 import { SubmitPaperModal } from "@/components/library/SubmitPaperModal";
@@ -152,8 +151,7 @@ export default function Dashboard() {
   });
   const [showBook, setShowBook] = useState(false);
   const [showPaper, setShowPaper] = useState(false);
-  const [resume, setResume] = useState<{ key: string; page: number } | null>(null);
-  const { savedKeys, handleToggleSave, selected, setSelected, shareItem, setShareItem } = useBookActions();
+  const { savedKeys, handleToggleSave, openItem, shareItem, setShareItem } = useBookActions();
   const { items: catalogItems } = useLibraryCatalog();
 
   const savedQuery = trpc.library.saved.list.useQuery(undefined, { enabled: Boolean(user), retry: false });
@@ -209,8 +207,7 @@ export default function Dashboard() {
       toast.error("This item is no longer in the library.");
       return;
     }
-    setResume({ key: item.key, page });
-    setSelected(item);
+    setLocation(`/read/${item.itemType}/${item.id}?page=${page}`);
   };
 
   if (loading || (user && user.role === "admin")) {
@@ -378,7 +375,7 @@ export default function Dashboard() {
               <Button asChild className="mt-5 bg-green text-white hover:bg-green/90"><Link href="/library"><BookOpen size={16} /> Browse the library</Link></Button>
             </div>
           )}
-          {savedItems.length > 0 && <div className="book-grid">{savedItems.map((item) => <BookCard key={item.key} item={item} saved onOpen={setSelected} onToggleSave={handleToggleSave} onShare={setShareItem} />)}</div>}
+          {savedItems.length > 0 && <div className="book-grid">{savedItems.map((item) => <BookCard key={item.key} item={item} saved onOpen={openItem} onToggleSave={handleToggleSave} onShare={setShareItem} />)}</div>}
         </>
       )}
 
@@ -486,7 +483,6 @@ export default function Dashboard() {
 
       {showBook && <SubmitBookModal onClose={() => setShowBook(false)} />}
       {showPaper && <SubmitPaperModal onClose={() => setShowPaper(false)} />}
-      {selected && <ReaderModal item={selected} saved={savedKeys.has(selected.key)} initialPage={resume?.key === selected.key ? resume.page : undefined} onClose={() => { setSelected(null); setResume(null); void utils.dashboard.summary.invalidate(); }} onToggleSave={handleToggleSave} onShare={setShareItem} />}
       {shareItem && <ShareDialog item={shareItem} onClose={() => setShareItem(null)} />}
     </DashboardShell>
   );

@@ -1,13 +1,13 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BookOpen, Plus } from "lucide-react";
-import { Link, useSearch } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { Button } from "@/components/ui/button";
 import { categories, formMatches, formSections, useLibraryCatalog, type CategoryId, type LevelId } from "@/components/library/catalog";
 import { LibraryBrowser } from "@/components/library/LibraryBrowser";
 import { SubmitBookModal } from "@/components/library/SubmitBookModal";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { SiteHeader } from "@/components/site/SiteHeader";
-import { itemSeo, useSeo } from "@/lib/seo";
+import { useSeo } from "@/lib/seo";
 
 export default function LibraryPage() {
   const search = useSearch();
@@ -19,21 +19,23 @@ export default function LibraryPage() {
   const form = ["Form 1", "Form 2", "Form 3", "Form 4", "Year 1", "Year 2", "Year 3", "Year 4"].includes(rawForm) ? rawForm : "";
   const rawLevel = params.get("level");
   const level: LevelId | undefined = rawLevel === "secondary" || rawLevel === "tertiary" ? rawLevel : undefined;
-  const item = params.get("item");
+  const legacyItem = params.get("item");
   const { items } = useLibraryCatalog();
   const [showBook, setShowBook] = useState(false);
-  const selectedItem = useMemo(() => (item ? items.find((entry) => entry.key === item) : undefined), [items, item]);
+  const [, navigate] = useLocation();
 
-  useSeo(
-    selectedItem
-      ? itemSeo(selectedItem)
-      : {
-          title: "Library — Free Textbooks, Past Papers & Syllabi for Malawi | Find Mabuku",
-          description:
-            "Browse free Malawi resources for Form 1–4 and college or university programmes: past papers, textbooks, revision guides and syllabi. Filter by level, year and subject, then read in the site.",
-          canonicalPath: "/library",
-        },
-  );
+  useEffect(() => {
+    if (!legacyItem) return;
+    const match = items.find((entry) => entry.key === legacyItem);
+    if (match) navigate(`/read/${match.itemType}/${match.id}`, { replace: true });
+  }, [items, legacyItem, navigate]);
+
+  useSeo({
+    title: "Library — Free Textbooks, Past Papers & Syllabi for Malawi | Find Mabuku",
+    description:
+      "Browse free Malawi resources for Form 1–4 and college or university programmes: past papers, textbooks, revision guides and syllabi. Filter by level, year and subject, then read in the site.",
+    canonicalPath: "/library",
+  });
 
   const counts = useMemo(() => {
     const map = new Map<string, number>();
@@ -81,7 +83,7 @@ export default function LibraryPage() {
             <p className="text-sm text-muted">Every listed item is hosted or source-linked after a rights review. <span className="font-semibold text-ink">No dead placeholder links.</span></p>
           </div>
           <div className="mt-8">
-            <LibraryBrowser key={`${category}-${level ?? "all"}-${form}-${query}-${item ?? ""}`} initialQuery={query} initialCategory={category} initialForm={form || "All forms"} initialLevel={level} initialItem={item} />
+            <LibraryBrowser key={`${category}-${level ?? "all"}-${form}-${query}`} initialQuery={query} initialCategory={category} initialForm={form || "All forms"} initialLevel={level} />
           </div>
         </section>
       </main>
