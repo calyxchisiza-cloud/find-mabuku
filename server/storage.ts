@@ -5,8 +5,10 @@
 //   persist only the object key in DB and issue short-lived signed URLs via storageGetSignedUrl(key, 300)
 //   after authenticating & authorizing the end-user in your backend.
 
+import { createReadStream } from "node:fs";
 import { mkdir, readFile, readdir, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { Readable } from "node:stream";
 import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { ENV } from "./_core/env.js";
@@ -532,6 +534,69 @@ export async function storageRead(relKey: string): Promise<Buffer> {
   const response = await fetch(await storageGetSignedUrl(key, 300));
   if (!response.ok) throw new Error(`Storage read failed (${response.status})`);
   return Buffer.from(await response.arrayBuffer());
+}
+
+export interface OpenedStorageObject {
+  body: Readable;
+  contentLength?: number;
+  contentType?: string;
+  etag?: string;
+  contentRange?: string;
+}
+
+/**
+ * Open an object as a readable stream instead of buffering it. Used by the
+ * document viewer so a large PDF starts rendering before it has fully
+ * downloaded. `range` is forwarded to the bucket when it looks like a valid
+ * HTTP byte range.
+ */
+export async function storageOpen(relKey: string, range?: string): Promise<OpenedStorageObject> {
+  const key = normalizeKey(relKey);
+
+  if (storageDriver() === "local") {
+    const full = localStoragePath(key);
+    const info = await stat(full);
+    return { body: createReadStream(full), contentLength: info.size };
+  }
+
+  const backends = orderedBackends();
+  if (backends.length > 0) {
+    let lastError: unknown = null;
+    for (const backend of backends) {
+      try {
+        const object = await backend.client.send(
+          new GetObjectCommand({
+            Bucket: backend.bucket,
+            Key: key,
+            Range: range,
+          }),
+        );
+        if (!object.Body) throw new Error(`Storage object ${key} has no body`);
+        return {
+          body: object.Body as Readable,
+          contentLength: object.ContentLength,
+          contentType: object.ContentType,
+          etag: object.ETag,
+          contentRange: object.ContentRange,
+        };
+      } catch (error) {
+        if (isNotFoundError(error)) {
+          lastError = error;
+          continue;
+        }
+        throw error;
+      }
+    }
+    throw lastError ?? new Error(`Storage object ${key} was not found in any configured bucket`);
+  }
+
+  const response = await fetch(await storageGetSignedUrl(key, 300));
+  if (!response.ok || !response.body) throw new Error(`Storage read failed (${response.status})`);
+  return {
+    body: Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]),
+    contentLength: Number(response.headers.get("content-length")) || undefined,
+    contentType: response.headers.get("content-type") ?? undefined,
+  };
 }
 
 export type StorageObject = { key: string; size: number; lastModified: Date | null };

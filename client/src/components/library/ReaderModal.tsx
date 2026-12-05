@@ -64,7 +64,7 @@ export function ReaderModal({ item, saved, initialPage, onClose, onToggleSave, o
 
       {isPdf && (
         <Suspense fallback={<div className="pdf-viewer mt-5"><div className="pdf-stage h-[40vh]"><Loader2 size={26} className="animate-spin text-muted" /><p className="mt-3 text-sm text-muted">Opening the reader…</p></div></div>}>
-          <PdfViewer src={fileUrl} title={item.title} initialPage={initialPage} onProgress={reportProgress} />
+          <PdfViewer src={fileUrl} title={item.title} initialPage={initialPage} onProgress={reportProgress} sourceUrl={item.sourceUrl} />
         </Suspense>
       )}
       {hosted && !isPdf && <div className="reader-image mt-5"><img src={fileUrl} alt={item.title} className="mx-auto max-h-full max-w-full" /></div>}

@@ -1,6 +1,7 @@
-import type { Express } from "express";
+import type { Express, Request, Response } from "express";
 import { findPublishedSourceForStorageKey } from "../db.js";
 import { localStoragePath, storageDriver, storageGetSignedUrl } from "../storage.js";
+import { proxySourceDocument } from "./sourceProxy.js";
 
 export function isStorageGatewayKeyAllowed(rawKey: string, modeRaw: string | undefined): boolean {
   if (!rawKey) return false;
@@ -28,6 +29,13 @@ export function isStorageGatewayKeyAllowed(rawKey: string, modeRaw: string | und
 }
 
 export function registerStorageProxy(app: Express) {
+  app.options("/manus-storage/*", (_req: Request, res: Response) => {
+    res.set("Access-Control-Allow-Origin", "*");
+    res.set("Access-Control-Allow-Headers", "Range");
+    res.set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+    res.status(204).end();
+  });
+
   app.get("/manus-storage/*", async (req, res) => {
     const key = (req.params as Record<string, string>)[0];
     if (!key) {
@@ -56,9 +64,9 @@ export function registerStorageProxy(app: Express) {
       console.error("[StorageProxy] failed:", err);
       try {
         const fallback = await findPublishedSourceForStorageKey(key);
-        if (fallback?.sourceUrl && /^https?:\/\//i.test(fallback.sourceUrl)) {
-          res.set("Cache-Control", "no-store");
-          res.redirect(302, fallback.sourceUrl);
+        // Stream the publisher's copy through our origin rather than redirecting:
+        // in-app PDF viewers cannot follow a cross-origin redirect.
+        if (fallback?.sourceUrl && (await proxySourceDocument(req, res, fallback.sourceUrl, "public, max-age=600, s-maxage=600"))) {
           return;
         }
       } catch (lookupError) {

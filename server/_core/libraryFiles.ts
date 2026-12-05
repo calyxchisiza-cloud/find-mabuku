@@ -1,8 +1,9 @@
-import type { Express, Request } from "express";
+import type { Express, Request, Response } from "express";
 import { getPublishedItemFile, incrementItemCounter, recordLibraryEvent, type LibraryFileItemType } from "../db.js";
-import { storageRead } from "../storage.js";
+import { storageOpen } from "../storage.js";
 import { getSubscriptionStatus, subscriptionPriceMwk } from "../marketplace.js";
 import { sdk } from "./sdk.js";
+import { proxySourceDocument } from "./sourceProxy.js";
 
 function parseTarget(req: Request): { itemType: LibraryFileItemType; id: number } | null {
   const rawType = (req.params as Record<string, string>).itemType;
@@ -18,7 +19,7 @@ function contentTypeForKey(key: string) {
   if (lower.endsWith(".pdf")) return "application/pdf";
   if (lower.endsWith(".png")) return "image/png";
   if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
-  return "application/octet-stream";
+  return null;
 }
 
 function downloadName(title: string, key: string) {
@@ -27,22 +28,17 @@ function downloadName(title: string, key: string) {
   return `${base}.${extension}`;
 }
 
-function parseRange(header: string | undefined, size: number): { start: number; end: number } | null {
-  if (!header) return null;
-  const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
-  if (!match) return null;
-  const [, rawStart, rawEnd] = match;
-  if (!rawStart && !rawEnd) return null;
-  let start = rawStart ? Number(rawStart) : size - Number(rawEnd);
-  let end = rawStart && rawEnd ? Number(rawEnd) : size - 1;
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
-  start = Math.max(0, start);
-  end = Math.min(size - 1, end);
-  if (start > end) return null;
-  return { start, end };
+function corsPreflight(_req: Request, res: Response) {
+  res.set("Access-Control-Allow-Origin", "*");
+  res.set("Access-Control-Allow-Headers", "Range");
+  res.set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+  res.status(204).end();
 }
 
 export function registerLibraryFileRoutes(app: Express) {
+  app.options("/api/library/:itemType/:id/file", corsPreflight);
+  app.options("/api/library/:itemType/:id/download", corsPreflight);
+
   app.get("/api/library/:itemType/:id/file", async (req, res) => {
     const target = parseTarget(req);
     if (!target) {
@@ -55,24 +51,24 @@ export function registerLibraryFileRoutes(app: Express) {
       return;
     }
     try {
-      const buffer = await storageRead(item.storageKey);
-      const type = contentTypeForKey(item.storageKey);
-      const range = parseRange(req.headers.range, buffer.length);
+      const opened = await storageOpen(item.storageKey, req.headers.range);
+      const type = contentTypeForKey(item.storageKey) ?? opened.contentType ?? "application/octet-stream";
+      res.status(opened.contentRange ? 206 : 200);
       res.set("Content-Type", type);
       res.set("Cache-Control", "public, max-age=3600");
       res.set("Accept-Ranges", "bytes");
       res.set("Content-Disposition", "inline");
-      if (range) {
-        res.status(206);
-        res.set("Content-Range", `bytes ${range.start}-${range.end}/${buffer.length}`);
-        res.set("Content-Length", String(range.end - range.start + 1));
-        res.end(buffer.subarray(range.start, range.end + 1));
-        return;
-      }
-      res.set("Content-Length", String(buffer.length));
-      res.end(buffer);
+      if (opened.contentRange) res.set("Content-Range", opened.contentRange);
+      if (opened.contentLength != null) res.set("Content-Length", String(opened.contentLength));
+      if (opened.etag) res.set("ETag", opened.etag);
+      opened.body.on("error", (error) => {
+        console.error("[LibraryFiles] stream failed:", error);
+        res.destroy(error);
+      });
+      opened.body.pipe(res);
     } catch (error) {
       console.error("[LibraryFiles] read failed:", error);
+      if (item.sourceUrl && (await proxySourceDocument(req, res, item.sourceUrl))) return;
       res.status(502).json({ error: "The document could not be loaded. Please try again." });
     }
   });
@@ -110,19 +106,26 @@ export function registerLibraryFileRoutes(app: Express) {
       }
     }
     try {
-      const buffer = await storageRead(item.storageKey);
+      const opened = await storageOpen(item.storageKey);
       const fileName = downloadName(item.title, item.storageKey);
-      res.set("Content-Type", contentTypeForKey(item.storageKey));
+      res.set("Content-Type", contentTypeForKey(item.storageKey) ?? opened.contentType ?? "application/octet-stream");
       res.set("Content-Disposition", `attachment; filename="${fileName.replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(fileName)}`);
-      res.set("Content-Length", String(buffer.length));
+      if (opened.contentLength != null) res.set("Content-Length", String(opened.contentLength));
       res.set("Cache-Control", "private, max-age=0");
-      res.end(buffer);
-      void (async () => {
-        await incrementItemCounter(target.itemType, target.id, "download");
-        await recordLibraryEvent({ userId: user?.id ?? null, itemType: target.itemType, itemId: target.id, kind: "download" });
-      })().catch((error) => console.error("[LibraryFiles] counter failed:", error));
+      opened.body.on("error", (error) => {
+        console.error("[LibraryFiles] download stream failed:", error);
+        res.destroy(error);
+      });
+      opened.body.pipe(res);
+      res.on("finish", () => {
+        void (async () => {
+          await incrementItemCounter(target.itemType, target.id, "download");
+          await recordLibraryEvent({ userId: user?.id ?? null, itemType: target.itemType, itemId: target.id, kind: "download" });
+        })().catch((error) => console.error("[LibraryFiles] counter failed:", error));
+      });
     } catch (error) {
       console.error("[LibraryFiles] download failed:", error);
+      if (item.sourceUrl && (await proxySourceDocument(req, res, item.sourceUrl, "private, no-store"))) return;
       res.status(502).json({ error: "The document could not be downloaded. Please try again." });
     }
   });

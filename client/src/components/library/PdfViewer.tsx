@@ -1,12 +1,12 @@
 import { GlobalWorkerOptions, getDocument, type PDFDocumentProxy } from "pdfjs-dist";
 import workerSrc from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { ChevronLeft, ChevronRight, Loader2, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronLeft, ChevronRight, ExternalLink, Loader2, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 
 GlobalWorkerOptions.workerSrc = workerSrc;
 
-export function PdfViewer({ src, title, initialPage, onProgress }: { src: string; title: string; initialPage?: number; onProgress?: (page: number, totalPages: number) => void }) {
+export function PdfViewer({ src, title, initialPage, onProgress, sourceUrl }: { src: string; title: string; initialPage?: number; onProgress?: (page: number, totalPages: number) => void; sourceUrl?: string | null }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const renderTaskRef = useRef<{ cancel: () => void } | null>(null);
@@ -134,7 +134,19 @@ export function PdfViewer({ src, title, initialPage, onProgress }: { src: string
       </div>
       <div ref={wrapRef} className="pdf-canvas-wrap">
         {loading && <div className="pdf-stage"><Loader2 size={26} className="animate-spin text-muted" /><p className="mt-3 text-sm text-muted">Loading document…</p></div>}
-        {error && <div className="pdf-stage"><p className="max-w-sm text-center text-sm font-semibold text-ink">{error}</p></div>}
+        {error && (
+          <div className="pdf-stage">
+            <p className="max-w-sm text-center text-sm font-semibold text-ink">{error}</p>
+            {sourceUrl ? (
+              <>
+                <iframe src={src} title={title} className="mt-4 h-[70vh] w-full rounded-xl border border-border bg-white" />
+                <Button asChild variant="outline" size="sm" className="mt-3">
+                  <a href={sourceUrl} target="_blank" rel="noreferrer"><ExternalLink size={15} /> Read on the publisher's site</a>
+                </Button>
+              </>
+            ) : null}
+          </div>
+        )}
         <canvas ref={canvasRef} className={`mx-auto block bg-white shadow-sm ${loading || error ? "hidden" : ""}`} />
       </div>
     </div>

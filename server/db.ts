@@ -328,20 +328,20 @@ export async function getPublishedItemFile(itemType: LibraryFileItemType, id: nu
   if (!db) return null;
   if (itemType === "paper") {
     const rows = await db
-      .select({ id: papers.id, title: papers.title, storageKey: papers.storageKey })
+      .select({ id: papers.id, title: papers.title, storageKey: papers.storageKey, sourceUrl: papers.sourceUrl })
       .from(papers)
       .where(and(eq(papers.id, id), eq(papers.status, "published"), inArray(papers.rightsStatus, [...PUBLIC_RIGHTS_STATUSES]), isNotNull(papers.storageKey)))
       .limit(1);
     const item = rows[0];
-    return item?.storageKey ? { id: item.id, title: item.title, storageKey: item.storageKey } : null;
+    return item?.storageKey ? { id: item.id, title: item.title, storageKey: item.storageKey, sourceUrl: item.sourceUrl } : null;
   }
   const rows = await db
-    .select({ id: educationalResources.id, title: educationalResources.title, storageKey: educationalResources.storageKey })
+    .select({ id: educationalResources.id, title: educationalResources.title, storageKey: educationalResources.storageKey, sourceUrl: educationalResources.sourceUrl })
     .from(educationalResources)
     .where(and(eq(educationalResources.id, id), eq(educationalResources.status, "published"), inArray(educationalResources.rightsStatus, [...PUBLIC_RIGHTS_STATUSES]), isNotNull(educationalResources.storageKey)))
     .limit(1);
   const item = rows[0];
-  return item?.storageKey ? { id: item.id, title: item.title, storageKey: item.storageKey } : null;
+  return item?.storageKey ? { id: item.id, title: item.title, storageKey: item.storageKey, sourceUrl: item.sourceUrl } : null;
 }
 
 export async function incrementItemCounter(itemType: LibraryFileItemType, id: number, kind: "view" | "download") {
