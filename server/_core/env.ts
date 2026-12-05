@@ -19,4 +19,9 @@ export const ENV = {
   get supabaseS3AccessKeyId() { return process.env.SUPABASE_S3_ACCESS_KEY_ID ?? ""; },
   get supabaseS3SecretAccessKey() { return process.env.SUPABASE_S3_SECRET_ACCESS_KEY ?? ""; },
   get supabaseS3Bucket() { return process.env.SUPABASE_S3_BUCKET ?? ""; },
+  get b2Endpoint() { return process.env.B2_ENDPOINT ?? ""; },
+  get b2Region() { return process.env.B2_REGION ?? ""; },
+  get b2KeyId() { return process.env.B2_KEY_ID ?? ""; },
+  get b2ApplicationKey() { return process.env.B2_APPLICATION_KEY ?? ""; },
+  get b2Bucket() { return process.env.B2_BUCKET ?? ""; },
 };

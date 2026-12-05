@@ -7,7 +7,7 @@
 
 import { mkdir, readFile, readdir, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { ENV } from "./_core/env.js";
 
@@ -93,16 +93,184 @@ export function supabaseS3Client(): S3Client | null {
   return supabaseS3;
 }
 
-function activeS3(): { client: S3Client; bucket: string } | null {
-  const supabaseConfig = supabaseS3Config();
-  const supabaseClient = supabaseS3Client();
-  if (supabaseConfig && supabaseClient) {
-    return { client: supabaseClient, bucket: supabaseConfig.bucket };
+export type StorageBackendName = "supabase" | "b2" | "r2";
+
+export interface StorageBackend {
+  name: StorageBackendName;
+  client: S3Client;
+  bucket: string;
+  limitBytes: number;
+  maxObjectBytes: number;
+}
+
+const MIB = 1024 * 1024;
+const GIB = 1024 * MIB;
+
+function envBytes(name: string, fallback: number): number {
+  const parsed = Number(process.env[name]);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+interface B2Config {
+  endpoint: string;
+  region: string;
+  keyId: string;
+  applicationKey: string;
+  bucket: string;
+}
+
+export function b2Config(): B2Config | null {
+  if (!ENV.b2Endpoint || !ENV.b2KeyId || !ENV.b2ApplicationKey || !ENV.b2Bucket) return null;
+  return {
+    endpoint: ENV.b2Endpoint,
+    region: ENV.b2Region || "us-west-004",
+    keyId: ENV.b2KeyId,
+    applicationKey: ENV.b2ApplicationKey,
+    bucket: ENV.b2Bucket,
+  };
+}
+
+let b2: S3Client | null = null;
+
+export function b2Client(): S3Client | null {
+  const config = b2Config();
+  if (!config) return null;
+  if (!b2) {
+    b2 = new S3Client({
+      region: config.region,
+      endpoint: config.endpoint,
+      forcePathStyle: true,
+      requestChecksumCalculation: "WHEN_REQUIRED",
+      responseChecksumValidation: "WHEN_REQUIRED",
+      credentials: {
+        accessKeyId: config.keyId,
+        secretAccessKey: config.applicationKey,
+      },
+    });
   }
+  return b2;
+}
+
+function supabaseBackend(): StorageBackend | null {
+  const config = supabaseS3Config();
+  const client = supabaseS3Client();
+  if (!config || !client) return null;
+  return {
+    name: "supabase",
+    client,
+    bucket: config.bucket,
+    limitBytes: envBytes("STORAGE_LIMIT_BYTES", GIB),
+    maxObjectBytes: envBytes("SUPABASE_S3_MAX_OBJECT_BYTES", 50 * MIB),
+  };
+}
+
+function b2Backend(): StorageBackend | null {
+  const config = b2Config();
+  const client = b2Client();
+  if (!config || !client) return null;
+  return {
+    name: "b2",
+    client,
+    bucket: config.bucket,
+    limitBytes: envBytes("B2_LIMIT_BYTES", 10 * GIB),
+    maxObjectBytes: Infinity,
+  };
+}
+
+function r2Backend(): StorageBackend | null {
   const config = r2Config();
   const client = r2Client();
-  if (config && client) return { client, bucket: config.bucket };
-  return null;
+  if (!config || !client) return null;
+  return {
+    name: "r2",
+    client,
+    bucket: config.bucket,
+    limitBytes: envBytes("R2_LIMIT_BYTES", 10 * GIB),
+    maxObjectBytes: Infinity,
+  };
+}
+
+/** Configured backends in write-preference order. `STORAGE_PRIMARY=b2` flips the order. */
+export function orderedBackends(): StorageBackend[] {
+  const preferred = (process.env.STORAGE_PRIMARY ?? "supabase").trim().toLowerCase();
+  const supabase = supabaseBackend();
+  const backblaze = b2Backend();
+  const r2Store = r2Backend();
+  const order = preferred === "b2" ? [backblaze, supabase, r2Store] : [supabase, backblaze, r2Store];
+  return order.filter((backend): backend is StorageBackend => backend !== null);
+}
+
+export async function storageBackendList(name: StorageBackendName, prefix = ""): Promise<StorageObject[]> {
+  const backend = orderedBackends().find((entry) => entry.name === name);
+  if (!backend) return [];
+  const objects: StorageObject[] = [];
+  let token: string | undefined;
+  do {
+    const page = (await backend.client.send(
+      new ListObjectsV2Command({
+        Bucket: backend.bucket,
+        Prefix: prefix || undefined,
+        ContinuationToken: token,
+        MaxKeys: 1000,
+      }),
+    )) as {
+      Contents?: Array<{ Key?: string; Size?: number; LastModified?: Date }>;
+      NextContinuationToken?: string;
+      IsTruncated?: boolean;
+    };
+    for (const entry of page.Contents ?? []) {
+      if (!entry.Key) continue;
+      objects.push({ key: entry.Key, size: entry.Size ?? 0, lastModified: entry.LastModified ?? null });
+    }
+    token = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (token);
+  return objects;
+}
+
+const backendUsageCache = new Map<StorageBackendName, { at: number; bytes: number; objects: number }>();
+const BACKEND_USAGE_TTL_MS = 60_000;
+
+export async function backendUsage(backend: StorageBackend, force = false): Promise<{ bytes: number; objects: number }> {
+  const cached = backendUsageCache.get(backend.name);
+  if (!force && cached && Date.now() - cached.at < BACKEND_USAGE_TTL_MS) return cached;
+  const listed = await storageBackendList(backend.name);
+  const usage = { at: Date.now(), bytes: listed.reduce((total, object) => total + object.size, 0), objects: listed.length };
+  backendUsageCache.set(backend.name, usage);
+  return { bytes: usage.bytes, objects: usage.objects };
+}
+
+export function invalidateBackendUsage(name?: StorageBackendName) {
+  if (name) backendUsageCache.delete(name);
+  else backendUsageCache.clear();
+}
+
+/** Backends that can accept an upload of this size right now, most preferred first. */
+export async function uploadTargets(bytes: number): Promise<StorageBackend[]> {
+  const targets: StorageBackend[] = [];
+  for (const backend of orderedBackends()) {
+    if (bytes > backend.maxObjectBytes) continue;
+    try {
+      const usage = await backendUsage(backend);
+      if (usage.bytes + bytes <= backend.limitBytes) targets.push(backend);
+    } catch (error) {
+      console.error(`[Storage] skipping ${backend.name}: usage check failed:`, error);
+    }
+  }
+  return targets;
+}
+
+export function storageFullMessage(): string {
+  return "Library storage is full. Every configured bucket is at its free-tier limit — add storage capacity before uploading more files.";
+}
+
+function isNotFoundError(error: unknown): boolean {
+  const err = error as { name?: string; Code?: string; $metadata?: { httpStatusCode?: number } };
+  return (
+    err?.name === "NoSuchKey" ||
+    err?.name === "NotFound" ||
+    err?.Code === "NoSuchKey" ||
+    err?.$metadata?.httpStatusCode === 404
+  );
 }
 
 export type StorageDriver = "local" | "s3" | "r2" | "manus";
@@ -110,8 +278,7 @@ export type StorageDriver = "local" | "s3" | "r2" | "manus";
 export function storageDriver(): StorageDriver {
   const forced = (process.env.STORAGE_DRIVER ?? "").trim().toLowerCase();
   if (forced === "local" || forced === "s3" || forced === "r2" || forced === "manus") return forced;
-  if (supabaseS3Config()) return "s3";
-  if (r2Config()) return "r2";
+  if (orderedBackends().length > 0) return "s3";
   if (ENV.forgeApiUrl && ENV.forgeApiKey) return "manus";
   return "local";
 }
@@ -180,18 +347,33 @@ export async function storagePut(
     return { key, url: `/manus-storage/${key}` };
   }
 
-  const s3 = activeS3();
+  const bytes = typeof data === "string" ? Buffer.byteLength(data) : data.byteLength;
+  const targets = storageDriver() === "local" ? [] : await uploadTargets(bytes);
 
-  if (s3) {
-    await (s3.client as any).send(
-      new PutObjectCommand({
-        Bucket: s3.bucket,
-        Key: key,
-        Body: data,
-        ContentType: contentType,
-      }),
-    );
-    return { key, url: `/manus-storage/${key}` };
+  if (targets.length > 0) {
+    let lastError: unknown;
+    for (const backend of targets) {
+      try {
+        await backend.client.send(
+          new PutObjectCommand({
+            Bucket: backend.bucket,
+            Key: key,
+            Body: data,
+            ContentType: contentType,
+          }),
+        );
+        invalidateBackendUsage(backend.name);
+        return { key, url: `/manus-storage/${key}` };
+      } catch (error) {
+        lastError = error;
+        console.error(`[Storage] upload to ${backend.name} failed, trying next backend:`, error);
+      }
+    }
+    throw lastError instanceof Error ? lastError : new Error(storageFullMessage());
+  }
+
+  if (storageDriver() !== "local" && orderedBackends().length > 0) {
+    throw new Error(storageFullMessage());
   }
 
   const { forgeUrl, forgeKey } = getForgeConfig();
@@ -284,11 +466,20 @@ export async function storageGetSignedUrl(
       ? Math.min(3600, Math.max(60, Math.floor(expiresSeconds)))
       : undefined;
 
-  const s3 = activeS3();
-  if (s3) {
-    return getSignedUrl(s3.client, new GetObjectCommand({ Bucket: s3.bucket, Key: key }), {
-      expiresIn: clamped ?? 300,
-    });
+  const backends = orderedBackends();
+  if (backends.length > 0) {
+    for (const backend of backends) {
+      try {
+        await backend.client.send(new HeadObjectCommand({ Bucket: backend.bucket, Key: key }));
+        return getSignedUrl(backend.client, new GetObjectCommand({ Bucket: backend.bucket, Key: key }), {
+          expiresIn: clamped ?? 300,
+        });
+      } catch (error) {
+        if (isNotFoundError(error)) continue;
+        throw error;
+      }
+    }
+    throw new Error(`Storage object ${key} was not found in any configured bucket`);
   }
 
   const { forgeUrl, forgeKey } = getForgeConfig();
@@ -323,12 +514,19 @@ export async function storageRead(relKey: string): Promise<Buffer> {
     return readFile(localStoragePath(key));
   }
 
-  const s3 = activeS3();
-  if (s3) {
-    const command = new GetObjectCommand({ Bucket: s3.bucket, Key: key });
-    const object = await (s3.client as any).send(command);
-    if (!object.Body) throw new Error(`Storage object ${key} has no body`);
-    return Buffer.from(await object.Body.transformToByteArray());
+  const backends = orderedBackends();
+  if (backends.length > 0) {
+    for (const backend of backends) {
+      try {
+        const object = await backend.client.send(new GetObjectCommand({ Bucket: backend.bucket, Key: key }));
+        if (!object.Body) throw new Error(`Storage object ${key} has no body`);
+        return Buffer.from(await (object.Body as { transformToByteArray(): Promise<Uint8Array> }).transformToByteArray());
+      } catch (error) {
+        if (isNotFoundError(error)) continue;
+        throw error;
+      }
+    }
+    throw new Error(`Storage object ${key} was not found in any configured bucket`);
   }
 
   const response = await fetch(await storageGetSignedUrl(key, 300));
@@ -355,23 +553,22 @@ export async function storageList(prefix: string): Promise<StorageObject[]> {
   if (storageDriver() === "local") {
     return walkLocal(localStoragePath(normalized), normalized);
   }
-  const s3 = activeS3();
-  if (!s3) return [];
+  const seen = new Set<string>();
   const objects: StorageObject[] = [];
-  let token: string | undefined;
-  do {
-    const page = await (s3.client as any).send(new ListObjectsV2Command({
-      Bucket: s3.bucket,
-      Prefix: normalized,
-      ContinuationToken: token,
-      MaxKeys: 1000,
-    })) as { Contents?: Array<{ Key?: string; Size?: number; LastModified?: Date }>; NextContinuationToken?: string; IsTruncated?: boolean };
-    for (const entry of page.Contents ?? []) {
-      if (!entry.Key) continue;
-      objects.push({ key: entry.Key, size: entry.Size ?? 0, lastModified: entry.LastModified ?? null });
+  for (const backend of orderedBackends()) {
+    let listed: StorageObject[];
+    try {
+      listed = await storageBackendList(backend.name, normalized);
+    } catch (error) {
+      console.error(`[Storage] listing ${backend.name} failed:`, error);
+      continue;
     }
-    token = page.IsTruncated ? page.NextContinuationToken : undefined;
-  } while (token);
+    for (const object of listed) {
+      if (seen.has(object.key)) continue;
+      seen.add(object.key);
+      objects.push(object);
+    }
+  }
   return objects;
 }
 
@@ -381,8 +578,13 @@ export async function storageDelete(relKey: string): Promise<void> {
     await unlink(localStoragePath(key)).catch(() => undefined);
     return;
   }
-  const s3 = activeS3();
-  if (!s3) return;
-  await (s3.client as any).send(new DeleteObjectCommand({ Bucket: s3.bucket, Key: key }));
+  for (const backend of orderedBackends()) {
+    try {
+      await backend.client.send(new DeleteObjectCommand({ Bucket: backend.bucket, Key: key }));
+      invalidateBackendUsage(backend.name);
+    } catch (error) {
+      if (!isNotFoundError(error)) throw error;
+    }
+  }
 }
 
