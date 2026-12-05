@@ -28,6 +28,15 @@ function downloadName(title: string, key: string) {
   return `${base}.${extension}`;
 }
 
+// Mirrors live on a CDN that already supports Range and CORS, so a redirect
+// keeps the serverless function out of the transfer path. That is what makes a
+// 120 MB textbook open on a slow connection instead of timing out.
+function serveMirror(res: Response, mirrorUrl: string, cacheControl: string) {
+  res.set("Cache-Control", cacheControl);
+  res.set("Access-Control-Allow-Origin", "*");
+  res.redirect(307, mirrorUrl);
+}
+
 function corsPreflight(_req: Request, res: Response) {
   res.set("Access-Control-Allow-Origin", "*");
   res.set("Access-Control-Allow-Headers", "Range");
@@ -48,6 +57,10 @@ export function registerLibraryFileRoutes(app: Express) {
     const item = await getPublishedItemFile(target.itemType, target.id);
     if (!item) {
       res.status(404).json({ error: "This document is not available." });
+      return;
+    }
+    if (item.mirrorUrl) {
+      serveMirror(res, item.mirrorUrl, "public, max-age=300");
       return;
     }
     try {
@@ -106,6 +119,16 @@ export function registerLibraryFileRoutes(app: Express) {
         });
         return;
       }
+    }
+    if (item.mirrorUrl) {
+      serveMirror(res, item.mirrorUrl, "private, max-age=0");
+      res.on("finish", () => {
+        void (async () => {
+          await incrementItemCounter(target.itemType, target.id, "download");
+          await recordLibraryEvent({ userId: user?.id ?? null, itemType: target.itemType, itemId: target.id, kind: "download" });
+        })().catch((error) => console.error("[LibraryFiles] counter failed:", error));
+      });
+      return;
     }
     try {
       const opened = await storageOpen(item.storageKey);

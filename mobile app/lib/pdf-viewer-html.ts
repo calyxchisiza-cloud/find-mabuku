@@ -187,15 +187,20 @@ ${body}
 </html>`;
 }
 
-export function buildPdfViewerHtml(sourceUrl: string): string {
+export function buildPdfViewerHtml(sourceUrl: string, vendor?: { lib: string; worker: string }): string {
   const src = JSON.stringify(sourceUrl).replace(/</g, "\\u003c");
   const loader = `
     if (!window.pdfjsLib) {
       fail("This file could not be rendered inside the app.");
       return;
     }
-    pdfjsLib.GlobalWorkerOptions.workerSrc =
-      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    ${
+      vendor
+        ? `pdfjsLib.GlobalWorkerOptions.workerSrc =
+      URL.createObjectURL(new Blob([window.PDF_WORKER_SOURCE], { type: "text/javascript" }));`
+        : `pdfjsLib.GlobalWorkerOptions.workerSrc =
+      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";`
+    }
 
     function openPdf() {
       // Range requests let the first page render from the first chunk, so a
@@ -206,9 +211,15 @@ export function buildPdfViewerHtml(sourceUrl: string): string {
       }).promise;
     }
 `;
+  // With a cached engine the viewer never touches a CDN, so it opens on a slow
+  // or flaky network and cannot fail because a third-party host is unreachable.
+  const engine = vendor
+    ? `<script>window.PDF_WORKER_SOURCE = ${JSON.stringify(vendor.worker).replace(/<\/script/gi, "<\\/script")};</script>
+<script>${vendor.lib}</script>`
+    : `<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>`;
   return page(`<div id="status">Loading document…</div>
 <div id="pages"></div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+${engine}
 ${renderScript(loader)}`);
 }
 

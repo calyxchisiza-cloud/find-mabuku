@@ -6,10 +6,10 @@ import { ActivityIndicator, Alert, Linking, Platform, Pressable, Text, View } fr
 import { WebView } from "react-native-webview";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { MabukuColors } from "@/constants/mabuku";
+import { MabukuColors, MABUKU_BASE_URL } from "@/constants/mabuku";
 import { CoverArt, Screen, styles } from "@/components/mabuku";
 import { getCatalog, parseItemKey, readerUrl, resolveDocumentUrl, keyFor, toggleSaved, webAccountUrl } from "@/lib/mabuku-api";
-import { ensureOfflineViewer, getOfflineEntries } from "@/lib/offline-library";
+import { ensureOfflineViewer, ensurePdfjsVendor, getOfflineEntries } from "@/lib/offline-library";
 import { buildPdfViewerHtml } from "@/lib/pdf-viewer-html";
 
 function LoadingState({ label = "Loading document…" }: { label?: string }) {
@@ -131,9 +131,19 @@ export default function ReaderScreen() {
     let cancelled = false;
     setAndroidHtml("");
     setEmbedFailed(false);
-    void resolveDocumentUrl(url).then((resolved) => {
-      if (!cancelled) setAndroidHtml(buildPdfViewerHtml(resolved));
-    });
+    void (async () => {
+      // The engine is cached on the device after first use, so later opens need
+      // only the book itself — no CDN round trip on a slow network.
+      let vendor: { lib: string; worker: string } | undefined;
+      try {
+        vendor = await ensurePdfjsVendor();
+      } catch {
+        vendor = undefined;
+      }
+      if (cancelled) return;
+      const resolved = await resolveDocumentUrl(url);
+      if (!cancelled) setAndroidHtml(buildPdfViewerHtml(resolved, vendor));
+    })();
     return () => {
       cancelled = true;
     };
@@ -228,7 +238,7 @@ export default function ReaderScreen() {
       return (
         <WebView
           key={`network-${reloadNonce}`}
-          source={{ html: androidHtml }}
+          source={{ html: androidHtml, baseUrl: MABUKU_BASE_URL }}
           originWhitelist={["*"]}
           javaScriptEnabled
           domStorageEnabled

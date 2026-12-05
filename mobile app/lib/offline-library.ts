@@ -173,7 +173,7 @@ async function downloadIfMissing(uri: string, url: string, minBytes: number): Pr
   }
 }
 
-async function ensurePdfjsVendor(): Promise<{ lib: string; worker: string }> {
+export async function ensurePdfjsVendor(): Promise<{ lib: string; worker: string }> {
   if (!vendorPromise) {
     vendorPromise = (async () => {
       const vendorDir = fileUri(`${VENDOR_DIR}/`);
