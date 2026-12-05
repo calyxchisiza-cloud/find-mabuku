@@ -25,27 +25,59 @@
     <link rel="manifest" href="/site.webmanifest" />
     <title>Free Malawi Textbooks, Past Papers & Revision Notes — Find Mabuku</title>
     <script>
-      // Ads are skipped for workspace pages and for paying subscribers
-      // (server sets the fm_sub cookie). Kept in the HTML source so the
-      // Monetag installer check still finds its tag.
+      // Ads only load after the visitor accepts advertising cookies and the
+      // server says ads are on for this visitor (global switch, per-user
+      // opt-out, admin, or subscriber). Skipped on workspace pages.
+      // Kept in the HTML source so the Monetag installer check still finds
+      // its tag.
       (function () {
+        var injected = false;
+
+        function inject() {
+          if (injected) return;
+          injected = true;
+
+          var adsense = document.createElement("script");
+          adsense.async = true;
+          adsense.crossOrigin = "anonymous";
+          adsense.src = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5613977576538286";
+          document.head.appendChild(adsense);
+
+          var s = document.createElement("script");
+          s.id = "monetag-tag";
+          s.src = "https://quge5.com/88/tag.min.js";
+          s.setAttribute("data-zone", "321051");
+          s.setAttribute("data-cfasync", "false");
+          s.async = true;
+          document.head.appendChild(s);
+        }
+
+        window.__fmInjectAds = function () {
+          var decided = false;
+          function allow() {
+            if (decided) return;
+            decided = true;
+            inject();
+          }
+          try {
+            fetch("/api/ads/config", { credentials: "include", cache: "no-store" })
+              .then(function (response) { return response.ok ? response.json() : null; })
+              .then(function (config) { if (!config || config.enabled) allow(); })
+              .catch(allow);
+          } catch (error) {
+            allow();
+          }
+        };
+
         var p = window.location.pathname;
         if (p.indexOf("/dashboard") === 0 || p.indexOf("/admin") === 0) return;
         if (/(^|;\s*)fm_sub=1(;|$)/.test(document.cookie)) return;
 
-        var adsense = document.createElement("script");
-        adsense.async = true;
-        adsense.crossOrigin = "anonymous";
-        adsense.src = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5613977576538286";
-        document.head.appendChild(adsense);
+        var consent = null;
+        try { consent = localStorage.getItem("mabuku.cookies.v1"); } catch (error) {}
+        if (consent !== "all") return;
 
-        var s = document.createElement("script");
-        s.id = "monetag-tag";
-        s.src = "https://quge5.com/88/tag.min.js";
-        s.setAttribute("data-zone", "321051");
-        s.setAttribute("data-cfasync", "false");
-        s.async = true;
-        document.head.appendChild(s);
+        window.__fmInjectAds();
       })();
     </script>
   </head>

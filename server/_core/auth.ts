@@ -7,8 +7,16 @@ import { sdk } from "./sdk.js";
 import { ENV } from "./env.js";
 import { verifySupabaseToken, type SupabaseIdentity } from "./supabaseAuth.js";
 import { getSubscriptionStatus } from "../marketplace.js";
+import { getAdsDecision } from "../settings.js";
 
 const SUBSCRIPTION_COOKIE = "fm_sub";
+
+export class DisabledAccountError extends Error {
+  constructor() {
+    super("This account has been disabled. Contact support if you think this is a mistake.");
+    this.name = "DisabledAccountError";
+  }
+}
 
 function setSubscriptionCookie(req: Request, res: Response, active: boolean) {
   res.cookie(SUBSCRIPTION_COOKIE, active ? "1" : "0", {
@@ -30,6 +38,7 @@ async function issueSession(req: Request, res: Response, identity: SupabaseIdent
   });
   const user = await db.getUserByOpenId(identity.id);
   if (!user) throw new Error("User record was not created");
+  if (user.disabled) throw new DisabledAccountError();
 
   const sessionToken = await sdk.createSessionToken(identity.id, {
     name: identity.name ?? "",
@@ -101,6 +110,10 @@ async function handleSessionExchange(req: Request, res: Response) {
   try {
     res.json(await issueSession(req, res, identity));
   } catch (error) {
+    if (error instanceof DisabledAccountError) {
+      res.status(403).json({ error: error.message });
+      return;
+    }
     console.error("[Auth] Session exchange failed", error instanceof Error ? error.message : "unknown error");
     res.status(500).json({ error: "Could not complete sign-in" });
   }
@@ -128,6 +141,10 @@ async function handleSignIn(req: Request, res: Response) {
     const identity = await verifySupabaseToken(accessToken);
     res.json(await issueSession(req, res, identity));
   } catch (error) {
+    if (error instanceof DisabledAccountError) {
+      res.status(403).json({ error: error.message });
+      return;
+    }
     res.status(401).json({ error: error instanceof Error ? error.message : "Sign-in failed." });
   }
 }
@@ -182,9 +199,22 @@ async function handleSubscriptionFlag(req: Request, res: Response) {
   }
 }
 
+async function handleAdsConfig(req: Request, res: Response) {
+  let user: Awaited<ReturnType<typeof sdk.authenticateRequest>> | null = null;
+  try {
+    user = await sdk.authenticateRequest(req as Parameters<typeof sdk.authenticateRequest>[0]);
+  } catch {
+    user = null;
+  }
+  const subscription = user ? await getSubscriptionStatus(user.id).catch(() => null) : null;
+  const decision = await getAdsDecision(user, Boolean(subscription?.active)).catch(() => ({ enabled: true, adFree: false, reason: "fallback" as const }));
+  res.set("Cache-Control", "no-store, private").json(decision);
+}
+
 export function registerAuthRoutes(app: Express) {
   app.post("/api/auth/session", handleSessionExchange);
   app.post("/api/auth/signin", handleSignIn);
   app.post("/api/auth/signup", handleSignUp);
   app.get("/api/subscription/flag", handleSubscriptionFlag);
+  app.get("/api/ads/config", handleAdsConfig);
 }

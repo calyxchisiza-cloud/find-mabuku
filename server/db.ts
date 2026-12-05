@@ -1,7 +1,7 @@
 import { and, desc, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
-import { InsertAiRun, InsertEducationalResource, InsertPaper, InsertPaperSubmission, InsertResourceSubmission, InsertUser, aiRuns, educationalResources, libraryEvents, paperSubmissions, papers, readingProgress, resourceSubmissions, savedAiWork, savedItems, users } from "../drizzle/schema.js";
+import { InsertAiRun, InsertEducationalResource, InsertPaper, InsertPaperSubmission, InsertResourceSubmission, InsertUser, aiRuns, educationalResources, libraryEvents, marketplaceListings, newsSubscriptions, paperSubmissions, papers, readingProgress, resourceSubmissions, savedAiWork, savedItems, subscriptions, users } from "../drizzle/schema.js";
 import { ENV } from './_core/env.js';
 import { storagePutPublic, storageRead, storageDelete, storageList } from "./storage.js";
 
@@ -62,6 +62,13 @@ export async function getUserByOpenId(openId: string) {
   const db = await getDb();
   if (!db) return undefined;
   const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
+  return result[0];
+}
+
+export async function getUserById(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(users).where(eq(users.id, id)).limit(1);
   return result[0];
 }
 
@@ -131,7 +138,7 @@ export async function setPaperStatus(id: number, status: "draft" | "published") 
   if (!item) throw new Error("Paper not found");
   if (status === "published" && !item.storageKey) throw new Error("Add a hosted file before publishing this paper.");
   await db.update(papers).set({ status }).where(eq(papers.id, id));
-  return { ...item, status };
+  return { ...item, status, previousStatus: item.status };
 }
 
 export async function setResourceStatus(id: number, status: "draft" | "published") {
@@ -142,7 +149,7 @@ export async function setResourceStatus(id: number, status: "draft" | "published
   if (!item) throw new Error("Resource not found");
   if (status === "published" && !item.storageKey) throw new Error("Upload and host the file before publishing this resource.");
   await db.update(educationalResources).set({ status }).where(eq(educationalResources.id, id));
-  return { ...item, status };
+  return { ...item, status, previousStatus: item.status };
 }
 
 export async function createPaper(input: InsertPaper) {
@@ -178,11 +185,12 @@ export async function moderateSubmission(id: number, status: "approved" | "rejec
   const submission = await db.select().from(paperSubmissions).where(eq(paperSubmissions.id, id)).limit(1);
   const item = submission[0];
   if (!item) return null;
-  if (item.status !== "pending") return item;
+  if (item.status !== "pending") return { ...item, createdPaperId: null };
   if (status === "rejected") {
     await db.update(paperSubmissions).set({ status, moderationNote, reviewedBy: reviewerId, reviewedAt: new Date() }).where(eq(paperSubmissions.id, id));
-    return item;
+    return { ...item, createdPaperId: null };
   }
+  let createdPaperId: number | null = null;
   if (status === "approved") {
     if (!item.storageKey) {
       throw new Error("This submission has no uploaded file. Ask the learner to resubmit the file, or add it through the admin upload form, before approving.");
@@ -191,10 +199,10 @@ export async function moderateSubmission(id: number, status: "approved" | "rejec
     const extension = item.storageKey.toLowerCase().split(".").pop();
     const mimeType = extension === "png" ? "image/png" : extension === "jpg" || extension === "jpeg" ? "image/jpeg" : "application/pdf";
     const stored = await storagePutPublic(`papers/${Date.now()}-${item.id}.${extension || "pdf"}`, file, mimeType);
-    await createPaper({ title: item.title, qualification: item.qualification, form: item.form, subject: item.subject, year: item.year, paperType: item.paperType, sourceUrl: item.sourceUrl, storageKey: stored.key, sourceLabel: "Community submission", rightsStatus: "permission_cleared", status: "published", description: item.note });
+    createdPaperId = await createPaper({ title: item.title, qualification: item.qualification, form: item.form, subject: item.subject, year: item.year, paperType: item.paperType, sourceUrl: item.sourceUrl, storageKey: stored.key, sourceLabel: "Community submission", rightsStatus: "permission_cleared", status: "published", description: item.note });
   }
   await db.update(paperSubmissions).set({ status, moderationNote, reviewedBy: reviewerId, reviewedAt: new Date() }).where(eq(paperSubmissions.id, id));
-  return item;
+  return { ...item, createdPaperId };
 }
 
 export async function listSavedItemKeys(userId: number) {
@@ -282,10 +290,10 @@ export async function moderateResourceSubmission(id: number, status: "approved" 
   const rows = await db.select().from(resourceSubmissions).where(eq(resourceSubmissions.id, id)).limit(1);
   const item = rows[0];
   if (!item) return null;
-  if (item.status !== "pending") return item;
+  if (item.status !== "pending") return { ...item, createdResourceId: null };
   if (status === "rejected") {
     await db.update(resourceSubmissions).set({ status, moderationNote, reviewedBy: reviewerId, reviewedAt: new Date() }).where(eq(resourceSubmissions.id, id));
-    return item;
+    return { ...item, createdResourceId: null };
   }
   if (!item.storageKey) {
     throw new Error("This submission has no uploaded file. Ask the member to resubmit the file before approving.");
@@ -294,7 +302,7 @@ export async function moderateResourceSubmission(id: number, status: "approved" 
   const extension = item.storageKey.toLowerCase().split(".").pop();
   const mimeType = extension === "png" ? "image/png" : extension === "jpg" || extension === "jpeg" ? "image/jpeg" : "application/pdf";
   const stored = await storagePutPublic(`resources/${Date.now()}-${item.id}.${extension || "pdf"}`, file, mimeType);
-  await createEducationalResource({
+  const createdResourceId = await createEducationalResource({
     title: item.title,
     resourceType: item.resourceType,
     curriculum: item.curriculum,
@@ -312,7 +320,7 @@ export async function moderateResourceSubmission(id: number, status: "approved" 
     uploaderUserId: item.uploaderUserId,
   });
   await db.update(resourceSubmissions).set({ status, moderationNote, reviewedBy: reviewerId, reviewedAt: new Date() }).where(eq(resourceSubmissions.id, id));
-  return item;
+  return { ...item, createdResourceId };
 }
 
 export async function recordAiRun(input: InsertAiRun) {
@@ -569,13 +577,84 @@ export async function getAdminAnalytics() {
 export async function listUsersWithStats() {
   const db = await getDb();
   if (!db) return [];
-  const rows = await db.select().from(users).orderBy(desc(users.createdAt)).limit(500);
+  const rows = await db
+    .select({ user: users, subscriptionEnd: subscriptions.currentPeriodEnd })
+    .from(users)
+    .leftJoin(subscriptions, eq(subscriptions.userId, users.id))
+    .orderBy(desc(users.createdAt))
+    .limit(500);
   const savedCounts = await db.select({ userId: savedItems.userId, total: sql<number>`count(*)` }).from(savedItems).groupBy(savedItems.userId);
   const readCounts = await db.select({ userId: libraryEvents.userId, total: sql<number>`count(distinct concat(${libraryEvents.itemType}, ':', ${libraryEvents.itemId}))` })
     .from(libraryEvents).where(and(isNotNull(libraryEvents.userId), eq(libraryEvents.kind, "view"))).groupBy(libraryEvents.userId);
   const savedMap = new Map(savedCounts.map((row) => [row.userId, Number(row.total)]));
   const readMap = new Map(readCounts.map((row) => [row.userId, Number(row.total)]));
-  return rows.map((row) => ({ id: row.id, name: row.name, email: row.email, role: row.role, createdAt: row.createdAt, lastSignedIn: row.lastSignedIn, savedCount: savedMap.get(row.id) ?? 0, readCount: readMap.get(row.id) ?? 0 }));
+  return rows.map(({ user: row, subscriptionEnd }) => ({
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    role: row.role,
+    adsDisabled: row.adsDisabled,
+    disabled: row.disabled,
+    subscriptionActive: Boolean(subscriptionEnd && subscriptionEnd.getTime() > Date.now()),
+    subscriptionEnd,
+    createdAt: row.createdAt,
+    lastSignedIn: row.lastSignedIn,
+    savedCount: savedMap.get(row.id) ?? 0,
+    readCount: readMap.get(row.id) ?? 0,
+  }));
+}
+
+export async function setUserDisabled(id: number, disabled: boolean) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const rows = await db.select().from(users).where(eq(users.id, id)).limit(1);
+  const target = rows[0];
+  if (!target) throw new Error("User not found");
+  if (disabled && ENV.ownerEmail && target.email?.toLowerCase() === ENV.ownerEmail.toLowerCase()) {
+    throw new Error("The owner account cannot be disabled.");
+  }
+  await db.update(users).set({ disabled }).where(eq(users.id, id));
+  return { id, disabled };
+}
+
+export async function setUserAdsDisabled(id: number, adsDisabled: boolean) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.update(users).set({ adsDisabled }).where(eq(users.id, id));
+  return { id, adsDisabled };
+}
+
+// Removes the learner's personal rows. Financial records (orders, payments,
+// withdrawals) are kept for accounting, but their listings are unlisted.
+export async function removeUserPersonalData(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await Promise.all([
+    db.delete(savedItems).where(eq(savedItems.userId, id)),
+    db.delete(readingProgress).where(eq(readingProgress.userId, id)),
+    db.delete(savedAiWork).where(eq(savedAiWork.userId, id)),
+    db.delete(newsSubscriptions).where(eq(newsSubscriptions.userId, id)),
+  ]);
+  await db.update(marketplaceListings).set({ status: "unlisted" }).where(eq(marketplaceListings.sellerUserId, id));
+  return { id };
+}
+
+export async function purgeUserData(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await removeUserPersonalData(id);
+  await db.delete(users).where(eq(users.id, id));
+  return { id };
+}
+
+// When the Supabase admin key is not configured we cannot delete the login
+// identity, so keep a blocked placeholder row to stop it signing in again.
+export async function anonymizeUser(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await removeUserPersonalData(id);
+  await db.update(users).set({ disabled: true, name: "Deleted account", email: null, adsDisabled: true }).where(eq(users.id, id));
+  return { id };
 }
 
 export async function setUserRole(id: number, role: "user" | "admin") {

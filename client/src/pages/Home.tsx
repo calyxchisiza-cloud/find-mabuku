@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, ArrowUpRight, Bookmark, BookmarkCheck, BookOpen, BrainCircuit, Check, Plus, Search, ShieldCheck, Sparkles, Upload } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, BadgeCheck, Bookmark, BookmarkCheck, BookOpen, BrainCircuit, Check, Download, Eye, Plus, Search, ShieldCheck, Sparkles, Upload } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -12,7 +12,14 @@ import { SubmitPaperModal } from "@/components/library/SubmitPaperModal";
 import { useBookActions } from "@/components/library/useBookActions";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { SiteHeader } from "@/components/site/SiteHeader";
+import { NewsSignup } from "@/components/site/NewsSignup";
 import { useSeo } from "@/lib/seo";
+
+function compact(value: number) {
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1).replace(/\.0$/, "")}m`;
+  if (value >= 1000) return `${(value / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+  return String(value);
+}
 
 function FloatCover({ item, className }: { item: LibraryItem; className: string }) {
   const [, navigate] = useLocation();
@@ -48,6 +55,10 @@ function ShelfCard({ item, saved, onOpen, onToggleSave }: { item: LibraryItem; s
       <div className="shelf-body">
         <h3 className="shelf-name">{item.title}</h3>
         <p className="shelf-meta">{item.kindLabel} · {item.subject}</p>
+        <p className="shelf-stats">
+          <span className="inline-flex items-center gap-1" title={`${item.viewCount} views`}><Eye size={11} /> {compact(item.viewCount)}</span>
+          <span className="inline-flex items-center gap-1" title={`${item.downloadCount} downloads`}><Download size={11} /> {compact(item.downloadCount)}</span>
+        </p>
         <div className="shelf-foot">
           <button type="button" onClick={() => onOpen(item)} className="shelf-open inline-flex items-center gap-1">Read now <ArrowUpRight size={12} /></button>
           <button type="button" onClick={() => onToggleSave(item)} className={`shelf-save ${saved ? "active" : ""}`} aria-label={saved ? `Remove ${item.title} from saved` : `Save ${item.title}`}>
@@ -67,14 +78,19 @@ export default function Home() {
     canonicalPath: "/",
   });
   const { user } = useAuth();
+  const adFree = typeof document !== "undefined" && /(^|;\s*)fm_sub=1(;|$)/.test(document.cookie);
+  const subscribeHref = user
+    ? "/dashboard?tab=money&money=plan"
+    : `/signin?returnTo=${encodeURIComponent("/dashboard?tab=money&money=plan")}`;
   const { items } = useLibraryCatalog();
   const { savedKeys, handleToggleSave, selected, setSelected, shareItem, setShareItem } = useBookActions();
   const [, setLocation] = useLocation();
   const [query, setQuery] = useState("");
   const [showBook, setShowBook] = useState(false);
   const [showPaper, setShowPaper] = useState(false);
-  const bookRail = useRef<HTMLDivElement>(null);
   const subjectRail = useRef<HTMLDivElement>(null);
+  const viewedRail = useRef<HTMLDivElement>(null);
+  const downloadRail = useRef<HTMLDivElement>(null);
 
   const counts = useMemo(() => {
     const byCategory: Record<string, number> = { papers: 0, books: 0, guides: 0, syllabus: 0, other: 0 };
@@ -94,9 +110,17 @@ export default function Home() {
     return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
   }, [items]);
 
-  const books = useMemo(() => items.filter((item) => item.category === "books").slice(0, 12), [items]);
+  const bookPool = useMemo(() => items.filter((item) => item.category === "books"), [items]);
+  const mostViewed = useMemo(() => {
+    const newest = (a: LibraryItem, b: LibraryItem) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    return [...bookPool].sort((a, b) => b.viewCount - a.viewCount || b.downloadCount - a.downloadCount || newest(a, b)).slice(0, 10);
+  }, [bookPool]);
+  const mostDownloaded = useMemo(() => {
+    const newest = (a: LibraryItem, b: LibraryItem) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    return [...bookPool].sort((a, b) => b.downloadCount - a.downloadCount || b.viewCount - a.viewCount || newest(a, b)).slice(0, 10);
+  }, [bookPool]);
   const papers = useMemo(() => items.filter((item) => item.category === "papers"), [items]);
-  const heroCovers = useMemo(() => books.slice(0, 4), [books]);
+  const heroCovers = useMemo(() => mostViewed.slice(0, 4), [mostViewed]);
   const paperStacks = useMemo(() => papers.slice(0, 3), [papers]);
 
   const runSearch = (value: string) => setLocation(value.trim() ? `/library?q=${encodeURIComponent(value.trim())}` : "/library");
@@ -128,11 +152,74 @@ export default function Home() {
                 <button key={section.id} onClick={() => setLocation(`/library?form=${encodeURIComponent(section.id)}`)} className="hero-chip">{section.label}</button>
               ))}
               <button onClick={() => setLocation("/library?category=papers")} className="hero-chip">Past papers</button>
+              {!adFree && user?.role !== "admin" && (
+                <Link href={subscribeHref} className="hero-chip inline-flex items-center gap-1.5 border-green/30 text-green" title="Subscribe to remove ads">
+                  <BadgeCheck size={12} /> Go ad-free
+                </Link>
+              )}
             </div>
 
             <p className="mt-7 text-[11px] font-semibold uppercase tracking-[.18em] text-ink/45">
               {items.length > 0 ? `${items.length} hosted resources · ${counts.books} books · ${counts.papers} papers` : "Loading the shelf…"}
             </p>
+          </div>
+        </section>
+
+        <section className="shelf-section border-b border-border/60">
+          <div className="container">
+            <div className="shelf-head">
+              <div>
+                <p className="eyebrow">On the shelf</p>
+                <h2 className="section-title mt-2">Most-loved books.</h2>
+              </div>
+              <Button asChild className="hidden h-10 rounded-lg bg-green px-5 text-white hover:bg-ink sm:inline-flex"><Link href="/library?category=books">Browse all books</Link></Button>
+            </div>
+
+            <div className="rail-group">
+              <div className="rail-group-head">
+                <div className="flex items-center gap-3">
+                  <span className="rail-icon"><Eye size={16} /></span>
+                  <div>
+                    <h3 className="rail-group-title">Most viewed</h3>
+                    <p className="rail-group-note">What readers open the most</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button type="button" className="rail-arrow" onClick={() => scrollRail(viewedRail, -1)} aria-label="Scroll most viewed books left"><ArrowLeft size={17} /></button>
+                  <button type="button" className="rail-arrow" onClick={() => scrollRail(viewedRail, 1)} aria-label="Scroll most viewed books right"><ArrowRight size={17} /></button>
+                </div>
+              </div>
+              <div className="shelf-rail" ref={viewedRail}>
+                {mostViewed.map((item) => (
+                  <ShelfCard key={item.key} item={item} saved={savedKeys.has(item.key)} onOpen={setSelected} onToggleSave={handleToggleSave} />
+                ))}
+                {mostViewed.length === 0 && <p className="py-10 text-sm text-muted">The shelf is loading…</p>}
+              </div>
+            </div>
+
+            <div className="rail-group">
+              <div className="rail-group-head">
+                <div className="flex items-center gap-3">
+                  <span className="rail-icon"><Download size={16} /></span>
+                  <div>
+                    <h3 className="rail-group-title">Most downloaded</h3>
+                    <p className="rail-group-note">Saved by the most learners</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button type="button" className="rail-arrow" onClick={() => scrollRail(downloadRail, -1)} aria-label="Scroll most downloaded books left"><ArrowLeft size={17} /></button>
+                  <button type="button" className="rail-arrow" onClick={() => scrollRail(downloadRail, 1)} aria-label="Scroll most downloaded books right"><ArrowRight size={17} /></button>
+                </div>
+              </div>
+              <div className="shelf-rail" ref={downloadRail}>
+                {mostDownloaded.map((item) => (
+                  <ShelfCard key={item.key} item={item} saved={savedKeys.has(item.key)} onOpen={setSelected} onToggleSave={handleToggleSave} />
+                ))}
+                {mostDownloaded.length === 0 && <p className="py-10 text-sm text-muted">The shelf is loading…</p>}
+              </div>
+            </div>
+
+            <Button asChild className="mt-7 h-10 w-full rounded-lg bg-green text-white hover:bg-ink sm:hidden"><Link href="/library?category=books">Browse all books</Link></Button>
           </div>
         </section>
 
@@ -160,28 +247,6 @@ export default function Home() {
                 <div><p className="font-display text-2xl font-semibold text-ink">{counts.papers}</p><p className="text-[10px] font-bold uppercase tracking-[.16em] text-muted">past papers</p></div>
                 <div><p className="font-display text-2xl font-semibold text-ink">Free</p><p className="text-[10px] font-bold uppercase tracking-[.16em] text-muted">for every learner</p></div>
               </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="shelf-section">
-          <div className="container">
-            <div className="shelf-head">
-              <div>
-                <p className="eyebrow">On the shelf</p>
-                <h2 className="section-title mt-2">Best-loved books.</h2>
-              </div>
-              <div className="shelf-tools">
-                <button type="button" className="rail-arrow" onClick={() => scrollRail(bookRail, -1)} aria-label="Scroll books left"><ArrowLeft size={17} /></button>
-                <button type="button" className="rail-arrow" onClick={() => scrollRail(bookRail, 1)} aria-label="Scroll books right"><ArrowRight size={17} /></button>
-                <Button asChild className="ml-2 hidden h-10 rounded-lg bg-green px-5 text-white hover:bg-ink sm:inline-flex"><Link href="/library?category=books">Browse all books</Link></Button>
-              </div>
-            </div>
-            <div className="shelf-rail" ref={bookRail}>
-              {books.map((item) => (
-                <ShelfCard key={item.key} item={item} saved={savedKeys.has(item.key)} onOpen={setSelected} onToggleSave={handleToggleSave} />
-              ))}
-              {books.length === 0 && <p className="py-10 text-sm text-muted">The shelf is loading…</p>}
             </div>
           </div>
         </section>
@@ -270,6 +335,61 @@ export default function Home() {
             </div>
           </div>
         </section>
+
+        <section id="plans" className="border-y border-border/60 bg-cream/70 py-16 sm:py-20">
+          <div className="container">
+            <div className="mx-auto max-w-2xl text-center">
+              <p className="eyebrow">Plans &amp; pricing</p>
+              <h2 className="section-title mt-3">Read free, forever. Upgrade when you want more.</h2>
+              <p className="mt-4 text-sm leading-7 text-ink/60">Every book and past paper is free to read without an account. Mabuku Plus removes ads, unlocks downloads and adds seller tools — for the price of a snack each month.</p>
+            </div>
+
+            <div className="mx-auto mt-10 grid max-w-4xl gap-5 lg:grid-cols-2">
+              <div className="flex flex-col rounded-3xl border border-border bg-white p-7">
+                <p className="text-[10px] font-bold uppercase tracking-[.18em] text-muted">Student</p>
+                <p className="mt-3 font-display text-2xl font-semibold text-ink">Free</p>
+                <p className="mt-1 text-sm text-muted">Always MK 0 · no card needed</p>
+                <ul className="mt-6 flex-1 space-y-3 text-sm text-ink/80">
+                  {[
+                    "Read every hosted book and past paper in the site",
+                    "Search by subject, form and qualification",
+                    "Save books to your dashboard and AI study lab",
+                    "Browse the library without creating an account",
+                  ].map((line) => (
+                    <li key={line} className="flex items-start gap-2"><Check size={16} className="mt-0.5 shrink-0 text-green" /> {line}</li>
+                  ))}
+                </ul>
+                <Button asChild variant="outline" className="mt-7 h-11 rounded-lg border-ink/20"><Link href="/library">Browse the library <ArrowRight size={15} /></Link></Button>
+              </div>
+
+              <div className="relative flex flex-col overflow-hidden rounded-3xl bg-green p-7 text-white">
+                <span className="absolute right-5 top-5 rounded-full bg-white/15 px-3 py-1 text-[10px] font-bold uppercase tracking-[.14em]">Most popular</span>
+                <p className="text-[10px] font-bold uppercase tracking-[.18em] text-white/55">Mabuku Plus</p>
+                <p className="mt-3 font-display text-2xl font-semibold">MK 5,000<span className="text-base font-normal text-white/60"> / month</span></p>
+                <p className="mt-1 text-sm text-white/60">Pay with Airtel Money or TNM Mpamba</p>
+                <ul className="mt-6 flex-1 space-y-3 text-sm text-white/90">
+                  {[
+                    "No ads anywhere on the website or in the app",
+                    "Download every free book and paper for offline study",
+                    "Sell your own books, notes and pamphlets",
+                    "Keep 90% of every sale — we only take 10%",
+                    "Email alerts when new material lands for your programme",
+                  ].map((line) => (
+                    <li key={line} className="flex items-start gap-2"><Check size={16} className="mt-0.5 shrink-0 text-yellow" /> {line}</li>
+                  ))}
+                </ul>
+                <Button asChild className="mt-7 h-11 rounded-lg bg-white text-green hover:bg-white/90"><Link href={subscribeHref}><BadgeCheck size={16} /> Go ad-free with Plus</Link></Button>
+                <p className="mt-3 text-center text-[11px] leading-5 text-white/50">Cancel by not renewing. Selling and wallet payouts are free extras at every plan.</p>
+              </div>
+            </div>
+
+            <p className="mx-auto mt-8 max-w-2xl text-center text-xs leading-6 text-muted">Reading stays free for every learner. Mabuku Plus is optional and never blocks a book. Files that are rights-restricted stay off the free shelf regardless of plan.</p>
+          </div>
+        </section>
+
+        <div className="pt-16 sm:pt-20">
+          <NewsSignup />
+        </div>
 
         <section className="container pb-20">
           <div className="contribute-band">

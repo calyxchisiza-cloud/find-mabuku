@@ -43,6 +43,12 @@ const pages = [
     description:
       "What Find Mabuku collects, why, and the choices you have over accounts, saved books, uploads, AI study activity and advertising.",
   },
+  {
+    path: "/terms",
+    title: "Terms & Conditions — Find Mabuku",
+    description:
+      "The rules for using Find Mabuku: free reading, Mabuku Plus subscriptions, wallet payments, selling with 90% commission, uploads, ads and acceptable use.",
+  },
 ];
 
 const template = readFileSync(join(root, "index.html"), "utf8");

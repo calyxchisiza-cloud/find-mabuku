@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, LayoutDashboard, LogIn, Menu, Plus, Search, Sparkles, Wallet, X } from "lucide-react";
+import { BadgeCheck, ChevronDown, LayoutDashboard, LogIn, Menu, Plus, Search, Sparkles, Wallet, X } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -36,6 +36,11 @@ export function SiteHeader() {
   const isActive = (href: string) => location === href || (href !== "/" && location.startsWith(`${href}/`));
   const workspaceHref = user?.role === "admin" ? "/admin" : "/dashboard";
   const workspaceLabel = user?.role === "admin" ? "Admin console" : "Dashboard";
+  const adFree = typeof document !== "undefined" && /(^|;\s*)fm_sub=1(;|$)/.test(document.cookie);
+  const subscribeHref = user
+    ? "/dashboard?tab=money&money=plan"
+    : `/signin?returnTo=${encodeURIComponent("/dashboard?tab=money&money=plan")}`;
+  const showAdFreeOffer = !adFree && user?.role !== "admin" && !location.startsWith("/signin");
 
   return (
     <header className="site-header">
@@ -75,6 +80,11 @@ export function SiteHeader() {
           </nav>
 
           <div className="flex shrink-0 items-center gap-2">
+            {showAdFreeOffer && (
+              <Link href={subscribeHref} className="adfree-pill" title="Subscribe to remove ads" aria-label="Subscribe to remove ads">
+                <BadgeCheck size={14} /> <span className="hidden xl:inline">Remove ads</span>
+              </Link>
+            )}
             <form onSubmit={submitSearch} className="nav-search" role="search">
               <Search size={14} className="shrink-0" />
               <input aria-label="Search the library" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search books..." />
@@ -112,6 +122,11 @@ export function SiteHeader() {
                 {item.label}
               </Link>
             ))}
+            {showAdFreeOffer && (
+              <Link href={subscribeHref} onClick={() => setOpen(false)} className="mobile-link">
+                <BadgeCheck size={16} /> Remove ads · subscribe
+              </Link>
+            )}
             {user && (
               <Link href="/account" onClick={() => setOpen(false)} className={`mobile-link ${isActive("/account") ? "active" : ""}`}>
                 <Wallet size={16} /> My account

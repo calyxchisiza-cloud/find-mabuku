@@ -7,6 +7,8 @@ export const users = mysqlTable("users", {
   email: varchar("email", { length: 320 }),
   loginMethod: varchar("loginMethod", { length: 64 }),
   role: mysqlEnum("role", ["user", "admin"]).default("user").notNull(),
+  adsDisabled: boolean("adsDisabled").default(false).notNull(),
+  disabled: boolean("disabled").default(false).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
@@ -251,6 +253,39 @@ export const withdrawals = mysqlTable("withdrawals", {
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (table) => [index("withdrawals_user").on(table.userId, table.createdAt), index("withdrawals_status").on(table.status)]);
 
+export const appSettings = mysqlTable("appSettings", {
+  key: varchar("key", { length: 64 }).primaryKey(),
+  value: text("value").notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export const newsSubscriptions = mysqlTable("newsSubscriptions", {
+  id: int("id").autoincrement().primaryKey(),
+  email: varchar("email", { length: 320 }).notNull().unique(),
+  userId: int("userId"),
+  level: mysqlEnum("level", ["secondary", "tertiary", "all"]).default("all").notNull(),
+  form: varchar("form", { length: 64 }),
+  program: varchar("program", { length: 120 }),
+  subjects: text("subjects"),
+  active: boolean("active").default(true).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => [index("newsSubscriptions_active").on(table.active)]);
+
+export const emailOutbox = mysqlTable("emailOutbox", {
+  id: int("id").autoincrement().primaryKey(),
+  toEmail: varchar("toEmail", { length: 320 }).notNull(),
+  subject: varchar("subject", { length: 255 }).notNull(),
+  body: text("body").notNull(),
+  status: mysqlEnum("status", ["pending", "sent", "failed"]).default("pending").notNull(),
+  kind: varchar("kind", { length: 32 }).default("new_item").notNull(),
+  itemType: varchar("itemType", { length: 32 }),
+  itemId: int("itemId"),
+  error: varchar("error", { length: 500 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  sentAt: timestamp("sentAt"),
+}, (table) => [index("emailOutbox_status").on(table.status, table.createdAt)]);
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Paper = typeof papers.$inferSelect;
@@ -277,3 +312,5 @@ export type WalletTransaction = typeof walletTransactions.$inferSelect;
 export type Payment = typeof payments.$inferSelect;
 export type Subscription = typeof subscriptions.$inferSelect;
 export type Withdrawal = typeof withdrawals.$inferSelect;
+export type NewsSubscription = typeof newsSubscriptions.$inferSelect;
+export type EmailOutboxItem = typeof emailOutbox.$inferSelect;

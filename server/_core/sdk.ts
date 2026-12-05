@@ -109,6 +109,7 @@ class SDKServer {
 
     const user = await db.getUserByOpenId(session.openId);
     if (!user) throw ForbiddenError("User not found");
+    if (user.disabled) throw ForbiddenError("This account has been disabled");
 
     await db.upsertUser({ openId: user.openId, lastSignedIn: new Date() });
     return user;

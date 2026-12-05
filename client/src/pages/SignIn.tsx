@@ -96,6 +96,7 @@ export default function SignInPage() {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(() => new URLSearchParams(search).get("error_description") ?? "");
   const [notice, setNotice] = useState("");
@@ -137,6 +138,11 @@ export default function SignInPage() {
     setBusy(true);
     setError("");
     setNotice("");
+    if (mode === "signup" && !accepted) {
+      setBusy(false);
+      setError("Please accept the terms and privacy policy to create an account.");
+      return;
+    }
     try {
       const client = supabase();
       if (mode === "reset") {
@@ -194,6 +200,10 @@ export default function SignInPage() {
       setError("Sign-in is being switched on. Please check back soon.");
       return;
     }
+    if (mode === "signup" && !accepted) {
+      setError("Please accept the terms and privacy policy to create an account.");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -215,6 +225,7 @@ export default function SignInPage() {
     setMode(next);
     setError("");
     setNotice("");
+    setAccepted(false);
     setPassword("");
     setConfirm("");
   };
@@ -353,6 +364,27 @@ export default function SignInPage() {
               {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-xs font-semibold leading-5 text-red-600">{error}</p>}
               {notice && <p role="status" className="rounded-xl bg-green/10 p-3 text-xs font-semibold leading-5 text-green">{notice}</p>}
 
+              {mode === "signup" && (
+                <label className="flex items-start gap-2 text-[11px] leading-5 text-muted">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={accepted}
+                    onChange={(event) => {
+                      setAccepted(event.target.checked);
+                      if (event.target.checked) setError("");
+                    }}
+                  />
+                  <span>
+                    I accept the{" "}
+                    <Link href="/terms" target="_blank" rel="noreferrer" className="font-semibold text-green underline underline-offset-2">terms &amp; conditions</Link>{" "}
+                    and{" "}
+                    <Link href="/privacy" target="_blank" rel="noreferrer" className="font-semibold text-green underline underline-offset-2">privacy policy</Link>,
+                    including how cookies and ads keep the library free.
+                  </span>
+                </label>
+              )}
+
               <Button type="submit" disabled={busy || !configured} className="w-full bg-green text-white hover:bg-green/90">
                 {busy ? <Loader2 size={16} className="animate-spin" /> : mode === "reset" || mode === "newPassword" ? <KeyRound size={15} /> : mode === "signin" ? <Lock size={15} /> : <User size={15} />}
                 {mode === "signin" ? "Sign in" : mode === "signup" ? "Create account" : mode === "reset" ? "Send reset link" : "Save new password"}
@@ -373,7 +405,9 @@ export default function SignInPage() {
 
             <p className="mt-6 flex items-start gap-2 text-[11px] leading-5 text-muted">
               <ShieldCheck size={14} className="mt-0.5 shrink-0 text-green" />
-              We only store your name, email and what you save. Reading the library never needs an account.
+              We only store your name, email and what you save. Reading the library never needs an account. By continuing you agree to the{" "}
+              <Link href="/terms" className="font-semibold text-green underline underline-offset-2">terms</Link> and{" "}
+              <Link href="/privacy" className="font-semibold text-green underline underline-offset-2">privacy policy</Link>.
             </p>
           </div>
         </div>

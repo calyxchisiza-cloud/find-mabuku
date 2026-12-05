@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { ArrowLeft, Banknote, BookOpen, Check, DatabaseBackup, Download, Eye, ExternalLink, FileText, HardDrive, Inbox, LayoutDashboard, Loader2, LogIn, Pencil, RefreshCw, ShieldCheck, Store, Trash2, Upload, Users, Wallet, X } from "lucide-react";
+import { ArrowLeft, Ban, Banknote, Bell, BookOpen, Check, DatabaseBackup, Download, Eye, ExternalLink, FileText, HardDrive, Inbox, LayoutDashboard, Loader2, LogIn, Mail, Pencil, RefreshCw, Send, Settings, ShieldCheck, Store, Trash2, Upload, UserCheck, UserPlus, Users, Wallet, X } from "lucide-react";
 import { toast } from "sonner";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import { ModalShell } from "@/components/library/ModalShell";
 import { DashboardShell, AppPageHeader, type ShellNavItem } from "@/components/dashboard/DashboardShell";
 import { ActivityChart, ChartLegend } from "@/components/dashboard/ActivityChart";
 
-type Tab = "overview" | "library" | "submissions" | "money" | "users" | "backups" | "uploads";
+type Tab = "overview" | "library" | "submissions" | "money" | "users" | "settings" | "alerts" | "backups" | "uploads";
 
 type PaperItem = {
   id: number; title: string; subject: string; form: string; year: number | null; qualification: string;
@@ -241,8 +241,11 @@ export default function Admin() {
   const resourcesQuery = trpc.admin.resources.list.useQuery(undefined, { enabled: isAdmin && (tab === "library" || tab === "uploads"), retry: false });
   const submissions = trpc.admin.submissions.list.useQuery(undefined, { enabled: isAdmin, retry: false });
   const bookSubmissions = trpc.admin.resourceSubmissions.list.useQuery(undefined, { enabled: isAdmin, retry: false });
-  const money = trpc.admin.money.useQuery(undefined, { enabled: isAdmin && tab === "money", retry: false });
+  const money = trpc.admin.money.useQuery(undefined, { enabled: isAdmin && (tab === "money" || tab === "overview"), retry: false });
   const moneyListings = trpc.admin.listings.list.useQuery(undefined, { enabled: isAdmin && tab === "money", retry: false });
+  const settingsQuery = trpc.admin.settings.get.useQuery(undefined, { enabled: isAdmin, retry: false });
+  const newsQuery = trpc.admin.news.list.useQuery(undefined, { enabled: isAdmin && tab === "alerts", retry: false });
+  const outboxQuery = trpc.admin.email.outbox.useQuery(undefined, { enabled: isAdmin && tab === "alerts", retry: false });
   const approveWithdrawal = trpc.admin.withdrawals.approve.useMutation({
     onSuccess: () => { toast.success("Withdrawal paid out"); void money.refetch(); },
     onError: (error) => toast.error(error.message),
@@ -282,6 +285,55 @@ export default function Admin() {
   });
   const moderateBook = trpc.admin.resourceSubmissions.moderate.useMutation({
     onSuccess: () => { toast.success("Book decision saved"); void bookSubmissions.refetch(); void utils.admin.analytics.invalidate(); },
+    onError: (error) => toast.error(error.message),
+  });
+
+  const [newUser, setNewUser] = useState({ name: "", email: "", password: "" });
+  const [removingUser, setRemovingUser] = useState<{ id: number; label: string } | null>(null);
+  const createUser = trpc.admin.users.create.useMutation({
+    onSuccess: (result) => {
+      toast.success(result.message);
+      setNewUser({ name: "", email: "", password: "" });
+      void usersQuery.refetch();
+      void utils.admin.analytics.invalidate();
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const setUserDisabled = trpc.admin.users.setDisabled.useMutation({
+    onSuccess: (_result, variables) => { toast.success(variables.disabled ? "Account disabled" : "Account re-enabled"); void usersQuery.refetch(); },
+    onError: (error) => toast.error(error.message),
+  });
+  const setUserAds = trpc.admin.users.setAdsDisabled.useMutation({
+    onSuccess: (_result, variables) => { toast.success(variables.adsDisabled ? "Ads hidden for this account" : "Ads restored for this account"); void usersQuery.refetch(); },
+    onError: (error) => toast.error(error.message),
+  });
+  const removeUser = trpc.admin.users.remove.useMutation({
+    onSuccess: (result) => { toast.success(result.message); setRemovingUser(null); void usersQuery.refetch(); void utils.admin.analytics.invalidate(); },
+    onError: (error) => toast.error(error.message),
+  });
+  const setAds = trpc.admin.settings.setAds.useMutation({
+    onSuccess: (_result, variables) => {
+      toast.success(variables.enabled ? "Ads are now on site-wide" : "Ads are now off site-wide");
+      void settingsQuery.refetch();
+      void utils.ads.status.invalidate();
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const removeNews = trpc.admin.news.remove.useMutation({
+    onSuccess: () => { toast.success("Subscriber removed"); void newsQuery.refetch(); },
+    onError: (error) => toast.error(error.message),
+  });
+  const sendEmails = trpc.admin.email.send.useMutation({
+    onSuccess: (result) => {
+      if (!result.configured) toast.message("Email is not configured yet", { description: result.message });
+      else toast.success(`Sent ${result.sent} email${result.sent === 1 ? "" : "s"}${result.failed ? `, ${result.failed} failed` : ""}`);
+      void outboxQuery.refetch();
+      void settingsQuery.refetch();
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const clearEmails = trpc.admin.email.clear.useMutation({
+    onSuccess: () => { toast.success("Email outbox cleared"); void outboxQuery.refetch(); void settingsQuery.refetch(); },
     onError: (error) => toast.error(error.message),
   });
 
@@ -332,6 +384,8 @@ export default function Admin() {
     { id: "submissions", label: "Review queue", icon: Inbox, badge: pendingReviews || undefined },
     { id: "money", label: "Money & shop", icon: Banknote },
     { id: "users", label: "Users & roles", icon: Users },
+    { id: "alerts", label: "Alerts & email", icon: Bell },
+    { id: "settings", label: "System & ads", icon: Settings },
     { id: "backups", label: "Storage & backups", icon: DatabaseBackup },
     { id: "uploads", label: "Upload material", icon: Upload },
   ];
@@ -430,6 +484,25 @@ export default function Admin() {
                 <div className="app-kpi"><span className="app-kpi-icon"><Download size={18} /></span><div><p className="app-kpi-value">{analytics.data.library.papers.downloads + analytics.data.library.resources.downloads}</p><p className="app-kpi-label">Downloads</p><p className="app-kpi-hint">{analytics.data.today.downloads} in the last 24h</p></div></div>
                 <div className="app-kpi"><span className="app-kpi-icon"><Users size={18} /></span><div><p className="app-kpi-value">{analytics.data.users.total}</p><p className="app-kpi-label">Accounts</p><p className="app-kpi-hint">{analytics.data.users.newThisWeek} new this week</p></div></div>
                 <div className="app-kpi"><span className="app-kpi-icon"><Inbox size={18} /></span><div><p className="app-kpi-value">{pendingReviews}</p><p className="app-kpi-label">Awaiting review</p><p className="app-kpi-hint">{analytics.data.submissions.papersTotal + analytics.data.submissions.booksTotal} submissions all time</p></div></div>
+              </div>
+
+              <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <button type="button" onClick={() => setTab("money")} className="app-panel flex items-center justify-between gap-3 text-left transition hover:border-green/50">
+                  <div><p className="text-[10px] font-bold uppercase tracking-wider text-muted">Shop sales</p><p className="mt-1 font-display text-xl font-semibold text-ink">{money.data ? mwk(money.data.marketplace.grossMwk) : "—"}</p><p className="text-xs text-muted">{money.data?.marketplace.orderCount ?? 0} purchases</p></div>
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-green/10 text-green"><Store size={18} /></span>
+                </button>
+                <button type="button" onClick={() => setTab("money")} className="app-panel flex items-center justify-between gap-3 text-left transition hover:border-green/50">
+                  <div><p className="text-[10px] font-bold uppercase tracking-wider text-muted">Commission earned</p><p className="mt-1 font-display text-xl font-semibold text-ink">{money.data ? mwk(money.data.marketplace.commissionMwk) : "—"}</p><p className="text-xs text-muted">10% of every sale</p></div>
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-yellow/20 text-[#8b641c]"><Banknote size={18} /></span>
+                </button>
+                <button type="button" onClick={() => setTab("money")} className="app-panel flex items-center justify-between gap-3 text-left transition hover:border-green/50">
+                  <div><p className="text-[10px] font-bold uppercase tracking-wider text-muted">Subscriptions</p><p className="mt-1 font-display text-xl font-semibold text-ink">{money.data ? mwk(money.data.subscriptions.revenueMwk) : "—"}</p><p className="text-xs text-muted">{money.data?.subscriptions.active ?? 0} active now</p></div>
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-green/10 text-green"><Wallet size={18} /></span>
+                </button>
+                <button type="button" onClick={() => setTab("money")} className="app-panel flex items-center justify-between gap-3 text-left transition hover:border-green/50">
+                  <div><p className="text-[10px] font-bold uppercase tracking-wider text-muted">Withdrawals waiting</p><p className="mt-1 font-display text-xl font-semibold text-ink">{money.data ? mwk(money.data.withdrawals.pendingMwk) : "—"}</p><p className="text-xs text-muted">Approve in Money &amp; shop</p></div>
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-red-50 text-red-600"><ArrowLeft size={18} /></span>
+                </button>
               </div>
 
               <div className="mt-4 grid gap-4 xl:grid-cols-[1.55fr_1fr]">
@@ -716,25 +789,160 @@ export default function Admin() {
 
       {tab === "users" && (
         <>
-          <AppPageHeader eyebrow="Accounts" title="Users & roles" description="Promote trusted moderators or return an account to a learner role. The owner account always stays admin." />
-          <div className="app-panel overflow-x-auto p-0">
+          <AppPageHeader eyebrow="Accounts" title="Users, plans and access" description="Create accounts, change roles, disable bad actors, hide ads for one person, or delete an account entirely." actions={<Button variant="outline" onClick={() => void usersQuery.refetch()} disabled={usersQuery.isFetching}>{usersQuery.isFetching ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />} Refresh</Button>} />
+
+          <section className="app-panel">
+            <div className="flex items-start gap-3"><span className="app-kpi-icon shrink-0"><UserPlus size={18} /></span><div><p className="app-panel-title">Create an account</p><p className="mt-1 text-sm leading-6 text-muted">Creates a sign-in the learner can use immediately. Depending on the email settings, they may need to confirm their email first.</p></div></div>
+            <form
+              className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-[1fr_1.2fr_1fr_auto]"
+              onSubmit={(event) => {
+                event.preventDefault();
+                createUser.mutate({ name: newUser.name.trim(), email: newUser.email.trim(), password: newUser.password });
+              }}
+            >
+              <label className="field-label">Name<input required value={newUser.name} onChange={(event) => setNewUser({ ...newUser, name: event.target.value })} placeholder="e.g. Chisomo Banda" maxLength={120} /></label>
+              <label className="field-label">Email<input required type="email" value={newUser.email} onChange={(event) => setNewUser({ ...newUser, email: event.target.value })} placeholder="learner@example.com" /></label>
+              <label className="field-label">Temporary password<input required type="text" value={newUser.password} onChange={(event) => setNewUser({ ...newUser, password: event.target.value })} placeholder="At least 8 characters" minLength={8} /></label>
+              <div className="flex items-end"><Button type="submit" className="h-11 w-full bg-green text-white hover:bg-green/90 xl:w-auto" disabled={createUser.isPending}>{createUser.isPending ? <Loader2 size={15} className="animate-spin" /> : <UserPlus size={15} />} Create</Button></div>
+            </form>
+            <p className="mt-2 text-[11px] leading-5 text-muted">Share the password with the learner privately. They can change it from the sign-in page. Admin accounts cannot buy, sell, top up or subscribe.</p>
+          </section>
+
+          <div className="app-panel mt-4 overflow-x-auto p-0">
             <table className="app-table">
-              <thead><tr><th>Person</th><th>Role</th><th>Reads</th><th>Saved</th><th>Joined</th><th className="text-right">Change role</th></tr></thead>
+              <thead><tr><th>Person</th><th>Role</th><th>Access</th><th>Plan</th><th>Ads</th><th>Reads</th><th>Joined</th><th className="text-right">Actions</th></tr></thead>
               <tbody>
                 {usersQuery.data?.map((person) => (
                   <tr key={person.id}>
                     <td><p className="font-semibold text-ink">{person.name ?? "Unnamed learner"}</p><p className="text-xs text-muted">{person.email ?? "No email"} · last seen {formatDate(person.lastSignedIn)}</p></td>
                     <td>{statusBadge(person.role)}</td>
+                    <td>{person.disabled ? <span className="rounded-full bg-red-50 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-red-600">Disabled</span> : <span className="rounded-full bg-green/10 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-green">Active</span>}</td>
+                    <td>{person.subscriptionActive ? <span className="rounded-full bg-green/10 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-green">Plus</span> : <span className="text-xs text-muted">Free</span>}</td>
+                    <td><span className={`text-xs font-semibold ${person.adsDisabled ? "text-red-600" : "text-muted"}`}>{person.adsDisabled ? "Hidden" : "On"}</span></td>
                     <td className="text-sm font-semibold text-ink">{person.readCount}</td>
-                    <td className="text-sm font-semibold text-ink">{person.savedCount}</td>
                     <td className="text-xs text-muted">{formatDate(person.createdAt)}</td>
-                    <td><div className="flex justify-end gap-1"><Button size="sm" variant="outline" disabled={setRole.isPending || person.role === "admin"} onClick={() => setRole.mutate({ id: person.id, role: "admin" })}>Make admin</Button><Button size="sm" variant="ghost" disabled={setRole.isPending || person.role === "user"} onClick={() => setRole.mutate({ id: person.id, role: "user" })}>Make user</Button></div></td>
+                    <td>
+                      <div className="flex flex-wrap justify-end gap-1">
+                        <Button size="sm" variant="outline" disabled={setRole.isPending || person.role === "admin"} onClick={() => setRole.mutate({ id: person.id, role: "admin" })}>Make admin</Button>
+                        <Button size="sm" variant="ghost" disabled={setRole.isPending || person.role === "user"} onClick={() => setRole.mutate({ id: person.id, role: "user" })}>Make user</Button>
+                        <Button size="sm" variant="ghost" disabled={setUserDisabled.isPending} onClick={() => setUserDisabled.mutate({ id: person.id, disabled: !person.disabled })}>{person.disabled ? <><UserCheck size={13} /> Enable</> : <><Ban size={13} /> Disable</>}</Button>
+                        <Button size="sm" variant="ghost" disabled={setUserAds.isPending} onClick={() => setUserAds.mutate({ id: person.id, adsDisabled: !person.adsDisabled })}>{person.adsDisabled ? "Show ads" : "Hide ads"}</Button>
+                        <Button size="sm" variant="ghost" onClick={() => setRemovingUser({ id: person.id, label: person.name ?? person.email ?? `User ${person.id}` })} aria-label={`Delete ${person.name ?? person.email ?? person.id}`}><Trash2 size={14} className="text-red-600" /></Button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
             {!usersQuery.isLoading && (usersQuery.data?.length ?? 0) === 0 && <p className="px-5 py-10 text-center text-sm text-muted">No accounts yet.</p>}
           </div>
+          <p className="mt-3 text-xs leading-5 text-muted">Deleting removes the person's saves, progress and wallet records. Without a Supabase service-role key the login is blocked and personal details are erased instead.</p>
+        </>
+      )}
+
+      {tab === "alerts" && (
+        <>
+          <AppPageHeader eyebrow="News & email" title="Library alerts" description="Members choose a level, form or programme. When a book or paper is published, matching alerts are queued here and sent by email." actions={<Button className="bg-green text-white hover:bg-green/90" onClick={() => sendEmails.mutate()} disabled={sendEmails.isPending}>{sendEmails.isPending ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} Send queued alerts</Button>} />
+
+          <div className="app-kpi-grid">
+            <div className="app-kpi"><span className="app-kpi-icon"><Bell size={18} /></span><div><p className="app-kpi-value">{newsQuery.data?.filter((item) => item.active).length ?? 0}</p><p className="app-kpi-label">Active subscribers</p><p className="app-kpi-hint">{newsQuery.data?.length ?? 0} total sign-ups</p></div></div>
+            <div className="app-kpi"><span className="app-kpi-icon"><Mail size={18} /></span><div><p className="app-kpi-value">{settingsQuery.data?.email.pending ?? 0}</p><p className="app-kpi-label">Emails queued</p><p className="app-kpi-hint">{settingsQuery.data?.email.sent ?? 0} sent · {settingsQuery.data?.email.failed ?? 0} failed</p></div></div>
+            <div className="app-kpi"><span className="app-kpi-icon"><Send size={18} /></span><div><p className="app-kpi-value">{settingsQuery.data?.email.configured ? "Live" : "Off"}</p><p className="app-kpi-label">Email delivery</p><p className="app-kpi-hint">{settingsQuery.data?.email.configured ? "Resend key is set" : "Add RESEND_API_KEY to send"}</p></div></div>
+          </div>
+
+          <div className="mt-4 grid gap-4 xl:grid-cols-[1fr_1.2fr]">
+            <section className="app-panel overflow-x-auto p-0">
+              <div className="flex items-center justify-between gap-2 px-5 pt-4"><p className="app-panel-title">Subscribers</p><span className="text-xs text-muted">newest first</span></div>
+              <table className="app-table mt-2">
+                <thead><tr><th>Email</th><th>Level</th><th>Focus</th><th className="text-right">Action</th></tr></thead>
+                <tbody>
+                  {newsQuery.data?.map((item) => (
+                    <tr key={item.id}>
+                      <td><p className="font-semibold text-ink">{item.email}</p><p className="text-xs text-muted">{item.active ? "Active" : "Turned off"} · joined {formatDate(item.createdAt)}</p></td>
+                      <td className="text-xs font-semibold capitalize text-muted">{item.level}</td>
+                      <td className="text-xs text-muted">{[item.form, item.program, item.subjects.join(", ")].filter(Boolean).join(" · ") || "Every subject"}</td>
+                      <td><div className="flex justify-end"><Button size="sm" variant="ghost" disabled={removeNews.isPending} onClick={() => removeNews.mutate({ id: item.id })}><Trash2 size={14} className="text-red-600" /></Button></div></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!newsQuery.isLoading && (newsQuery.data?.length ?? 0) === 0 && <p className="px-5 py-10 text-center text-sm text-muted">No alert subscribers yet. Learners can turn alerts on from their dashboard.</p>}
+            </section>
+
+            <section className="app-panel">
+              <div className="flex items-center justify-between gap-2"><p className="app-panel-title">Email outbox</p><Button size="sm" variant="ghost" onClick={() => clearEmails.mutate()} disabled={clearEmails.isPending || (outboxQuery.data?.length ?? 0) === 0}>Clear</Button></div>
+              <p className="mt-1 text-xs leading-5 text-muted">Queued alerts send in batches of 25. Delivery needs a free Resend key; until then the queue is kept safely and nothing is lost.</p>
+              <div className="mt-3 divide-y divide-border">
+                {outboxQuery.data?.map((mail) => (
+                  <div key={mail.id} className="flex items-center justify-between gap-3 py-2.5">
+                    <div className="min-w-0"><p className="truncate text-sm font-semibold text-ink">{mail.subject}</p><p className="truncate text-xs text-muted">{mail.toEmail} · {formatDate(mail.createdAt)}{mail.error ? ` · ${mail.error.slice(0, 60)}` : ""}</p></div>
+                    <span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${mail.status === "sent" ? "bg-green/10 text-green" : mail.status === "failed" ? "bg-red-50 text-red-600" : "bg-yellow/20 text-[#8b641c]"}`}>{mail.status}</span>
+                  </div>
+                ))}
+                {!outboxQuery.isLoading && (outboxQuery.data?.length ?? 0) === 0 && <p className="py-6 text-sm text-muted">Nothing queued. Publish a book or paper to queue matching alerts.</p>}
+              </div>
+            </section>
+          </div>
+        </>
+      )}
+
+      {tab === "settings" && (
+        <>
+          <AppPageHeader eyebrow="System" title="Ads and site settings" description="One master switch for website ads, plus the email connection that powers library alerts." />
+
+          <div className="grid gap-4 xl:grid-cols-[1.2fr_1fr]">
+            <section className="app-panel">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="app-panel-title">Website advertising</p>
+                  <p className="mt-2 text-sm leading-6 text-muted">The master switch for Google AdSense and Monetag on public pages. Turning it off hides ads for every visitor immediately; no code change or deploy is needed.</p>
+                </div>
+                <span className={`shrink-0 rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider ${settingsQuery.data?.adsEnabled ? "bg-green/10 text-green" : "bg-red-50 text-red-600"}`}>{settingsQuery.data?.adsEnabled ? "On" : "Off"}</span>
+              </div>
+              <Button
+                className={`mt-5 ${settingsQuery.data?.adsEnabled ? "bg-red-600 text-white hover:bg-red-700" : "bg-green text-white hover:bg-green/90"}`}
+                disabled={setAds.isPending || settingsQuery.isLoading}
+                onClick={() => setAds.mutate({ enabled: !(settingsQuery.data?.adsEnabled ?? true) })}
+              >
+                {setAds.isPending ? <Loader2 size={15} className="animate-spin" /> : null}
+                {settingsQuery.data?.adsEnabled ? "Turn ads off site-wide" : "Turn ads on site-wide"}
+              </Button>
+              <ul className="mt-5 space-y-2 border-t border-border pt-4 text-xs leading-5 text-muted">
+                <li>· Dashboard and admin pages never show ads.</li>
+                <li>· Mabuku Plus members never see ads.</li>
+                <li>· Visits only load ads after the visitor accepts advertising cookies.</li>
+                <li>· Use “Hide ads” on a single account in Users &amp; roles for individual exceptions.</li>
+              </ul>
+            </section>
+
+            <section className="app-panel">
+              <div className="flex items-center justify-between gap-2"><p className="app-panel-title">Alert email delivery</p><Mail size={16} className="text-muted" /></div>
+              <p className="mt-3 font-display text-2xl font-semibold text-ink">{settingsQuery.data?.email.configured ? "Connected" : "Not connected"}</p>
+              <p className="mt-1 text-sm leading-6 text-muted">{settingsQuery.data?.email.configured ? "Queued alerts can be sent from the Alerts & email tab." : "Add RESEND_API_KEY and MAIL_FROM in the hosting environment to deliver queued alerts. The queue still fills safely until then."}</p>
+              <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-xl bg-paper p-3"><p className="font-display text-lg font-semibold text-ink">{settingsQuery.data?.email.pending ?? 0}</p><p className="text-[10px] font-bold uppercase tracking-wider text-muted">Queued</p></div>
+                <div className="rounded-xl bg-paper p-3"><p className="font-display text-lg font-semibold text-ink">{settingsQuery.data?.email.sent ?? 0}</p><p className="text-[10px] font-bold uppercase tracking-wider text-muted">Sent</p></div>
+                <div className="rounded-xl bg-paper p-3"><p className="font-display text-lg font-semibold text-ink">{settingsQuery.data?.email.failed ?? 0}</p><p className="text-[10px] font-bold uppercase tracking-wider text-muted">Failed</p></div>
+              </div>
+              <Button variant="outline" className="mt-4" onClick={() => setTab("alerts")}>Open alerts &amp; email</Button>
+            </section>
+          </div>
+
+          <section className="app-panel mt-4">
+            <p className="app-panel-title">What admins control</p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {[
+                ["Catalogue", "Edit, publish, unpublish or delete any book or paper."],
+                ["Moderation", "Approve or reject community uploads with a note."],
+                ["Money", "See sales, commission, subscriptions and deposits; pay or reject withdrawals."],
+                ["People", "Create, promote, disable, hide ads for, or delete accounts."],
+                ["Ads", "Switch all ads off, or exempt a single account."],
+                ["Alerts", "See subscribers, send or clear queued emails."],
+              ].map(([title, body]) => (
+                <div key={title} className="rounded-xl bg-paper p-4"><p className="text-sm font-semibold text-ink">{title}</p><p className="mt-1 text-xs leading-5 text-muted">{body}</p></div>
+              ))}
+            </div>
+          </section>
         </>
       )}
 
@@ -829,6 +1037,17 @@ export default function Admin() {
           <div className="mt-5 flex justify-end gap-2">
             <Button variant="outline" onClick={() => setDeleting(null)}>Cancel</Button>
             <Button onClick={confirmDelete} disabled={deletePaper.isPending || deleteResource.isPending} className="bg-red-600 text-white hover:bg-red-700">{deletePaper.isPending || deleteResource.isPending ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />} Delete</Button>
+          </div>
+        </ModalShell>
+      )}
+      {removingUser && (
+        <ModalShell onClose={() => setRemovingUser(null)} labelledBy="delete-user-title" maxWidth="max-w-md">
+          <h2 id="delete-user-title" className="font-display text-xl font-semibold text-ink">Delete this account?</h2>
+          <p className="mt-2 text-sm leading-6 text-muted">{removingUser.label} will lose access, and their saved books, reading progress, wallet history and listings will be removed. This cannot be undone.</p>
+          <p className="mt-2 text-xs leading-5 text-muted">The owner account and your own signed-in account are protected and cannot be deleted here.</p>
+          <div className="mt-5 flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setRemovingUser(null)}>Cancel</Button>
+            <Button onClick={() => removeUser.mutate({ id: removingUser.id })} disabled={removeUser.isPending} className="bg-red-600 text-white hover:bg-red-700">{removeUser.isPending ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />} Delete account</Button>
           </div>
         </ModalShell>
       )}

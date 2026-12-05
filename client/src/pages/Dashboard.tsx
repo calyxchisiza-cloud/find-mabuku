@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Bookmark, BookOpen, CheckCircle2, Clock3, Download, Eye, FileText, LayoutDashboard, Loader2, LogIn, Plus, Sparkles, Trash2, Upload, UploadCloud, User, XCircle } from "lucide-react";
-import { Link, useLocation } from "wouter";
+import { Bell, Bookmark, BookOpen, BadgeCheck, CheckCircle2, Clock3, Download, Eye, FileText, LayoutDashboard, Loader2, LogIn, Plus, ShoppingBag, Sparkles, Trash2, Upload, UploadCloud, User, Wallet, XCircle } from "lucide-react";
+import { Link, useLocation, useSearch } from "wouter";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -14,8 +14,17 @@ import { SubmitPaperModal } from "@/components/library/SubmitPaperModal";
 import { useBookActions } from "@/components/library/useBookActions";
 import { DashboardShell, AppPageHeader, type ShellNavItem } from "@/components/dashboard/DashboardShell";
 import { ActivityChart, ChartLegend } from "@/components/dashboard/ActivityChart";
+import { SellingPanel, SubscriptionPanel, WalletPanel } from "@/components/account/AccountPanels";
+import { AlertsPanel } from "@/components/account/AlertsPanel";
 
-type Tab = "overview" | "saved" | "uploads" | "ai" | "account";
+type Tab = "overview" | "saved" | "uploads" | "ai" | "money" | "alerts" | "account";
+type MoneyTab = "wallet" | "plan" | "selling";
+
+const moneyTabs = [
+  { id: "wallet", label: "Wallet", icon: Wallet },
+  { id: "plan", label: "Mabuku Plus", icon: BadgeCheck },
+  { id: "selling", label: "Selling", icon: ShoppingBag },
+] as const;
 
 const statusStyles: Record<string, string> = {
   pending: "bg-yellow/20 text-[#8b641c]",
@@ -131,8 +140,16 @@ function AiWorkCard({ work, onRemove }: { work: { id: number; kind: string; titl
 export default function Dashboard() {
   const { user, loading, logout } = useAuth();
   const [, setLocation] = useLocation();
+  const search = useSearch();
   const utils = trpc.useUtils();
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTab] = useState<Tab>(() => {
+    const requested = new URLSearchParams(search).get("tab");
+    return requested === "money" || requested === "alerts" || requested === "saved" || requested === "uploads" || requested === "ai" || requested === "account" ? requested : "overview";
+  });
+  const [moneyTab, setMoneyTab] = useState<MoneyTab>(() => {
+    const requested = new URLSearchParams(search).get("money");
+    return requested === "plan" || requested === "selling" ? requested : "wallet";
+  });
   const [showBook, setShowBook] = useState(false);
   const [showPaper, setShowPaper] = useState(false);
   const [resume, setResume] = useState<{ key: string; page: number } | null>(null);
@@ -143,6 +160,8 @@ export default function Dashboard() {
   const uploadsQuery = trpc.submissions.mine.useQuery(undefined, { enabled: Boolean(user), retry: false });
   const summaryQuery = trpc.dashboard.summary.useQuery(undefined, { enabled: Boolean(user && user.role !== "admin"), retry: false });
   const aiWorkQuery = trpc.aiWork.list.useQuery(undefined, { enabled: Boolean(user), retry: false });
+  const walletQuery = trpc.wallet.summary.useQuery(undefined, { enabled: Boolean(user), retry: false });
+  const planQuery = trpc.subscription.status.useQuery(undefined, { enabled: Boolean(user), retry: false });
 
   const savedItems = useMemo(() => {
     const data = savedQuery.data;
@@ -162,6 +181,8 @@ export default function Dashboard() {
 
   const nav: ShellNavItem[] = [
     { id: "overview", label: "Overview", icon: LayoutDashboard },
+    { id: "money", label: "Wallet & plan", icon: Wallet },
+    { id: "alerts", label: "Alerts", icon: Bell },
     { id: "saved", label: "Saved library", icon: Bookmark, badge: savedItems.length || undefined },
     { id: "uploads", label: "My uploads", icon: UploadCloud, badge: uploadCount || undefined },
     { id: "ai", label: "AI library", icon: Sparkles, badge: aiSavedCount || undefined },
@@ -204,7 +225,7 @@ export default function Dashboard() {
             <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-green/10 text-green"><LayoutDashboard size={26} /></div>
             <h1 className="mt-5 font-display text-2xl font-semibold text-ink">Your learning dashboard</h1>
             <p className="mt-3 text-sm leading-6 text-muted">Sign in to follow your reading progress, save books, keep AI study work and add material to the library.</p>
-            <Button className="mt-6 w-full bg-green text-white hover:bg-green/90" onClick={() => setLocation("/signin?returnTo=/dashboard")}><LogIn size={16} /> Sign in</Button>
+            <Button className="mt-6 w-full bg-green text-white hover:bg-green/90" onClick={() => setLocation(`/signin?returnTo=${encodeURIComponent(`/dashboard${search ? `?${search}` : ""}`)}`)}><LogIn size={16} /> Sign in</Button>
             <Button asChild variant="outline" className="mt-2 w-full"><Link href="/library">Browse the library without an account</Link></Button>
             <p className="mt-4 text-xs text-muted">Reading is always free and never requires an account.</p>
           </div>
@@ -232,6 +253,25 @@ export default function Dashboard() {
             <Kpi icon={Bookmark} label="Saved" value={summary?.totals.saved ?? savedItems.length} hint="On your shelf" />
             <Kpi icon={Sparkles} label="AI packs kept" value={summary?.totals.aiSaved ?? aiSavedCount} hint="Saved study work" />
             <Kpi icon={Clock3} label="In progress" value={summary?.totals.inProgress ?? 0} hint="Books you can resume" />
+          </div>
+
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <button type="button" onClick={() => { setMoneyTab("wallet"); setTab("money"); }} className="app-panel flex items-center justify-between gap-4 text-left transition hover:border-green/50">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted">Wallet balance</p>
+                <p className="mt-1 font-display text-2xl font-semibold text-ink">MK {(walletQuery.data?.balanceMwk ?? 0).toLocaleString("en-US")}</p>
+                <p className="mt-1 text-xs text-muted">Top up, withdraw and see sales earnings</p>
+              </div>
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-green/10 text-green"><Wallet size={20} /></span>
+            </button>
+            <button type="button" onClick={() => { setMoneyTab("plan"); setTab("money"); }} className="app-panel flex items-center justify-between gap-4 text-left transition hover:border-green/50">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted">Mabuku Plus</p>
+                <p className="mt-1 font-display text-2xl font-semibold text-ink">{planQuery.data?.active ? "Active" : "Not active"}</p>
+                <p className="mt-1 text-xs text-muted">{planQuery.data?.active ? `Renews in ${planQuery.data.daysLeft ?? 0} days` : "Go ad-free and unlock downloads"}</p>
+              </div>
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-yellow/20 text-[#8b641c]"><BadgeCheck size={20} /></span>
+            </button>
           </div>
 
           <div className="mt-4 grid gap-4 xl:grid-cols-[1.55fr_1fr]">
@@ -279,6 +319,7 @@ export default function Dashboard() {
               <p className="app-panel-title">Jump back in</p>
               <div className="mt-3 grid gap-2">
                 <Link href="/library" className="app-quick"><BookOpen size={16} /> Browse the library</Link>
+                <button type="button" className="app-quick" onClick={() => { setMoneyTab("wallet"); setTab("money"); }}><Wallet size={16} /> Wallet &amp; plan</button>
                 <Link href="/ai-lab" className="app-quick"><Sparkles size={16} /> Open the AI study lab</Link>
                 <button type="button" className="app-quick" onClick={() => setShowBook(true)}><Upload size={16} /> Add a book</button>
                 <button type="button" className="app-quick" onClick={() => setShowPaper(true)}><FileText size={16} /> Submit a past paper</button>
@@ -289,6 +330,39 @@ export default function Dashboard() {
               </div>
             </section>
           </div>
+        </>
+      )}
+
+      {tab === "money" && (
+        <>
+          <AppPageHeader
+            eyebrow="Money"
+            title="Wallet, plan and selling"
+            description="Top up, withdraw, manage Mabuku Plus and sell your own material — all from your dashboard."
+            actions={<Button asChild variant="outline"><Link href="/library"><BookOpen size={15} /> Browse the library</Link></Button>}
+          />
+          <div className="mb-4 inline-flex flex-wrap gap-1 rounded-full bg-white p-1 shadow-[0_1px_2px_rgba(23,32,29,.06)]">
+            {moneyTabs.map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setMoneyTab(id)}
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition ${moneyTab === id ? "bg-green text-white" : "text-muted hover:text-ink"}`}
+              >
+                <Icon size={14} /> {label}
+              </button>
+            ))}
+          </div>
+          {moneyTab === "wallet" && <WalletPanel />}
+          {moneyTab === "plan" && <SubscriptionPanel />}
+          {moneyTab === "selling" && <SellingPanel />}
+        </>
+      )}
+
+      {tab === "alerts" && (
+        <>
+          <AppPageHeader eyebrow="News & alerts" title="Library alerts" description="Choose the level, form or programme you study and we email you when matching books and past papers are added." />
+          <AlertsPanel email={user.email} />
         </>
       )}
 

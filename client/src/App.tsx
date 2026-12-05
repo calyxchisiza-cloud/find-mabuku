@@ -12,6 +12,8 @@ import LibraryPage from "./pages/Library";
 import AiLabPage from "./pages/AiLab";
 import HowItWorksPage from "./pages/HowItWorks";
 import PrivacyPage from "./pages/Privacy";
+import TermsPage from "./pages/Terms";
+import { CookieConsent } from "./components/site/CookieConsent";
 import SignInPage from "./pages/SignIn";
 
 const Dashboard = lazy(() => import("./pages/Dashboard"));
@@ -28,6 +30,7 @@ function Router() {
         <Route path="/ai-lab" component={AiLabPage} />
         <Route path="/how-it-works" component={HowItWorksPage} />
         <Route path="/privacy" component={PrivacyPage} />
+        <Route path="/terms" component={TermsPage} />
         <Route path="/shop" component={Shop} />
         <Route path="/signin" component={SignInPage} />
         <Route path="/account" component={Account} />
@@ -48,6 +51,7 @@ function App() {
           <AuthSync />
           <Toaster />
           <Router />
+          <CookieConsent />
         </TooltipProvider>
       </ThemeProvider>
     </ErrorBoundary>

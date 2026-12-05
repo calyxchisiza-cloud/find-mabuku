@@ -6,6 +6,10 @@ import { categories } from "@/components/library/catalog";
 export function SiteFooter() {
   const { user } = useAuth();
   const workspaceHref = user?.role === "admin" ? "/admin" : "/dashboard";
+  const adFree = typeof document !== "undefined" && /(^|;\s*)fm_sub=1(;|$)/.test(document.cookie);
+  const subscribeHref = user
+    ? "/dashboard?tab=money&money=plan"
+    : `/signin?returnTo=${encodeURIComponent("/dashboard?tab=money&money=plan")}`;
   return (
     <footer className="site-footer">
       <div className="container">
@@ -29,6 +33,8 @@ export function SiteFooter() {
               <Link href="/shop" className="footer-link">Book shop</Link>
               <Link href="/ai-lab" className="footer-link">AI study lab</Link>
               <Link href="/how-it-works" className="footer-link">How it works</Link>
+              <Link href="/#plans" className="footer-link">Plans &amp; pricing</Link>
+              {!adFree && user?.role !== "admin" ? <Link href={subscribeHref} className="footer-link">Remove ads — Mabuku Plus</Link> : null}
               {user ? <Link href="/account" className="footer-link">Your account</Link> : null}
               {user ? <Link href={workspaceHref} className="footer-link">{user.role === "admin" ? "Admin console" : "Your dashboard"}</Link> : <Link href="/signin" className="footer-link">Sign in</Link>}
             </div>
@@ -43,7 +49,12 @@ export function SiteFooter() {
           </div>
         </div>
         <div className="flex flex-col justify-between gap-4 border-t border-white/10 pt-6 text-xs text-white/40 sm:flex-row sm:items-center">
-          <p>© {new Date().getFullYear()} Find Mabuku. Free for every learner. <Link href="/privacy" className="underline underline-offset-4 hover:text-white/70">Privacy</Link></p>
+          <p>
+            © {new Date().getFullYear()} Find Mabuku. Free for every learner.{" "}
+            <Link href="/terms" className="underline underline-offset-4 hover:text-white/70">Terms</Link>{" "}
+            <Link href="/privacy" className="underline underline-offset-4 hover:text-white/70">Privacy</Link>{" "}
+            <button type="button" onClick={() => window.dispatchEvent(new Event("mabuku:cookie-settings"))} className="underline underline-offset-4 hover:text-white/70">Cookies</button>
+          </p>
           <p className="inline-flex items-center gap-2"><Mail size={13} /> Study smart · keep going</p>
         </div>
       </div>

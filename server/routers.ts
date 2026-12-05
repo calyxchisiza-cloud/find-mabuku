@@ -8,9 +8,11 @@ import { getSessionCookieOptions } from "./_core/cookies.js";
 import { assertStorageHeadroom, getStorageUsage, storageLimitBytes } from "./_core/storageUsage.js";
 import { systemRouter } from "./_core/systemRouter.js";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc.js";
-import { createEducationalResource, createPaper, createResourceSubmission, createSubmission, deletePaperRecord, deleteResourceRecord, deleteSavedAiWork, getAdminAnalytics, getPaperSubmission, getPublishedItemFile, getResourceSubmission, getUserDashboard, incrementItemCounter, listAllPapers, listAllResources, listBackups, listMyUploads, listPublishedPapers, listPublishedResources, listResourceSubmissions, listSavedAiWork, listSavedItemKeys, listSavedLibrary, listSubmissions, listUsersWithStats, moderateResourceSubmission, moderateSubmission, recordAiRun, recordLibraryEvent, saveAiWorkToLibrary, saveReadingProgress, setPaperStatus, setResourceStatus, setUserRole, toggleSavedItem, updatePaperRecord, updateResourceRecord, updateUserProfile } from "./db.js";
+import { createEducationalResource, createPaper, createResourceSubmission, createSubmission, deletePaperRecord, deleteResourceRecord, deleteSavedAiWork, getAdminAnalytics, getPaperSubmission, getPublishedItemFile, getResourceSubmission, getUserDashboard, incrementItemCounter, listAllPapers, listAllResources, listBackups, listMyUploads, listPublishedPapers, listPublishedResources, listResourceSubmissions, listSavedAiWork, listSavedItemKeys, listSavedLibrary, listSubmissions, listUsersWithStats, moderateResourceSubmission, moderateSubmission, recordAiRun, recordLibraryEvent, saveAiWorkToLibrary, saveReadingProgress, setPaperStatus, setResourceStatus, setUserAdsDisabled, setUserDisabled, setUserRole, toggleSavedItem, updatePaperRecord, updateResourceRecord, updateUserProfile } from "./db.js";
 import { storageGetSignedUrl, storagePutPrivate, storagePutPublic } from "./storage.js";
 import { adminListAllListings, adminMoneyOverview, adminRemoveListing, approveWithdrawal, checkPayment, createListing, getListingDetail, getSellerProfile, getSubscriptionStatus, getWalletSummary, listMyListings, listMyWithdrawals, listPublicListings, listWalletTransactions, purchaseListing, rejectWithdrawal, requestWithdrawal, saveSellerProfile, setListingStatus, startSubscription, startWalletTopup, subscriptionPriceMwk } from "./marketplace.js";
+import { adsEnabled, clearEmailOutbox, getAdsDecision, getEmailStatus, getNewsSubscriptionForUser, listEmailOutbox, listNewsSubscriptions, queueItemAlertById, removeNewsSubscription, saveNewsSubscription, sendPendingEmails, setSetting, unsubscribeNews } from "./settings.js";
+import { createUserAccount, deleteUserAccount } from "./adminUsers.js";
 
 const paperTypeSchema = z.enum(["question_paper", "answer_key", "marking_scheme", "mock_paper", "study_notes"]);
 const qualificationSchema = z.string().min(1).max(120);
@@ -195,6 +197,40 @@ export const appRouter = router({
   dashboard: router({
     summary: protectedProcedure.query(({ ctx }) => getUserDashboard(ctx.user.id)),
     updateProfile: protectedProcedure.input(z.object({ name: z.string().min(1).max(120) })).mutation(({ input, ctx }) => updateUserProfile(ctx.user.id, { name: input.name })),
+  }),
+
+  ads: router({
+    status: publicProcedure.query(async ({ ctx }) => {
+      const subscription = ctx.user ? await getSubscriptionStatus(ctx.user.id).catch(() => null) : null;
+      return getAdsDecision(ctx.user, Boolean(subscription?.active));
+    }),
+  }),
+
+  news: router({
+    mine: protectedProcedure.query(({ ctx }) => getNewsSubscriptionForUser(ctx.user.id)),
+    save: protectedProcedure.input(z.object({
+      level: z.enum(["secondary", "tertiary", "all"]),
+      form: z.string().max(64).optional(),
+      program: z.string().max(120).optional(),
+      subjects: z.array(z.string().max(80)).max(12).default([]),
+    })).mutation(async ({ input, ctx }) => {
+      if (!ctx.user.email) throw new TRPCError({ code: "BAD_REQUEST", message: "Add an email to your account before subscribing to alerts." });
+      return saveNewsSubscription({ email: ctx.user.email, userId: ctx.user.id, ...input });
+    }),
+    unsubscribe: protectedProcedure.mutation(async ({ ctx }) => {
+      if (!ctx.user.email) return { active: false } as const;
+      return unsubscribeNews(ctx.user.email);
+    }),
+    subscribe: publicProcedure.input(z.object({
+      email: z.string().email().max(320),
+      level: z.enum(["secondary", "tertiary", "all"]).default("all"),
+      form: z.string().max(64).optional(),
+      program: z.string().max(120).optional(),
+      subjects: z.array(z.string().max(80)).max(12).default([]),
+    })).mutation(async ({ input, ctx }) => {
+      enforceRateLimit(ctx.req, "news", "NEWS_RATE_LIMIT_MAX", "NEWS_RATE_LIMIT_WINDOW_MS", 10, 60 * 60 * 1000);
+      return saveNewsSubscription({ ...input, userId: ctx.user?.id ?? null });
+    }),
   }),
 
   aiWork: router({
@@ -447,6 +483,27 @@ export const appRouter = router({
     users: router({
       list: adminProcedure.query(() => listUsersWithStats()),
       setRole: adminProcedure.input(z.object({ id: z.number().int().positive(), role: z.enum(["user", "admin"]) })).mutation(({ input }) => setUserRole(input.id, input.role)),
+      create: adminProcedure.input(z.object({ name: z.string().min(1).max(120), email: z.string().email().max(320), password: z.string().min(8).max(200) })).mutation(({ input }) => createUserAccount(input)),
+      setDisabled: adminProcedure.input(z.object({ id: z.number().int().positive(), disabled: z.boolean() })).mutation(({ input, ctx }) => {
+        if (input.disabled && input.id === ctx.user.id) throw new TRPCError({ code: "BAD_REQUEST", message: "You cannot disable the account you are signed in with." });
+        return setUserDisabled(input.id, input.disabled);
+      }),
+      setAdsDisabled: adminProcedure.input(z.object({ id: z.number().int().positive(), adsDisabled: z.boolean() })).mutation(({ input }) => setUserAdsDisabled(input.id, input.adsDisabled)),
+      remove: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ input, ctx }) => deleteUserAccount(ctx.user.id, input.id)),
+    }),
+    settings: router({
+      get: adminProcedure.query(async () => ({ adsEnabled: await adsEnabled(), email: await getEmailStatus() })),
+      setAds: adminProcedure.input(z.object({ enabled: z.boolean() })).mutation(async ({ input }) => setSetting("ads_enabled", input.enabled ? "1" : "0")),
+    }),
+    news: router({
+      list: adminProcedure.query(() => listNewsSubscriptions()),
+      remove: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ input }) => removeNewsSubscription(input.id)),
+    }),
+    email: router({
+      status: adminProcedure.query(() => getEmailStatus()),
+      outbox: adminProcedure.input(z.object({ limit: z.number().int().min(1).max(300).default(100) }).optional()).query(({ input }) => listEmailOutbox(input?.limit ?? 100)),
+      send: adminProcedure.mutation(() => sendPendingEmails()),
+      clear: adminProcedure.mutation(() => clearEmailOutbox()),
     }),
     backups: router({
       list: adminProcedure.query(() => listBackups()),
@@ -467,7 +524,13 @@ export const appRouter = router({
         if (!item?.storageKey) throw new TRPCError({ code: "NOT_FOUND", message: "No file attached to this submission." });
         return storageGetSignedUrl(item.storageKey, 600);
       }),
-      moderate: adminProcedure.input(z.object({ id: z.number().int().positive(), status: z.enum(["approved", "rejected"]), moderationNote: z.string().max(2000).optional() })).mutation(({ input, ctx }) => moderateSubmission(input.id, input.status, input.moderationNote ?? null, ctx.user.id)),
+      moderate: adminProcedure.input(z.object({ id: z.number().int().positive(), status: z.enum(["approved", "rejected"]), moderationNote: z.string().max(2000).optional() })).mutation(async ({ input, ctx }) => {
+        const result = await moderateSubmission(input.id, input.status, input.moderationNote ?? null, ctx.user.id);
+        if (result?.createdPaperId) {
+          await queueItemAlertById("paper", result.createdPaperId).catch((error) => console.warn("[Alerts] approved paper", error instanceof Error ? error.message : error));
+        }
+        return result;
+      }),
     }),
     resourceSubmissions: router({
       list: adminProcedure.query(() => listResourceSubmissions()),
@@ -476,11 +539,23 @@ export const appRouter = router({
         if (!item?.storageKey) throw new TRPCError({ code: "NOT_FOUND", message: "No file attached to this submission." });
         return storageGetSignedUrl(item.storageKey, 600);
       }),
-      moderate: adminProcedure.input(z.object({ id: z.number().int().positive(), status: z.enum(["approved", "rejected"]), moderationNote: z.string().max(2000).optional() })).mutation(({ input, ctx }) => moderateResourceSubmission(input.id, input.status, input.moderationNote ?? null, ctx.user.id)),
+      moderate: adminProcedure.input(z.object({ id: z.number().int().positive(), status: z.enum(["approved", "rejected"]), moderationNote: z.string().max(2000).optional() })).mutation(async ({ input, ctx }) => {
+        const result = await moderateResourceSubmission(input.id, input.status, input.moderationNote ?? null, ctx.user.id);
+        if (result?.createdResourceId) {
+          await queueItemAlertById("resource", result.createdResourceId).catch((error) => console.warn("[Alerts] approved book", error instanceof Error ? error.message : error));
+        }
+        return result;
+      }),
     }),
     papers: router({
       list: adminProcedure.query(() => listAllPapers()),
-      setStatus: adminProcedure.input(z.object({ id: z.number().int().positive(), status: z.enum(["draft", "published"]) })).mutation(({ input }) => setPaperStatus(input.id, input.status)),
+      setStatus: adminProcedure.input(z.object({ id: z.number().int().positive(), status: z.enum(["draft", "published"]) })).mutation(async ({ input }) => {
+        const result = await setPaperStatus(input.id, input.status);
+        if (input.status === "published" && result.previousStatus !== "published") {
+          await queueItemAlertById("paper", input.id).catch((error) => console.warn("[Alerts] paper", error instanceof Error ? error.message : error));
+        }
+        return result;
+      }),
       update: adminProcedure.input(z.object({
         id: z.number().int().positive(),
         title: z.string().min(3).max(255).optional(),
@@ -504,13 +579,21 @@ export const appRouter = router({
         await assertStorageHeadroom(Buffer.byteLength(input.fileBase64, "base64"));
         const safeName = input.fileName.replace(/[^a-zA-Z0-9._-]/g, "-").slice(-180) || "paper";
         const stored = await storagePutPublic(`papers/${Date.now()}-${safeName}`, Buffer.from(input.fileBase64, "base64"), input.mimeType);
-        return createPaper({ title: input.title, qualification: input.qualification, form: input.form, subject: input.subject, year: input.year, paperType: input.paperType, sourceUrl: input.sourceUrl || null, sourceLabel: input.sourceLabel || "Admin upload", storageKey: stored.key, rightsStatus: input.rightsStatus, status: "published", description: input.description || null, uploaderUserId: ctx.user.id });
+        const id = await createPaper({ title: input.title, qualification: input.qualification, form: input.form, subject: input.subject, year: input.year, paperType: input.paperType, sourceUrl: input.sourceUrl || null, sourceLabel: input.sourceLabel || "Admin upload", storageKey: stored.key, rightsStatus: input.rightsStatus, status: "published", description: input.description || null, uploaderUserId: ctx.user.id });
+        await queueItemAlertById("paper", id).catch((error) => console.warn("[Alerts] paper upload", error instanceof Error ? error.message : error));
+        return id;
       }),
     }),
     resources: router({
       create: adminProcedure.input(z.object({ title: z.string().min(3).max(255), resourceType: z.enum(["textbook", "workbook", "revision_guide", "teacher_guide", "dictionary", "syllabus", "course_material", "other"]), curriculum: z.string().max(120).default("Malawi curriculum"), qualification: qualificationSchema.nullable().optional(), form: z.string().min(1).max(32), subject: z.string().min(2).max(120), publisher: z.string().max(255).optional(), year: z.number().int().min(1900).max(2100).nullable().optional(), sourceUrl: z.string().url().max(1000).optional().or(z.literal("")), sourceLabel: z.string().max(255).optional(), description: z.string().max(5000).optional(), rightsStatus: z.enum(["link_only", "permission_cleared", "user_owned", "public_domain"]), storageKey: z.string().max(512).optional() })).mutation(({ input, ctx }) => createEducationalResource({ ...input, qualification: input.qualification ?? null, year: input.year ?? null, sourceUrl: input.sourceUrl || null, sourceLabel: input.sourceLabel || null, description: input.description || null, storageKey: input.storageKey || null, status: "published", uploaderUserId: ctx.user.id })),
       list: adminProcedure.query(() => listAllResources()),
-      setStatus: adminProcedure.input(z.object({ id: z.number().int().positive(), status: z.enum(["draft", "published"]) })).mutation(({ input }) => setResourceStatus(input.id, input.status)),
+      setStatus: adminProcedure.input(z.object({ id: z.number().int().positive(), status: z.enum(["draft", "published"]) })).mutation(async ({ input }) => {
+        const result = await setResourceStatus(input.id, input.status);
+        if (input.status === "published" && result.previousStatus !== "published") {
+          await queueItemAlertById("resource", input.id).catch((error) => console.warn("[Alerts] resource", error instanceof Error ? error.message : error));
+        }
+        return result;
+      }),
       update: adminProcedure.input(z.object({
         id: z.number().int().positive(),
         title: z.string().min(3).max(255).optional(),
@@ -550,7 +633,7 @@ export const appRouter = router({
         await assertStorageHeadroom(Buffer.byteLength(input.fileBase64, "base64"));
         const safeName = input.fileName.replace(/[^a-zA-Z0-9._-]/g, "-").slice(-180) || "resource";
         const stored = await storagePutPublic(`resources/${Date.now()}-${safeName}`, Buffer.from(input.fileBase64, "base64"), input.mimeType);
-        return createEducationalResource({
+        const id = await createEducationalResource({
           title: input.title,
           resourceType: input.resourceType,
           curriculum: input.curriculum,
@@ -567,6 +650,8 @@ export const appRouter = router({
           status: "published",
           uploaderUserId: ctx.user.id,
         });
+        await queueItemAlertById("resource", id).catch((error) => console.warn("[Alerts] resource upload", error instanceof Error ? error.message : error));
+        return id;
       }),
     }),
   }),
