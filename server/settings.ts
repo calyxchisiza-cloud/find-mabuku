@@ -229,7 +229,6 @@ export async function clearEmailOutbox() {
 export async function getAdsDecision(user: { id: number; role: string; adsDisabled: boolean } | null, subscriptionActive: boolean) {
   const enabled = await adsEnabled();
   if (!enabled) return { enabled: false, adFree: true, reason: "disabled_globally" as const };
-  if (user?.role === "admin") return { enabled: false, adFree: true, reason: "admin" as const };
   if (user?.adsDisabled) return { enabled: false, adFree: true, reason: "user_setting" as const };
   if (subscriptionActive) return { enabled: false, adFree: true, reason: "subscriber" as const };
   return { enabled: true, adFree: false, reason: user ? "ads_on" as const : "visitor" as const };
