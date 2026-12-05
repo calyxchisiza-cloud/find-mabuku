@@ -20,7 +20,9 @@
     "supabase:setup": "tsx scripts/supabase-setup.ts",
     "supabase:migrate": "tsx scripts/supabase-migrate.ts",
     "dev:static": "vite --host 0.0.0.0 --port 3000 --strictPort",
-    "build:static": "vite build"
+    "build:static": "vite build",
+    "import:university": "tsx scripts/import-university-oer.ts",
+    "import:archive": "tsx scripts/import-archive-oer.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1164.0",

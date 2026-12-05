@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, LayoutDashboard, LogIn, Menu, Plus, Search, Sparkles, X } from "lucide-react";
+import { ChevronDown, LayoutDashboard, LogIn, Menu, Plus, Search, Sparkles, Wallet, X } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -8,6 +8,7 @@ import { SubmitBookModal } from "@/components/library/SubmitBookModal";
 
 const navItems = [
   { href: "/library", label: "Browse library" },
+  { href: "/shop", label: "Book shop" },
   { href: "/ai-lab", label: "AI study lab" },
   { href: "/how-it-works", label: "How it works" },
 ];
@@ -67,6 +68,7 @@ export function SiteHeader() {
                 </div>
               </div>
             </div>
+            <Link href="/shop" className={`nav-item ${isActive("/shop") ? "active" : ""}`}>Book shop</Link>
             <Link href="/ai-lab" className={`nav-item ${isActive("/ai-lab") ? "active" : ""}`}>AI study lab</Link>
             <Link href="/how-it-works" className={`nav-item ${isActive("/how-it-works") ? "active" : ""}`}>How it works</Link>
             {user && <Link href={workspaceHref} className={`nav-item ${isActive(workspaceHref) ? "active" : ""}`}>{workspaceLabel}</Link>}
@@ -81,7 +83,7 @@ export function SiteHeader() {
               <Plus size={16} />
             </button>
             {user ? (
-              <Link href={workspaceHref} className="nav-avatar" aria-label={workspaceLabel} title={workspaceLabel}>
+              <Link href="/account" className={`nav-avatar ${isActive("/account") ? "active" : ""}`} aria-label="Your account" title="Your account">
                 {(user.name ?? "M").slice(0, 1).toUpperCase()}
               </Link>
             ) : (
@@ -110,6 +112,11 @@ export function SiteHeader() {
                 {item.label}
               </Link>
             ))}
+            {user && (
+              <Link href="/account" onClick={() => setOpen(false)} className={`mobile-link ${isActive("/account") ? "active" : ""}`}>
+                <Wallet size={16} /> My account
+              </Link>
+            )}
             {user && (
               <Link href={workspaceHref} onClick={() => setOpen(false)} className={`mobile-link ${isActive(workspaceHref) ? "active" : ""}`}>
                 <LayoutDashboard size={16} /> {workspaceLabel}

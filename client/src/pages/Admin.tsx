@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { ArrowLeft, BookOpen, Check, DatabaseBackup, Download, Eye, ExternalLink, FileText, HardDrive, Inbox, LayoutDashboard, Loader2, LogIn, Pencil, RefreshCw, ShieldCheck, Trash2, Upload, Users, X } from "lucide-react";
+import { ArrowLeft, Banknote, BookOpen, Check, DatabaseBackup, Download, Eye, ExternalLink, FileText, HardDrive, Inbox, LayoutDashboard, Loader2, LogIn, Pencil, RefreshCw, ShieldCheck, Store, Trash2, Upload, Users, Wallet, X } from "lucide-react";
 import { toast } from "sonner";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import { ModalShell } from "@/components/library/ModalShell";
 import { DashboardShell, AppPageHeader, type ShellNavItem } from "@/components/dashboard/DashboardShell";
 import { ActivityChart, ChartLegend } from "@/components/dashboard/ActivityChart";
 
-type Tab = "overview" | "library" | "submissions" | "users" | "backups" | "uploads";
+type Tab = "overview" | "library" | "submissions" | "money" | "users" | "backups" | "uploads";
 
 type PaperItem = {
   id: number; title: string; subject: string; form: string; year: number | null; qualification: string;
@@ -74,6 +74,22 @@ function formatDate(value: Date | string | null) {
   if (!value) return "—";
   return new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
+
+function mwk(amount: number) {
+  return `MK ${Math.round(amount).toLocaleString("en-GB")}`;
+}
+
+function moneyBadge(status: string) {
+  const style = status === "paid" || status === "success" ? "bg-green/10 text-green"
+    : status === "requested" || status === "processing" || status === "pending" ? "bg-yellow/20 text-[#8b641c]"
+    : status === "failed" || status === "rejected" ? "bg-red-50 text-red-600" : "bg-paper text-muted";
+  return <span className={`rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${style}`}>{status.replace(/_/g, " ")}</span>;
+}
+
+const paymentPurposeLabels: Record<string, string> = {
+  wallet_topup: "Wallet deposit",
+  subscription: "Subscription",
+};
 
 function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -225,6 +241,20 @@ export default function Admin() {
   const resourcesQuery = trpc.admin.resources.list.useQuery(undefined, { enabled: isAdmin && (tab === "library" || tab === "uploads"), retry: false });
   const submissions = trpc.admin.submissions.list.useQuery(undefined, { enabled: isAdmin, retry: false });
   const bookSubmissions = trpc.admin.resourceSubmissions.list.useQuery(undefined, { enabled: isAdmin, retry: false });
+  const money = trpc.admin.money.useQuery(undefined, { enabled: isAdmin && tab === "money", retry: false });
+  const moneyListings = trpc.admin.listings.list.useQuery(undefined, { enabled: isAdmin && tab === "money", retry: false });
+  const approveWithdrawal = trpc.admin.withdrawals.approve.useMutation({
+    onSuccess: () => { toast.success("Withdrawal paid out"); void money.refetch(); },
+    onError: (error) => toast.error(error.message),
+  });
+  const rejectWithdrawal = trpc.admin.withdrawals.reject.useMutation({
+    onSuccess: () => { toast.success("Withdrawal rejected and refunded"); void money.refetch(); },
+    onError: (error) => toast.error(error.message),
+  });
+  const removeListing = trpc.admin.listings.remove.useMutation({
+    onSuccess: () => { toast.success("Listing removed"); void moneyListings.refetch(); void money.refetch(); },
+    onError: (error) => toast.error(error.message),
+  });
 
   const paperStatus = trpc.admin.papers.setStatus.useMutation({
     onSuccess: () => { void papersQuery.refetch(); void utils.admin.analytics.invalidate(); },
@@ -300,6 +330,7 @@ export default function Admin() {
     { id: "overview", label: "Overview", icon: LayoutDashboard },
     { id: "library", label: "Library manager", icon: BookOpen },
     { id: "submissions", label: "Review queue", icon: Inbox, badge: pendingReviews || undefined },
+    { id: "money", label: "Money & shop", icon: Banknote },
     { id: "users", label: "Users & roles", icon: Users },
     { id: "backups", label: "Storage & backups", icon: DatabaseBackup },
     { id: "uploads", label: "Upload material", icon: Upload },
@@ -575,6 +606,111 @@ export default function Admin() {
               {!submissions.isLoading && (submissions.data?.length ?? 0) === 0 && <p className="text-sm text-muted">The paper queue is clear.</p>}
             </div>
           </section>
+        </>
+      )}
+
+      {tab === "money" && (
+        <>
+          <AppPageHeader
+            eyebrow="Money & shop"
+            title="Payments and seller payouts"
+            description="Money coming in, money owed to sellers and what has been paid out. Admins oversee only — buying and selling happens in learner accounts."
+            actions={<Button variant="outline" onClick={() => void money.refetch()} disabled={money.isFetching}>{money.isFetching ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />} Refresh</Button>}
+          />
+          {money.isLoading ? <div className="flex h-64 items-center justify-center text-muted"><Loader2 className="animate-spin" /></div> : money.data && (
+            <>
+              <div className="app-kpi-grid">
+                <div className="app-kpi"><span className="app-kpi-icon"><Store size={18} /></span><div><p className="app-kpi-value">{mwk(money.data.marketplace.grossMwk)}</p><p className="app-kpi-label">Shop sales</p><p className="app-kpi-hint">{money.data.marketplace.orderCount} purchases</p></div></div>
+                <div className="app-kpi"><span className="app-kpi-icon"><Banknote size={18} /></span><div><p className="app-kpi-value">{mwk(money.data.marketplace.commissionMwk)}</p><p className="app-kpi-label">Commission earned</p><p className="app-kpi-hint">{mwk(money.data.marketplace.sellerNetMwk)} paid to sellers</p></div></div>
+                <div className="app-kpi"><span className="app-kpi-icon"><Wallet size={18} /></span><div><p className="app-kpi-value">{mwk(money.data.subscriptions.revenueMwk)}</p><p className="app-kpi-label">Subscriptions</p><p className="app-kpi-hint">{money.data.subscriptions.active} active · {money.data.subscriptions.count} paid</p></div></div>
+                <div className="app-kpi"><span className="app-kpi-icon"><Download size={18} /></span><div><p className="app-kpi-value">{mwk(money.data.topups.totalMwk)}</p><p className="app-kpi-label">Wallet deposits</p><p className="app-kpi-hint">{money.data.topups.count} top-ups</p></div></div>
+                <div className="app-kpi"><span className="app-kpi-icon"><ArrowLeft size={18} /></span><div><p className="app-kpi-value">{mwk(money.data.withdrawals.pendingMwk)}</p><p className="app-kpi-label">Withdrawals waiting</p><p className="app-kpi-hint">{money.data.withdrawals.paidCount} paid · {mwk(money.data.withdrawals.paidMwk)}</p></div></div>
+              </div>
+
+              <div className="mt-4 grid gap-4 xl:grid-cols-[1.4fr_1fr]">
+                <section className="app-panel">
+                  <div className="flex items-center justify-between gap-2"><p className="app-panel-title">Withdrawal requests</p><span className="app-count">{money.data.recentWithdrawals.filter((item) => item.status === "requested" || item.status === "processing").length} open</span></div>
+                  <p className="mt-1 text-xs text-muted">Approving sends the money by mobile money to the seller's number and cannot be undone.</p>
+                  <div className="mt-3 divide-y divide-border">
+                    {money.data.recentWithdrawals.map((item) => (
+                      <div key={item.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2"><span className="font-semibold text-ink">{mwk(item.amountMwk)}</span>{moneyBadge(item.status)}</div>
+                          <p className="mt-0.5 text-xs text-muted">{item.name ?? "Learner"} · {item.phone} · {formatDate(item.createdAt)}</p>
+                        </div>
+                        {(item.status === "requested" || item.status === "processing") && (
+                          <div className="flex shrink-0 gap-2">
+                            <Button size="sm" disabled={approveWithdrawal.isPending || rejectWithdrawal.isPending} onClick={() => approveWithdrawal.mutate({ id: item.id })} className="bg-green text-white hover:bg-green/90"><Check size={14} /> Approve & pay</Button>
+                            <Button size="sm" variant="outline" disabled={approveWithdrawal.isPending || rejectWithdrawal.isPending} onClick={() => rejectWithdrawal.mutate({ id: item.id, note: "Rejected by admin" })}><X size={14} /> Reject</Button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                    {money.data.recentWithdrawals.length === 0 && <p className="py-6 text-sm text-muted">No withdrawal requests yet.</p>}
+                  </div>
+                </section>
+
+                <section className="app-panel">
+                  <p className="app-panel-title">Money held for learners</p>
+                  <p className="mt-3 font-display text-3xl font-semibold text-ink">{mwk(money.data.walletLiability.totalMwk)}</p>
+                  <p className="text-sm text-muted">across {money.data.walletLiability.accounts} wallets</p>
+                  <p className="mt-4 rounded-xl bg-paper p-3 text-xs leading-5 text-muted">This is money learners have deposited that has not yet been spent, withdrawn or paid out. Keep it available — it is not profit.</p>
+                  <div className="mt-4 grid grid-cols-2 gap-2">
+                    <div className="rounded-xl bg-paper p-3"><p className="text-[10px] font-bold uppercase tracking-wider text-muted">Payouts made</p><p className="mt-1 font-display text-lg font-semibold text-ink">{money.data.withdrawals.paidCount}</p></div>
+                    <div className="rounded-xl bg-paper p-3"><p className="text-[10px] font-bold uppercase tracking-wider text-muted">Deposit count</p><p className="mt-1 font-display text-lg font-semibold text-ink">{money.data.topups.count}</p></div>
+                  </div>
+                </section>
+              </div>
+
+              <div className="mt-4 grid gap-4 xl:grid-cols-2">
+                <section className="app-panel">
+                  <p className="app-panel-title">Recent deposits & subscriptions</p>
+                  <div className="mt-3 divide-y divide-border">
+                    {money.data.recentPayments.map((item) => (
+                      <div key={item.id} className="flex items-center justify-between gap-3 py-2.5">
+                        <div className="min-w-0"><p className="truncate text-sm font-semibold text-ink">{item.name ?? "Learner"}</p><p className="text-xs text-muted">{paymentPurposeLabels[item.purpose] ?? item.purpose} · {formatDate(item.createdAt)}</p></div>
+                        <div className="shrink-0 text-right"><p className="text-sm font-semibold text-ink">{mwk(item.amountMwk)}</p>{moneyBadge(item.status)}</div>
+                      </div>
+                    ))}
+                    {money.data.recentPayments.length === 0 && <p className="py-6 text-sm text-muted">No payments yet.</p>}
+                  </div>
+                </section>
+
+                <section className="app-panel">
+                  <p className="app-panel-title">Recent shop sales</p>
+                  <div className="mt-3 divide-y divide-border">
+                    {money.data.recentOrders.map((item) => (
+                      <div key={item.id} className="flex items-center justify-between gap-3 py-2.5">
+                        <div className="min-w-0"><p className="truncate text-sm font-semibold text-ink">{item.title ?? "Removed listing"}</p><p className="text-xs text-muted">{item.buyerName ?? "Learner"} · {formatDate(item.createdAt)}</p></div>
+                        <div className="shrink-0 text-right"><p className="text-sm font-semibold text-ink">{mwk(item.amountMwk)}</p><p className="text-[11px] text-muted">{mwk(item.commissionMwk)} commission</p></div>
+                      </div>
+                    ))}
+                    {money.data.recentOrders.length === 0 && <p className="py-6 text-sm text-muted">No sales yet.</p>}
+                  </div>
+                </section>
+              </div>
+
+              <section className="app-panel mt-4 overflow-x-auto p-0">
+                <div className="flex items-center justify-between gap-2 px-5 pt-4"><p className="app-panel-title">Shop listings</p><span className="text-xs text-muted">{moneyListings.data?.filter((entry) => entry.listing.status === "published").length ?? 0} live</span></div>
+                <table className="app-table mt-2">
+                  <thead><tr><th>Listing</th><th>Seller</th><th>Price</th><th>Sold</th><th>Status</th><th className="text-right">Action</th></tr></thead>
+                  <tbody>
+                    {moneyListings.data?.map((entry) => (
+                      <tr key={entry.listing.id}>
+                        <td><p className="font-semibold text-ink">{entry.listing.title}</p><p className="text-xs capitalize text-muted">{entry.listing.itemType} · {entry.listing.subject}</p></td>
+                        <td className="text-sm text-muted">{entry.sellerName ?? "Seller"}</td>
+                        <td className="text-sm font-semibold text-ink">{mwk(entry.listing.priceMwk)}</td>
+                        <td className="text-sm font-semibold text-ink">{entry.listing.purchaseCount}</td>
+                        <td>{moneyBadge(entry.listing.status)}</td>
+                        <td><div className="flex justify-end">{entry.listing.status !== "removed" && <Button size="sm" variant="ghost" disabled={removeListing.isPending} onClick={() => removeListing.mutate({ id: entry.listing.id })}><Trash2 size={14} className="text-red-600" /> Remove</Button>}</div></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {!moneyListings.isLoading && (moneyListings.data?.length ?? 0) === 0 && <p className="px-5 py-10 text-center text-sm text-muted">No shop listings yet.</p>}
+              </section>
+            </>
+          )}
         </>
       )}
 

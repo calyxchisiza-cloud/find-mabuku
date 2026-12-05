@@ -1,12 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
-import { Fragment, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Alert, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 
 import { CATEGORY_FILTERS, CATEGORY_LABELS, FORM_FILTERS, MabukuColors, type CatalogCategory } from "@/constants/mabuku";
 import { CategoryPill, ResourceCard, Screen, styles } from "@/components/mabuku";
-import { AdBanner } from "@/components/ads/AdBanner";
 import { getCatalog, getSavedKeys, toggleSaved } from "@/lib/mabuku-api";
 
 export default function LibraryScreen() {
@@ -72,11 +71,8 @@ export default function LibraryScreen() {
           {catalogQuery.isLoading ? <Text style={styles.headingBody}>Loading the live Mabuku catalog…</Text> : null}
           {catalogQuery.isError ? <Text style={styles.headingBody}>We couldn’t reach the catalog. Check your connection and try again.</Text> : null}
           {!catalogQuery.isLoading && !catalogQuery.isError && filtered.length === 0 ? <View style={{ paddingVertical: 24, alignItems: "center" }}><Ionicons name="library-outline" size={34} color={MabukuColors.sage} /><Text style={[styles.sectionTitle, { marginTop: 12, textAlign: "center" }]}>Nothing matches that search.</Text><Text style={[styles.headingBody, { textAlign: "center", marginTop: 4 }]}>Try a different subject, form, or resource type.</Text></View> : null}
-          {filtered.map((item, index) => (
-            <Fragment key={item.key}>
-              <ResourceCard item={item} saved={effectiveSavedKeys.includes(item.key)} saving={savingKey === item.key} onToggleSave={() => void handleToggle(item.key)} onPress={() => router.push(`/book/${item.key.replace(":", "-")}`)} />
-              {index === 3 ? <AdBanner style={{ marginVertical: 0 }} /> : null}
-            </Fragment>
+          {filtered.map((item) => (
+            <ResourceCard key={item.key} item={item} saved={effectiveSavedKeys.includes(item.key)} saving={savingKey === item.key} onToggleSave={() => void handleToggle(item.key)} onPress={() => router.push(`/book/${item.key.replace(":", "-")}`)} />
           ))}
         </View>
       </ScrollView>

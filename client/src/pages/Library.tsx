@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { BookOpen, Plus } from "lucide-react";
 import { Link, useSearch } from "wouter";
 import { Button } from "@/components/ui/button";
-import { categories, formMatches, formSections, useLibraryCatalog, type CategoryId } from "@/components/library/catalog";
+import { categories, formMatches, formSections, useLibraryCatalog, type CategoryId, type LevelId } from "@/components/library/catalog";
 import { LibraryBrowser } from "@/components/library/LibraryBrowser";
 import { SubmitBookModal } from "@/components/library/SubmitBookModal";
 import { SiteFooter } from "@/components/site/SiteFooter";
@@ -16,7 +16,9 @@ export default function LibraryPage() {
   const category = categories.some((item) => item.id === rawCategory) ? (rawCategory as CategoryId) : "all";
   const query = params.get("q") ?? "";
   const rawForm = params.get("form") ?? "";
-  const form = ["Form 1", "Form 2", "Form 3", "Form 4"].includes(rawForm) ? rawForm : "";
+  const form = ["Form 1", "Form 2", "Form 3", "Form 4", "Year 1", "Year 2", "Year 3", "Year 4"].includes(rawForm) ? rawForm : "";
+  const rawLevel = params.get("level");
+  const level: LevelId | undefined = rawLevel === "secondary" || rawLevel === "tertiary" ? rawLevel : undefined;
   const item = params.get("item");
   const { items } = useLibraryCatalog();
   const [showBook, setShowBook] = useState(false);
@@ -28,7 +30,7 @@ export default function LibraryPage() {
       : {
           title: "Library — Free Textbooks, Past Papers & Syllabi for Malawi | Find Mabuku",
           description:
-            "Browse free Malawi resources for Form 1–4: past papers, textbooks, revision guides and syllabi. Filter by form and subject, then read in the site.",
+            "Browse free Malawi resources for Form 1–4 and college or university programmes: past papers, textbooks, revision guides and syllabi. Filter by level, year and subject, then read in the site.",
           canonicalPath: "/library",
         },
   );
@@ -54,7 +56,7 @@ export default function LibraryPage() {
             <div>
               <p className="eyebrow">Browse library</p>
               <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight sm:text-5xl">Everything you need to study.</h1>
-              <p className="mt-4 max-w-2xl text-sm leading-7 text-muted">{items.length} hosted books, guides, syllabi and past papers. Search by title or subject, filter by form and year, then read in the site and save to your dashboard.</p>
+              <p className="mt-4 max-w-2xl text-sm leading-7 text-muted">{items.length} catalogue entries for secondary school and tertiary programmes. Search by title or subject, filter by level, year and form, then read in the site and save to your dashboard.</p>
               <div className="mt-5 flex flex-wrap gap-2">
                 {categories.filter((entry) => entry.id !== "all" && (counts.get(entry.id) ?? 0) > 0).map((entry) => (
                   <span key={entry.id} className="count-chip">{entry.label} <span className="text-green">{counts.get(entry.id) ?? 0}</span></span>
@@ -66,6 +68,7 @@ export default function LibraryPage() {
                     {section.label} <span className="text-green">{formCounts.get(section.id) ?? 0}</span>
                   </Link>
                 ))}
+                <Link href="/library?level=tertiary" className="count-chip">College &amp; university</Link>
               </div>
             </div>
             <Button className="bg-green text-white hover:bg-green/90" onClick={() => setShowBook(true)}><Plus size={16} /> Add a book</Button>
@@ -78,7 +81,7 @@ export default function LibraryPage() {
             <p className="text-sm text-muted">Every listed item is hosted or source-linked after a rights review. <span className="font-semibold text-ink">No dead placeholder links.</span></p>
           </div>
           <div className="mt-8">
-            <LibraryBrowser key={`${category}-${form}-${query}-${item ?? ""}`} initialQuery={query} initialCategory={category} initialForm={form || "All forms"} initialItem={item} />
+            <LibraryBrowser key={`${category}-${level ?? "all"}-${form}-${query}-${item ?? ""}`} initialQuery={query} initialCategory={category} initialForm={form || "All forms"} initialLevel={level} initialItem={item} />
           </div>
         </section>
       </main>

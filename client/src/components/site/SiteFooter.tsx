@@ -26,8 +26,10 @@ export function SiteFooter() {
           <div>
             <p className="footer-heading">Study</p>
             <div className="mt-4 space-y-2.5">
+              <Link href="/shop" className="footer-link">Book shop</Link>
               <Link href="/ai-lab" className="footer-link">AI study lab</Link>
               <Link href="/how-it-works" className="footer-link">How it works</Link>
+              {user ? <Link href="/account" className="footer-link">Your account</Link> : null}
               {user ? <Link href={workspaceHref} className="footer-link">{user.role === "admin" ? "Admin console" : "Your dashboard"}</Link> : <Link href="/signin" className="footer-link">Sign in</Link>}
             </div>
           </div>

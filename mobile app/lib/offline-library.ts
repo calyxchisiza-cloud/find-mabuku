@@ -3,6 +3,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import { Platform } from "react-native";
 
 import { MABUKU_BASE_URL, type CatalogItem } from "@/constants/mabuku";
+import * as Auth from "@/lib/_core/auth";
 import { recordError } from "@/lib/last-error";
 import { buildOfflineViewerHtml } from "@/lib/pdf-viewer-html";
 
@@ -60,9 +61,17 @@ async function removePath(uri: string): Promise<void> {
   }
 }
 
-function documentUrl(item: Pick<CatalogItem, "storageKey" | "sourceUrl">): string {
-  if (item.storageKey?.startsWith("public/")) return `${MABUKU_BASE_URL}/manus-storage/${item.storageKey}`;
+function documentUrl(item: Pick<CatalogItem, "itemType" | "id" | "storageKey" | "sourceUrl">): string {
+  // Hosted books go through the gated download route so the paid subscription
+  // is enforced; external links are opened from the browser instead.
+  if (item.storageKey?.startsWith("public/")) return `${MABUKU_BASE_URL}/api/library/${item.itemType}/${item.id}/download`;
   return item.sourceUrl ?? "";
+}
+
+function codedError(message: string, code: "auth_required" | "subscription_required") {
+  const error = new Error(message) as Error & { code?: string };
+  error.code = code;
+  return error;
 }
 
 function pdfFileName(item: Pick<CatalogItem, "itemType" | "id">): string {
@@ -229,6 +238,11 @@ export async function saveOffline(
   if (!offlineSupported()) throw new Error("Offline saving is only available in the app.");
   const url = documentUrl(item);
   if (!url) throw new Error("This item has no downloadable file.");
+  const hosted = Boolean(item.storageKey?.startsWith("public/"));
+  const token = hosted ? await Auth.getSessionToken() : null;
+  if (hosted && !token) {
+    throw codedError("Sign in and subscribe to download books.", "auth_required");
+  }
   const dir = rootDirUri();
   if (!dir) throw new Error("This device has no writable app storage.");
 
@@ -236,11 +250,24 @@ export async function saveOffline(
   const pdfUri = fileUri(pdfFileName(item));
   await removePath(pdfUri);
 
-  const download = FileSystem.createDownloadResumable(url, pdfUri, {}, (progress) => {
-    const total = progress.totalBytesExpectedToWrite;
-    if (onProgress && total > 0) onProgress(Math.min(0.95, progress.totalBytesWritten / total));
-  });
+  const download = FileSystem.createDownloadResumable(
+    url,
+    pdfUri,
+    token ? { headers: { Authorization: `Bearer ${token}` } } : {},
+    (progress) => {
+      const total = progress.totalBytesExpectedToWrite;
+      if (onProgress && total > 0) onProgress(Math.min(0.95, progress.totalBytesWritten / total));
+    },
+  );
   const result = await download.downloadAsync();
+  if (result?.status === 401) {
+    await removePath(pdfUri);
+    throw codedError("Sign in and subscribe to download books.", "auth_required");
+  }
+  if (result?.status === 402) {
+    await removePath(pdfUri);
+    throw codedError("Downloads need a Find Mabuku subscription.", "subscription_required");
+  }
   if (!result || (typeof result.status === "number" && (result.status < 200 || result.status >= 400))) {
     await removePath(pdfUri);
     throw new Error("The download did not complete. Check your connection and try again.");

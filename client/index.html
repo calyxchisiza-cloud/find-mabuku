@@ -24,13 +24,21 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/brand/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
     <title>Free Malawi Textbooks, Past Papers & Revision Notes — Find Mabuku</title>
-    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5613977576538286" crossorigin="anonymous"></script>
     <script>
-      // Monetag Multitag (zone 321051). Kept in the HTML source so Monetag's
-      // installer check finds it; skipped on signed-in dashboards and admin.
+      // Ads are skipped for workspace pages and for paying subscribers
+      // (server sets the fm_sub cookie). Kept in the HTML source so the
+      // Monetag installer check still finds its tag.
       (function () {
         var p = window.location.pathname;
         if (p.indexOf("/dashboard") === 0 || p.indexOf("/admin") === 0) return;
+        if (/(^|;\s*)fm_sub=1(;|$)/.test(document.cookie)) return;
+
+        var adsense = document.createElement("script");
+        adsense.async = true;
+        adsense.crossOrigin = "anonymous";
+        adsense.src = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5613977576538286";
+        document.head.appendChild(adsense);
+
         var s = document.createElement("script");
         s.id = "monetag-tag";
         s.src = "https://quge5.com/88/tag.min.js";

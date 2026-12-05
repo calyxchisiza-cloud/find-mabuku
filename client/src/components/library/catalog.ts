@@ -26,6 +26,27 @@ export const formSections: FormSection[] = [
   { id: "Form 4", label: "Form 4", blurb: "MSCE final year" },
 ];
 
+export type LevelId = "all" | "secondary" | "tertiary";
+
+export type Level = { id: LevelId; label: string; blurb: string };
+
+export const levels: Level[] = [
+  { id: "all", label: "All levels", blurb: "Secondary and tertiary" },
+  { id: "secondary", label: "Secondary school", blurb: "Form 1–4, JCE and MSCE" },
+  { id: "tertiary", label: "College & university", blurb: "Certificate, diploma and degree programmes" },
+];
+
+const TERTIARY_PATTERN = /universit|college|tertiary|diploma|degree|year\s*[1-6]/i;
+
+export function isTertiary(item: Pick<LibraryItem, "qualification" | "form">) {
+  return TERTIARY_PATTERN.test(`${item.qualification ?? ""} ${item.form}`);
+}
+
+export function levelMatches(item: Pick<LibraryItem, "qualification" | "form">, level: LevelId) {
+  if (level === "all") return true;
+  return level === "tertiary" ? isTertiary(item) : !isTertiary(item);
+}
+
 // Items are tagged with a single form or a range ("Forms 1–4"), so a Form 2
 // selection must also match range-tagged material.
 export function formMatches(itemForm: string, selected: string) {

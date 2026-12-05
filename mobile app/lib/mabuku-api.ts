@@ -123,6 +123,92 @@ export function readerUrl(item: Pick<CatalogItem, "storageKey" | "sourceUrl">) {
   return item.sourceUrl ?? "";
 }
 
+// Downloading (offline saving) is a paid feature: this hits the gated route
+// that checks the signed-in account and its subscription.
+export function downloadUrlFor(item: Pick<CatalogItem, "itemType" | "id" | "storageKey" | "sourceUrl">) {
+  if (item.storageKey?.startsWith("public/")) {
+    return `${MABUKU_BASE_URL}/api/library/${item.itemType}/${item.id}/download`;
+  }
+  return item.sourceUrl ?? "";
+}
+
+export type AccountAuthResult = {
+  token?: string;
+  user?: { id: number; name: string | null; email: string | null; role: string };
+  subscriptionActive?: boolean;
+  requiresConfirmation?: boolean;
+  message?: string;
+};
+
+async function authRequest(path: "signin" | "signup", body: Record<string, unknown>): Promise<AccountAuthResult> {
+  const response = await fetch(`${MABUKU_BASE_URL}/api/auth/${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = (await response.json().catch(() => ({}))) as AccountAuthResult & { error?: string };
+  if (!response.ok) throw new Error(data.error ?? "Sign-in could not be completed.");
+  if (data.token && data.user) {
+    await Auth.setSessionToken(data.token);
+    await Auth.setUserInfo({
+      id: data.user.id,
+      openId: String(data.user.id),
+      name: data.user.name,
+      email: data.user.email,
+      loginMethod: "supabase",
+      lastSignedIn: new Date(),
+    });
+  }
+  return data;
+}
+
+export function signInWithEmail(email: string, password: string) {
+  return authRequest("signin", { email, password });
+}
+
+export function signUpWithEmail(name: string, email: string, password: string) {
+  return authRequest("signup", { name, email, password });
+}
+
+export async function getAccountSummary() {
+  const [subscription, wallet] = await Promise.all([
+    trpc<{ active: boolean; daysLeft: number; priceMwk: number; currentPeriodEnd: string | null }>("subscription.status", "GET"),
+    trpc<{ balanceMwk: number; earnedMwk: number; spentMwk: number }>("wallet.summary", "GET"),
+  ]);
+  return { subscription, wallet };
+}
+
+export type MarketplaceListing = {
+  id: number;
+  title: string;
+  itemType: "book" | "pamphlet" | "paper" | "notes" | "other";
+  description: string | null;
+  form: string | null;
+  subject: string;
+  priceMwk: number;
+  sellerName: string;
+  purchaseCount: number;
+  purchased: boolean;
+  ownedByMe: boolean;
+  createdAt: string;
+};
+
+export async function getMarketplaceListings(): Promise<MarketplaceListing[]> {
+  return trpc<MarketplaceListing[]>("marketplace.list", "GET", {});
+}
+
+export function marketplaceCoverUrl(id: number) {
+  return `${MABUKU_BASE_URL}/api/market/${id}/cover`;
+}
+
+export function webAccountUrl(tab?: "wallet" | "subscription" | "selling") {
+  return `${MABUKU_BASE_URL}/account${tab ? `?tab=${tab}` : ""}`;
+}
+
+export function webShopUrl() {
+  return `${MABUKU_BASE_URL}/shop`;
+}
+
 export async function resolveDocumentUrl(url: string): Promise<string> {
   // /manus-storage answers with a 307 that carries no CORS header, so the WebView
   // cannot follow it. Native fetch can, and exposes the signed S3 URL instead.

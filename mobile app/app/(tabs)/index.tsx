@@ -5,7 +5,6 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 
 import { CATEGORY_LABELS, MabukuColors, type CatalogCategory } from "@/constants/mabuku";
 import { AvatarStrip, Heading, LogoLockup, MiniResourceRow, ReadingIllustration, Screen, StatChip, styles } from "@/components/mabuku";
-import { AdBanner } from "@/components/ads/AdBanner";
 import { getCatalog } from "@/lib/mabuku-api";
 
 export default function HomeScreen() {
@@ -27,8 +26,6 @@ export default function HomeScreen() {
     <View><View style={styles.sectionRow}><Text style={styles.sectionTitle}>Pick your next chapter</Text><Pressable onPress={() => router.push("/library")}><Text style={styles.sectionLink}>See all</Text></Pressable></View><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pillRail}>{(Object.keys(CATEGORY_LABELS) as CatalogCategory[]).map((category) => <Pressable key={category} onPress={() => router.push({ pathname: "/library", params: { category } })} style={styles.pill}><Text style={styles.pillText}>{CATEGORY_LABELS[category]}</Text></Pressable>)}</ScrollView></View>
 
     <View><View style={styles.sectionRow}><Text style={styles.sectionTitle}>On the shelf</Text><Pressable onPress={() => router.push("/library")}><Text style={styles.sectionLink}>Browse all</Text></Pressable></View>{catalogQuery.isLoading ? <Text style={styles.headingBody}>Loading the live Mabuku shelf…</Text> : null}{catalogQuery.isError ? <Text style={styles.headingBody}>The shelf is taking a moment. Pull back in a little while to try again.</Text> : null}{featured.map((item) => <MiniResourceRow key={item.key} item={item} onPress={() => router.push(`/book/${item.key.replace(":", "-")}`)} />)}{!catalogQuery.isLoading && !catalogQuery.isError && !featured.length ? <Text style={styles.headingBody}>No published resources are available right now.</Text> : null}</View>
-
-    <AdBanner style={{ marginTop: 4 }} />
 
     <View><Heading eyebrow="READING COMMUNITY" title="Different people. Shared progress." body="A calm place to find something useful and keep going." /><AvatarStrip /></View>
     <View><Heading eyebrow="SUBJECTS" title="Find your next answer." body="Browse what learners are opening most often." /><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pillRail} style={{ marginTop: 13 }}>{subjects.map(([subject, count]) => <Pressable key={subject} onPress={() => router.push({ pathname: "/library", params: { q: subject } })} style={[styles.pill, { backgroundColor: MabukuColors.mint, borderColor: MabukuColors.mint }]}><Text style={styles.pillText}>{subject} · {count}</Text></Pressable>)}</ScrollView></View>

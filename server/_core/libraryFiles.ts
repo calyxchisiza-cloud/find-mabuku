@@ -1,6 +1,7 @@
 import type { Express, Request } from "express";
 import { getPublishedItemFile, incrementItemCounter, recordLibraryEvent, type LibraryFileItemType } from "../db.js";
 import { storageRead } from "../storage.js";
+import { getSubscriptionStatus, subscriptionPriceMwk } from "../marketplace.js";
 import { sdk } from "./sdk.js";
 
 function parseTarget(req: Request): { itemType: LibraryFileItemType; id: number } | null {
@@ -87,6 +88,27 @@ export function registerLibraryFileRoutes(app: Express) {
       res.status(404).json({ error: "This document is not available." });
       return;
     }
+    let user = null;
+    try {
+      user = await sdk.authenticateRequest(req as Parameters<typeof sdk.authenticateRequest>[0]);
+    } catch {
+      user = null;
+    }
+    if (!user) {
+      res.status(401).json({ error: "Sign in to download books.", code: "auth_required" });
+      return;
+    }
+    if (user.role !== "admin") {
+      const subscription = await getSubscriptionStatus(user.id);
+      if (!subscription.active) {
+        res.status(402).json({
+          error: `Downloads need a Find Mabuku subscription — MK ${subscriptionPriceMwk().toLocaleString("en-US")} a month. It also removes ads.`,
+          code: "subscription_required",
+          priceMwk: subscriptionPriceMwk(),
+        });
+        return;
+      }
+    }
     try {
       const buffer = await storageRead(item.storageKey);
       const fileName = downloadName(item.title, item.storageKey);
@@ -96,7 +118,6 @@ export function registerLibraryFileRoutes(app: Express) {
       res.set("Cache-Control", "private, max-age=0");
       res.end(buffer);
       void (async () => {
-        const user = await sdk.authenticateRequest(req as Parameters<typeof sdk.authenticateRequest>[0]).catch(() => null);
         await incrementItemCounter(target.itemType, target.id, "download");
         await recordLibraryEvent({ userId: user?.id ?? null, itemType: target.itemType, itemId: target.id, kind: "download" });
       })().catch((error) => console.error("[LibraryFiles] counter failed:", error));

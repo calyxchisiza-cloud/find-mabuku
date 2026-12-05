@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { BookCard } from "./BookCard";
-import { categories, formMatches, searchHaystack, useLibraryCatalog, type CategoryId, type LibraryItem } from "./catalog";
+import { categories, formMatches, levels, levelMatches, searchHaystack, useLibraryCatalog, type CategoryId, type LevelId, type LibraryItem } from "./catalog";
 import { ReaderModal } from "./ReaderModal";
 import { ShareDialog } from "./ShareDialog";
 
@@ -17,13 +17,14 @@ const sortOptions = [
   { id: "title", label: "Title A–Z" },
 ] as const;
 
-export function LibraryBrowser({ initialQuery, initialCategory, initialForm, initialItem }: { initialQuery?: string; initialCategory?: CategoryId; initialForm?: string; initialItem?: string | null }) {
+export function LibraryBrowser({ initialQuery, initialCategory, initialForm, initialLevel, initialItem }: { initialQuery?: string; initialCategory?: CategoryId; initialForm?: string; initialLevel?: LevelId; initialItem?: string | null }) {
   const { user } = useAuth();
   const utils = trpc.useUtils();
   const [, navigate] = useLocation();
   const { items, isLoading, error } = useLibraryCatalog();
 
   const [category, setCategory] = useState<CategoryId>(initialCategory ?? "all");
+  const [level, setLevel] = useState<LevelId>(initialLevel ?? "secondary");
   const [form, setForm] = useState(initialForm ?? "All forms");
   const [subject, setSubject] = useState("All subjects");
   const [year, setYear] = useState("All years");
@@ -50,6 +51,10 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
   }, [initialCategory]);
 
   useEffect(() => {
+    setLevel(initialLevel ?? "secondary");
+  }, [initialLevel]);
+
+  useEffect(() => {
     setForm(initialForm ?? "All forms");
   }, [initialForm]);
 
@@ -64,9 +69,18 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
 
   useEffect(() => {
     setVisible(PAGE_SIZE);
-  }, [category, form, subject, year, query, sort]);
+  }, [category, level, form, subject, year, query, sort]);
 
-  const formOptions = useMemo(() => Array.from(new Set(["Form 1", "Form 2", "Form 3", "Form 4", ...items.map((item) => item.form).filter((value) => value && !/^Forms?\s+\d/i.test(value))])), [items]);
+  const formOptions = useMemo(() => {
+    const secondary = ["Form 1", "Form 2", "Form 3", "Form 4"];
+    const fromData = items
+      .map((item) => item.form)
+      .filter((value) => value && value !== "All levels" && !/^Forms?\s+\d/i.test(value) && !/^Years?\s+\d/i.test(value));
+    const yearForms = level === "secondary" ? [] : ["Year 1", "Year 2", "Year 3", "Year 4"];
+    const base = level === "tertiary" ? [] : secondary;
+    return Array.from(new Set([...base, ...yearForms, ...fromData]));
+  }, [items, level]);
+  const quickForms = level === "tertiary" ? ["Year 1", "Year 2", "Year 3", "Year 4"] : ["Form 1", "Form 2", "Form 3", "Form 4"];
   const subjectOptions = useMemo(() => Array.from(new Set(items.map((item) => item.subject).filter(Boolean))).sort(), [items]);
   const yearOptions = useMemo(() => Array.from(new Set(items.map((item) => item.year).filter((value): value is number => Number.isInteger(value) && Number(value) > 0))).sort((a, b) => b - a), [items]);
   const visibleCategories = useMemo(() => {
@@ -79,6 +93,7 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
     const needle = query.trim().toLowerCase();
     const rows = items.filter((item) => {
       if (category !== "all" && item.category !== category) return false;
+      if (!levelMatches(item, level)) return false;
       if (form !== "All forms" && !formMatches(item.form, form)) return false;
       if (subject !== "All subjects" && item.subject !== subject) return false;
       if (year !== "All years" && String(item.year) !== year) return false;
@@ -90,13 +105,14 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
       if (sort === "year") return (b.year ?? 0) - (a.year ?? 0);
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     });
-  }, [items, category, form, subject, year, query, sort]);
+  }, [items, category, level, form, subject, year, query, sort]);
 
   const selectedItem = selectedKey ? items.find((item) => item.key === selectedKey) ?? null : null;
-  const activeFilters = category !== "all" || form !== "All forms" || subject !== "All subjects" || year !== "All years" || query.trim().length > 0;
+  const activeFilters = category !== "all" || level !== "secondary" || form !== "All forms" || subject !== "All subjects" || year !== "All years" || query.trim().length > 0;
 
   const clearFilters = () => {
     setCategory("all");
+    setLevel("secondary");
     setForm("All forms");
     setSubject("All subjects");
     setYear("All years");
@@ -132,15 +148,29 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
       </div>
 
       <div className="mt-6 flex items-center gap-2 overflow-x-auto pb-1">
+        <span className="shrink-0 text-[11px] font-bold uppercase tracking-[.12em] text-muted">Level</span>
+        {levels.map((item) => (
+          <button
+            key={item.id}
+            onClick={() => { setLevel(item.id); setForm("All forms"); }}
+            className={`filter-chip ${level === item.id ? "active" : ""}`}
+            title={item.blurb}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-2 flex items-center gap-2 overflow-x-auto pb-1">
         {visibleCategories.map((item) => (
           <button key={item.id} onClick={() => setCategory(item.id)} className={`filter-chip ${category === item.id ? "active" : ""}`}>{item.label}</button>
         ))}
       </div>
 
       <div className="mt-2 flex items-center gap-2 overflow-x-auto pb-1">
-        <span className="shrink-0 text-[11px] font-bold uppercase tracking-[.12em] text-muted">Form</span>
-        {["All forms", "Form 1", "Form 2", "Form 3", "Form 4"].map((item) => (
-          <button key={item} onClick={() => setForm(item)} className={`filter-chip ${form === item ? "active" : ""}`}>{item === "All forms" ? "All forms" : item}</button>
+        <span className="shrink-0 text-[11px] font-bold uppercase tracking-[.12em] text-muted">{level === "tertiary" ? "Year" : "Form"}</span>
+        {["All forms", ...quickForms].map((item) => (
+          <button key={item} onClick={() => setForm(item)} className={`filter-chip ${form === item ? "active" : ""}`}>{item === "All forms" ? (level === "tertiary" ? "All years" : "All forms") : item}</button>
         ))}
       </div>
 

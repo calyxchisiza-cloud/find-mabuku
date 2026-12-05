@@ -1,11 +1,10 @@
 import "dotenv/config";
 import { access, mkdir, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { pdf } from "pdf-to-img";
 import { listPublishedPapers, listPublishedResources } from "../server/db";
-import { supabaseS3Client } from "../server/storage";
+import { storageRead } from "../server/storage";
 
 const force = process.argv.includes("--force");
 const outDir = path.join("client", "public", "covers");
@@ -16,13 +15,9 @@ type Job = { itemType: "paper" | "resource"; id: number; title: string; storageK
 
 const [paperRows, resourceRows] = await Promise.all([listPublishedPapers(), listPublishedResources()]);
 const jobs: Job[] = [
-  ...paperRows.map((row) => ({ itemType: "paper" as const, id: row.id, title: row.title, storageKey: row.storageKey! })),
-  ...resourceRows.map((row) => ({ itemType: "resource" as const, id: row.id, title: row.title, storageKey: row.storageKey! })),
+  ...paperRows.filter((row) => row.storageKey).map((row) => ({ itemType: "paper" as const, id: row.id, title: row.title, storageKey: row.storageKey! })),
+  ...resourceRows.filter((row) => row.storageKey).map((row) => ({ itemType: "resource" as const, id: row.id, title: row.title, storageKey: row.storageKey! })),
 ];
-
-const client = supabaseS3Client();
-const bucket = process.env.SUPABASE_S3_BUCKET;
-if (!client || !bucket) throw new Error("Supabase S3 is not configured");
 
 await mkdir(outDir, { recursive: true });
 
@@ -63,8 +58,7 @@ async function renderCover(job: Job) {
   }
 
   try {
-    const object = await client!.send(new GetObjectCommand({ Bucket: bucket, Key: job.storageKey }));
-    const bytes = Buffer.from(await object.Body!.transformToByteArray());
+    const bytes = await storageRead(job.storageKey);
     const doc = await pdf(bytes, { scale, format: "jpg" });
     try {
       const jpg = await doc.getPage(1);

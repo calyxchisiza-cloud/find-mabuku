@@ -1,0 +1,623 @@
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { getDb } from "./db.js";
+import { marketplaceListings, orders, payments, sellerProfiles, subscriptions, users, walletTransactions, wallets, withdrawals } from "../drizzle/schema.js";
+import {
+  MOMO_OPERATORS,
+  initiateMobileMoneyCharge,
+  initiateMobileMoneyPayout,
+  newChargeId,
+  verifyMobileMoneyCharge,
+  type ChargeState,
+  type OperatorKey,
+} from "./paychangu.js";
+
+type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+const COMMISSION_PERCENT = Number(process.env.MARKETPLACE_COMMISSION_PERCENT ?? 10);
+const SUBSCRIPTION_PRICE_MWK = Number(process.env.SUBSCRIPTION_PRICE_MWK ?? 5000);
+const SUBSCRIPTION_DAYS = 30;
+const MIN_TOPUP_MWK = 500;
+const MAX_TOPUP_MWK = 500_000;
+const MIN_WITHDRAWAL_MWK = 5_000;
+
+export function subscriptionPriceMwk() {
+  return SUBSCRIPTION_PRICE_MWK;
+}
+
+export function commissionFor(priceMwk: number) {
+  const percent = Number.isFinite(COMMISSION_PERCENT) ? Math.min(50, Math.max(0, COMMISSION_PERCENT)) : 10;
+  return Math.round((priceMwk * percent) / 100);
+}
+
+function dbOrThrow(db: Db | null): Db {
+  if (!db) throw new Error("The database is not available right now.");
+  return db;
+}
+
+async function ensureWallet(tx: Tx, userId: number) {
+  await tx.execute(sql`INSERT IGNORE INTO wallets (userId, balanceMwk) VALUES (${userId}, 0)`);
+  const [wallet] = await tx.select().from(wallets).where(eq(wallets.userId, userId)).for("update");
+  if (!wallet) throw new Error("Wallet could not be created.");
+  return wallet;
+}
+
+async function creditWallet(tx: Tx, userId: number, amountMwk: number, kind: "topup" | "sale" | "withdrawal_refund" | "adjustment", reference: string | null, note: string | null) {
+  const wallet = await ensureWallet(tx, userId);
+  const next = wallet.balanceMwk + amountMwk;
+  await tx.update(wallets).set({ balanceMwk: next }).where(eq(wallets.userId, userId));
+  await tx.insert(walletTransactions).values({ userId, kind, amountMwk, balanceAfterMwk: next, reference, note });
+  return next;
+}
+
+async function debitWallet(tx: Tx, userId: number, amountMwk: number, kind: "purchase" | "withdrawal" | "adjustment", reference: string | null, note: string | null) {
+  const wallet = await ensureWallet(tx, userId);
+  if (wallet.balanceMwk < amountMwk) {
+    const error = new Error("Your wallet balance is too low. Top up first.");
+    (error as Error & { code?: string }).code = "INSUFFICIENT_FUNDS";
+    throw error;
+  }
+  const next = wallet.balanceMwk - amountMwk;
+  await tx.update(wallets).set({ balanceMwk: next }).where(eq(wallets.userId, userId));
+  await tx.insert(walletTransactions).values({ userId, kind, amountMwk: -amountMwk, balanceAfterMwk: next, reference, note });
+  return next;
+}
+
+export async function getWalletSummary(userId: number) {
+  const db = dbOrThrow(await getDb());
+  const [wallet] = await db.select().from(wallets).where(eq(wallets.userId, userId));
+  const subscription = await getSubscriptionStatus(userId);
+  const [earned] = await db
+    .select({ total: sql<number>`coalesce(sum(${orders.sellerNetMwk}), 0)` })
+    .from(orders)
+    .where(and(eq(orders.sellerUserId, userId), eq(orders.status, "paid")));
+  const [spent] = await db
+    .select({ total: sql<number>`coalesce(sum(${orders.amountMwk}), 0)` })
+    .from(orders)
+    .where(and(eq(orders.buyerUserId, userId), eq(orders.status, "paid")));
+  return {
+    balanceMwk: wallet?.balanceMwk ?? 0,
+    earnedMwk: Number(earned?.total ?? 0),
+    spentMwk: Number(spent?.total ?? 0),
+    subscription,
+  };
+}
+
+export async function listWalletTransactions(userId: number) {
+  const db = dbOrThrow(await getDb());
+  return db
+    .select()
+    .from(walletTransactions)
+    .where(eq(walletTransactions.userId, userId))
+    .orderBy(desc(walletTransactions.createdAt))
+    .limit(60);
+}
+
+export async function getSubscriptionStatus(userId: number) {
+  const db = dbOrThrow(await getDb());
+  const [row] = await db.select().from(subscriptions).where(eq(subscriptions.userId, userId));
+  const end = row?.currentPeriodEnd ?? null;
+  const active = Boolean(end && end.getTime() > Date.now());
+  return {
+    active,
+    currentPeriodEnd: end,
+    daysLeft: active && end ? Math.max(1, Math.ceil((end.getTime() - Date.now()) / 86_400_000)) : 0,
+    priceMwk: SUBSCRIPTION_PRICE_MWK,
+  };
+}
+
+export async function listPublicListings(input: { userId?: number | null; subject?: string; itemType?: string; query?: string; limit?: number; offset?: number }) {
+  const db = dbOrThrow(await getDb());
+  const filters = [eq(marketplaceListings.status, "published")];
+  if (input.subject) filters.push(eq(marketplaceListings.subject, input.subject));
+  if (input.itemType && ["book", "pamphlet", "paper", "notes", "other"].includes(input.itemType)) {
+    filters.push(eq(marketplaceListings.itemType, input.itemType as "book" | "pamphlet" | "paper" | "notes" | "other"));
+  }
+  if (input.query) filters.push(sql`(${marketplaceListings.title} LIKE ${`%${input.query}%`} OR ${marketplaceListings.description} LIKE ${`%${input.query}%`})`);
+  const rows = await db
+    .select({
+      listing: marketplaceListings,
+      sellerName: users.name,
+    })
+    .from(marketplaceListings)
+    .leftJoin(users, eq(users.id, marketplaceListings.sellerUserId))
+    .where(and(...filters))
+    .orderBy(desc(marketplaceListings.createdAt))
+    .limit(Math.min(60, Math.max(1, input.limit ?? 30)))
+    .offset(Math.max(0, input.offset ?? 0));
+
+  const ids = rows.map((row) => row.listing.id);
+  const purchased = new Set<number>();
+  if (input.userId && ids.length) {
+    const bought = await db
+      .select({ listingId: orders.listingId })
+      .from(orders)
+      .where(and(eq(orders.buyerUserId, input.userId), eq(orders.status, "paid"), inArray(orders.listingId, ids)));
+    for (const row of bought) purchased.add(row.listingId);
+  }
+  return rows.map(({ listing, sellerName }) => ({
+    ...listing,
+    sellerName: sellerName ?? "Find Mabuku seller",
+    storageKey: undefined,
+    purchased: purchased.has(listing.id),
+    ownedByMe: input.userId === listing.sellerUserId,
+  }));
+}
+
+export async function getListingDetail(listingId: number, userId?: number | null) {
+  const db = dbOrThrow(await getDb());
+  const [row] = await db
+    .select({ listing: marketplaceListings, sellerName: users.name })
+    .from(marketplaceListings)
+    .leftJoin(users, eq(users.id, marketplaceListings.sellerUserId))
+    .where(eq(marketplaceListings.id, listingId));
+  if (!row) return null;
+  let purchased = false;
+  if (userId) {
+    const [order] = await db
+      .select({ id: orders.id })
+      .from(orders)
+      .where(and(eq(orders.buyerUserId, userId), eq(orders.listingId, listingId), eq(orders.status, "paid")));
+    purchased = Boolean(order);
+  }
+  return {
+    ...row.listing,
+    storageKey: undefined,
+    sellerName: row.sellerName ?? "Find Mabuku seller",
+    purchased,
+    ownedByMe: userId === row.listing.sellerUserId,
+  };
+}
+
+export async function listMyListings(userId: number) {
+  const db = dbOrThrow(await getDb());
+  return db
+    .select()
+    .from(marketplaceListings)
+    .where(eq(marketplaceListings.sellerUserId, userId))
+    .orderBy(desc(marketplaceListings.createdAt));
+}
+
+export async function saveSellerProfile(userId: number, input: { displayName: string; bio?: string | null; phone?: string | null; operator?: string | null; payoutPhone?: string | null }) {
+  const db = dbOrThrow(await getDb());
+  await db
+    .insert(sellerProfiles)
+    .values({
+      userId,
+      displayName: input.displayName.trim(),
+      bio: input.bio?.trim() || null,
+      phone: input.phone?.trim() || null,
+      payoutOperator: input.operator || null,
+      payoutPhone: input.payoutPhone?.trim() || null,
+    })
+    .onDuplicateKeyUpdate({
+      set: {
+        displayName: input.displayName.trim(),
+        bio: input.bio?.trim() || null,
+        phone: input.phone?.trim() || null,
+        payoutOperator: input.operator || null,
+        payoutPhone: input.payoutPhone?.trim() || null,
+      },
+    });
+  return getSellerProfile(userId);
+}
+
+export async function getSellerProfile(userId: number) {
+  const db = dbOrThrow(await getDb());
+  const [row] = await db.select().from(sellerProfiles).where(eq(sellerProfiles.userId, userId));
+  return row ?? null;
+}
+
+export async function createListing(input: {
+  sellerUserId: number;
+  title: string;
+  itemType: "book" | "pamphlet" | "paper" | "notes" | "other";
+  description?: string | null;
+  qualification?: string | null;
+  form?: string | null;
+  subject: string;
+  priceMwk: number;
+  storageKey: string;
+  coverStorageKey?: string | null;
+  fileName?: string | null;
+  mimeType: string;
+  rightsDeclaration: boolean;
+}) {
+  if (!input.rightsDeclaration) throw new Error("Confirm that you own the rights to sell this file.");
+  if (!Number.isInteger(input.priceMwk) || input.priceMwk < 500 || input.priceMwk > 200_000) {
+    throw new Error("Choose a price between MK 500 and MK 200,000.");
+  }
+  const db = dbOrThrow(await getDb());
+  const [result] = await db.insert(marketplaceListings).values({
+    sellerUserId: input.sellerUserId,
+    title: input.title.trim(),
+    itemType: input.itemType,
+    description: input.description?.trim() || null,
+    qualification: input.qualification?.trim() || null,
+    form: input.form?.trim() || null,
+    subject: input.subject.trim(),
+    priceMwk: input.priceMwk,
+    storageKey: input.storageKey,
+    coverStorageKey: input.coverStorageKey ?? null,
+    fileName: input.fileName ?? null,
+    mimeType: input.mimeType,
+    rightsDeclaration: true,
+    status: "published",
+  });
+  return { id: Number(result.insertId) };
+}
+
+export async function setListingStatus(userId: number, listingId: number, status: "published" | "unlisted") {
+  const db = dbOrThrow(await getDb());
+  const [row] = await db.select().from(marketplaceListings).where(eq(marketplaceListings.id, listingId));
+  if (!row || row.sellerUserId !== userId) throw new Error("That listing is not yours.");
+  await db.update(marketplaceListings).set({ status }).where(eq(marketplaceListings.id, listingId));
+  return { ok: true };
+}
+
+export async function purchaseListing(buyerUserId: number, listingId: number) {
+  const db = dbOrThrow(await getDb());
+  return db.transaction(async (tx) => {
+    const [listing] = await tx.select().from(marketplaceListings).where(eq(marketplaceListings.id, listingId)).for("update");
+    if (!listing || listing.status !== "published") throw new Error("This listing is no longer available.");
+    if (listing.sellerUserId === buyerUserId) throw new Error("You cannot buy your own listing.");
+
+    const [existing] = await tx
+      .select({ id: orders.id })
+      .from(orders)
+      .where(and(eq(orders.buyerUserId, buyerUserId), eq(orders.listingId, listingId), eq(orders.status, "paid")));
+    if (existing) return { orderId: existing.id, alreadyPurchased: true };
+
+    const commissionMwk = commissionFor(listing.priceMwk);
+    const sellerNetMwk = listing.priceMwk - commissionMwk;
+
+    await debitWallet(tx, buyerUserId, listing.priceMwk, "purchase", `listing:${listingId}`, listing.title);
+    await creditWallet(tx, listing.sellerUserId, sellerNetMwk, "sale", `listing:${listingId}`, `Sale: ${listing.title}`);
+
+    const [result] = await tx.insert(orders).values({
+      buyerUserId,
+      sellerUserId: listing.sellerUserId,
+      listingId,
+      amountMwk: listing.priceMwk,
+      commissionMwk,
+      sellerNetMwk,
+      status: "paid",
+    });
+    await tx
+      .update(marketplaceListings)
+      .set({ purchaseCount: sql`${marketplaceListings.purchaseCount} + 1` })
+      .where(eq(marketplaceListings.id, listingId));
+
+    return { orderId: Number(result.insertId), alreadyPurchased: false };
+  });
+}
+
+export async function hasPurchasedListing(userId: number, listingId: number) {
+  const db = dbOrThrow(await getDb());
+  const [order] = await db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(and(eq(orders.buyerUserId, userId), eq(orders.listingId, listingId), eq(orders.status, "paid")));
+  return Boolean(order);
+}
+
+export async function getListingFileAccess(listingId: number, userId: number, isAdmin: boolean) {
+  const db = dbOrThrow(await getDb());
+  const [listing] = await db.select().from(marketplaceListings).where(eq(marketplaceListings.id, listingId));
+  if (!listing || listing.status === "removed") return null;
+  if (isAdmin || listing.sellerUserId === userId) return listing;
+  const purchased = await hasPurchasedListing(userId, listingId);
+  return purchased ? listing : null;
+}
+
+async function createPayment(userId: number, purpose: "wallet_topup" | "subscription", amountMwk: number, operator: OperatorKey, phone: string) {
+  const db = dbOrThrow(await getDb());
+  const chargeId = newChargeId(purpose === "subscription" ? "FMS" : "FMT", userId);
+  await db.insert(payments).values({ userId, purpose, amountMwk, chargeId, operatorRef: operator, phone, status: "pending" });
+  return chargeId;
+}
+
+async function markPaymentPendingData(chargeId: string, state: ChargeState) {
+  const db = dbOrThrow(await getDb());
+  if (state.state === "pending") {
+    await db.update(payments).set({ providerRef: state.providerRef }).where(eq(payments.chargeId, chargeId));
+  }
+}
+
+async function finishFailedPayment(chargeId: string, message: string) {
+  const db = dbOrThrow(await getDb());
+  await db
+    .update(payments)
+    .set({ status: "failed", failureReason: message.slice(0, 250) })
+    .where(and(eq(payments.chargeId, chargeId), eq(payments.status, "pending")));
+}
+
+export async function settlePayment(chargeId: string, state: ChargeState) {
+  const db = dbOrThrow(await getDb());
+  return db.transaction(async (tx) => {
+    const [payment] = await tx.select().from(payments).where(eq(payments.chargeId, chargeId)).for("update");
+    if (!payment) return { settled: false, reason: "unknown-payment" as const };
+    if (payment.status === "success") return { settled: false, reason: "already-settled" as const };
+    if (state.state === "failed") {
+      await tx
+        .update(payments)
+        .set({ status: "failed", failureReason: state.message.slice(0, 250), providerRef: state.providerRef })
+        .where(eq(payments.id, payment.id));
+      return { settled: false, reason: "failed" as const };
+    }
+    if (state.state !== "success") {
+      await tx.update(payments).set({ providerRef: state.providerRef }).where(eq(payments.id, payment.id));
+      return { settled: false, reason: "pending" as const };
+    }
+
+    await tx
+      .update(payments)
+      .set({ status: "success", providerRef: state.providerRef, failureReason: null })
+      .where(eq(payments.id, payment.id));
+
+    if (payment.purpose === "wallet_topup") {
+      await creditWallet(tx, payment.userId, payment.amountMwk, "topup", `payment:${payment.id}`, "Wallet top-up");
+    } else {
+      const [sub] = await tx.select().from(subscriptions).where(eq(subscriptions.userId, payment.userId)).for("update");
+      const now = new Date();
+      const from = sub && sub.currentPeriodEnd.getTime() > now.getTime() ? sub.currentPeriodEnd : now;
+      const end = new Date(from.getTime() + SUBSCRIPTION_DAYS * 86_400_000);
+      if (sub) {
+        await tx.update(subscriptions).set({ currentPeriodEnd: end, lastPaymentId: payment.id }).where(eq(subscriptions.userId, payment.userId));
+      } else {
+        await tx.insert(subscriptions).values({ userId: payment.userId, currentPeriodEnd: end, lastPaymentId: payment.id });
+      }
+    }
+    return { settled: true, purpose: payment.purpose, userId: payment.userId, amountMwk: payment.amountMwk };
+  });
+}
+
+export async function startWalletTopup(user: { id: number; email?: string | null; name?: string | null }, input: { amountMwk: number; operator: OperatorKey; phone: string }) {
+  if (!Number.isInteger(input.amountMwk) || input.amountMwk < MIN_TOPUP_MWK || input.amountMwk > MAX_TOPUP_MWK) {
+    throw new Error(`Top-ups must be between MK ${MIN_TOPUP_MWK} and MK ${MAX_TOPUP_MWK}.`);
+  }
+  const chargeId = await createPayment(user.id, "wallet_topup", input.amountMwk, input.operator, input.phone);
+  try {
+    const state = await initiateMobileMoneyCharge({
+      chargeId,
+      amountMwk: input.amountMwk,
+      operator: input.operator,
+      phone: input.phone,
+      email: user.email,
+      name: user.name,
+    });
+    await markPaymentPendingData(chargeId, state);
+    if (state.state === "success") await settlePayment(chargeId, state);
+    if (state.state === "failed") await finishFailedPayment(chargeId, state.message);
+    return { chargeId, state: state.state, message: state.message, amountMwk: input.amountMwk };
+  } catch (error) {
+    await finishFailedPayment(chargeId, error instanceof Error ? error.message : "The payment could not be started.");
+    throw error;
+  }
+}
+
+export async function startSubscription(user: { id: number; email?: string | null; name?: string | null }, input: { operator: OperatorKey; phone: string }) {
+  const amountMwk = SUBSCRIPTION_PRICE_MWK;
+  const chargeId = await createPayment(user.id, "subscription", amountMwk, input.operator, input.phone);
+  try {
+    const state = await initiateMobileMoneyCharge({
+      chargeId,
+      amountMwk,
+      operator: input.operator,
+      phone: input.phone,
+      email: user.email,
+      name: user.name,
+    });
+    await markPaymentPendingData(chargeId, state);
+    if (state.state === "success") await settlePayment(chargeId, state);
+    if (state.state === "failed") await finishFailedPayment(chargeId, state.message);
+    return { chargeId, state: state.state, message: state.message, amountMwk };
+  } catch (error) {
+    await finishFailedPayment(chargeId, error instanceof Error ? error.message : "The payment could not be started.");
+    throw error;
+  }
+}
+
+export async function checkPayment(chargeId: string, userId: number) {
+  const db = dbOrThrow(await getDb());
+  const [payment] = await db.select().from(payments).where(eq(payments.chargeId, chargeId));
+  if (!payment || payment.userId !== userId) throw new Error("Payment not found.");
+  if (payment.status === "success" || payment.status === "failed") {
+    return { status: payment.status, message: payment.status === "success" ? "Payment received." : payment.failureReason ?? "Payment failed." };
+  }
+  const state = await verifyMobileMoneyCharge(chargeId);
+  await markPaymentPendingData(chargeId, state);
+  if (state.state !== "pending") await settlePayment(chargeId, state);
+  return { status: state.state, message: state.message };
+}
+
+export async function handleWebhookCharge(chargeId: string) {
+  const state = await verifyMobileMoneyCharge(chargeId);
+  return settlePayment(chargeId, state);
+}
+
+export async function requestWithdrawal(user: { id: number; email?: string | null; name?: string | null }, input: { amountMwk: number; operator: OperatorKey; phone: string }) {
+  if (!Number.isInteger(input.amountMwk) || input.amountMwk < MIN_WITHDRAWAL_MWK) {
+    throw new Error(`Withdrawals must be at least MK ${MIN_WITHDRAWAL_MWK}.`);
+  }
+  const db = dbOrThrow(await getDb());
+  return db.transaction(async (tx) => {
+    await debitWallet(tx, user.id, input.amountMwk, "withdrawal", null, "Withdrawal request");
+    const [result] = await tx.insert(withdrawals).values({
+      userId: user.id,
+      amountMwk: input.amountMwk,
+      operatorRef: input.operator,
+      phone: input.phone,
+      status: "requested",
+    });
+    return { id: Number(result.insertId), status: "requested" as const, amountMwk: input.amountMwk };
+  });
+}
+
+export async function listMyWithdrawals(userId: number) {
+  const db = dbOrThrow(await getDb());
+  return db.select().from(withdrawals).where(eq(withdrawals.userId, userId)).orderBy(desc(withdrawals.createdAt)).limit(30);
+}
+
+export async function approveWithdrawal(withdrawalId: number, adminId: number) {
+  const db = dbOrThrow(await getDb());
+  const [withdrawal] = await db.select().from(withdrawals).where(eq(withdrawals.id, withdrawalId));
+  if (!withdrawal) throw new Error("Withdrawal not found.");
+  if (withdrawal.status !== "requested") throw new Error("This withdrawal has already been handled.");
+  const [user] = await db.select().from(users).where(eq(users.id, withdrawal.userId));
+
+  await db.update(withdrawals).set({ status: "processing", processedBy: adminId }).where(eq(withdrawals.id, withdrawalId));
+
+  const chargeId = newChargeId("FMW", withdrawal.userId);
+  try {
+    const state = await initiateMobileMoneyPayout({
+      chargeId,
+      amountMwk: withdrawal.amountMwk,
+      operator: withdrawal.operatorRef as OperatorKey,
+      phone: withdrawal.phone,
+      email: user?.email,
+      name: user?.name,
+    });
+    if (state.state === "success") {
+      await db
+        .update(withdrawals)
+        .set({ status: "paid", chargeId, providerRef: state.providerRef, note: state.message.slice(0, 250) })
+        .where(eq(withdrawals.id, withdrawalId));
+      return { status: "paid" as const, message: state.message };
+    }
+    if (state.state === "pending") {
+      await db
+        .update(withdrawals)
+        .set({ status: "processing", chargeId, providerRef: state.providerRef, note: state.message.slice(0, 250) })
+        .where(eq(withdrawals.id, withdrawalId));
+      return { status: "processing" as const, message: state.message };
+    }
+    throw new Error(state.message || "The payout was rejected.");
+  } catch (error) {
+    await db.transaction(async (tx) => {
+      await creditWallet(tx, withdrawal.userId, withdrawal.amountMwk, "withdrawal_refund", `withdrawal:${withdrawalId}`, "Withdrawal refund");
+      await tx
+        .update(withdrawals)
+        .set({ status: "failed", note: (error instanceof Error ? error.message : "Payout failed").slice(0, 250) })
+        .where(eq(withdrawals.id, withdrawalId));
+    });
+    throw error;
+  }
+}
+
+export async function rejectWithdrawal(withdrawalId: number, adminId: number, note?: string) {
+  const db = dbOrThrow(await getDb());
+  const [withdrawal] = await db.select().from(withdrawals).where(eq(withdrawals.id, withdrawalId));
+  if (!withdrawal) throw new Error("Withdrawal not found.");
+  if (withdrawal.status !== "requested") throw new Error("This withdrawal has already been handled.");
+  await db.transaction(async (tx) => {
+    await creditWallet(tx, withdrawal.userId, withdrawal.amountMwk, "withdrawal_refund", `withdrawal:${withdrawalId}`, "Withdrawal rejected");
+    await tx
+      .update(withdrawals)
+      .set({ status: "rejected", processedBy: adminId, note: note?.slice(0, 250) ?? "Rejected by admin" })
+      .where(eq(withdrawals.id, withdrawalId));
+  });
+  return { status: "rejected" as const };
+}
+
+export async function adminMoneyOverview() {
+  const db = dbOrThrow(await getDb());
+  const [sales] = await db
+    .select({
+      gross: sql<number>`coalesce(sum(${orders.amountMwk}), 0)`,
+      commission: sql<number>`coalesce(sum(${orders.commissionMwk}), 0)`,
+      sellerNet: sql<number>`coalesce(sum(${orders.sellerNetMwk}), 0)`,
+      count: sql<number>`count(*)`,
+    })
+    .from(orders)
+    .where(eq(orders.status, "paid"));
+  const [subs] = await db
+    .select({ total: sql<number>`coalesce(sum(${payments.amountMwk}), 0)`, count: sql<number>`count(*)` })
+    .from(payments)
+    .where(and(eq(payments.purpose, "subscription"), eq(payments.status, "success")));
+  const [topups] = await db
+    .select({ total: sql<number>`coalesce(sum(${payments.amountMwk}), 0)`, count: sql<number>`count(*)` })
+    .from(payments)
+    .where(and(eq(payments.purpose, "wallet_topup"), eq(payments.status, "success")));
+  const [paidOut] = await db
+    .select({ total: sql<number>`coalesce(sum(${withdrawals.amountMwk}), 0)`, count: sql<number>`count(*)` })
+    .from(withdrawals)
+    .where(eq(withdrawals.status, "paid"));
+  const [pendingOut] = await db
+    .select({ total: sql<number>`coalesce(sum(${withdrawals.amountMwk}), 0)`, count: sql<number>`count(*)` })
+    .from(withdrawals)
+    .where(inArray(withdrawals.status, ["requested", "processing"]));
+  const [liability] = await db.select({ total: sql<number>`coalesce(sum(${wallets.balanceMwk}), 0)`, count: sql<number>`count(*)` }).from(wallets);
+  const [activeSubs] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(subscriptions)
+    .where(sql`${subscriptions.currentPeriodEnd} > NOW()`);
+
+  const recentOrders = await db
+    .select({
+      id: orders.id,
+      createdAt: orders.createdAt,
+      amountMwk: orders.amountMwk,
+      commissionMwk: orders.commissionMwk,
+      sellerNetMwk: orders.sellerNetMwk,
+      title: marketplaceListings.title,
+      buyerName: users.name,
+    })
+    .from(orders)
+    .leftJoin(marketplaceListings, eq(marketplaceListings.id, orders.listingId))
+    .leftJoin(users, eq(users.id, orders.buyerUserId))
+    .orderBy(desc(orders.createdAt))
+    .limit(20);
+  const recentPayments = await db
+    .select({ id: payments.id, purpose: payments.purpose, amountMwk: payments.amountMwk, status: payments.status, createdAt: payments.createdAt, name: users.name })
+    .from(payments)
+    .leftJoin(users, eq(users.id, payments.userId))
+    .orderBy(desc(payments.createdAt))
+    .limit(20);
+  const recentWithdrawals = await db
+    .select({ id: withdrawals.id, amountMwk: withdrawals.amountMwk, status: withdrawals.status, phone: withdrawals.phone, operator: withdrawals.operatorRef, createdAt: withdrawals.createdAt, name: users.name })
+    .from(withdrawals)
+    .leftJoin(users, eq(users.id, withdrawals.userId))
+    .orderBy(desc(withdrawals.createdAt))
+    .limit(30);
+
+  return {
+    marketplace: {
+      grossMwk: Number(sales?.gross ?? 0),
+      commissionMwk: Number(sales?.commission ?? 0),
+      sellerNetMwk: Number(sales?.sellerNet ?? 0),
+      orderCount: Number(sales?.count ?? 0),
+    },
+    subscriptions: { revenueMwk: Number(subs?.total ?? 0), count: Number(subs?.count ?? 0), active: Number(activeSubs?.count ?? 0) },
+    topups: { totalMwk: Number(topups?.total ?? 0), count: Number(topups?.count ?? 0) },
+    withdrawals: { paidMwk: Number(paidOut?.total ?? 0), paidCount: Number(paidOut?.count ?? 0), pendingMwk: Number(pendingOut?.total ?? 0), pendingCount: Number(pendingOut?.count ?? 0) },
+    walletLiability: { totalMwk: Number(liability?.total ?? 0), accounts: Number(liability?.count ?? 0) },
+    recentOrders,
+    recentPayments,
+    recentWithdrawals,
+    operators: Object.entries(MOMO_OPERATORS).map(([key, value]) => ({ key, label: value.label })),
+  };
+}
+
+export async function adminRemoveListing(listingId: number, adminId: number) {
+  const db = dbOrThrow(await getDb());
+  const [listing] = await db.select().from(marketplaceListings).where(eq(marketplaceListings.id, listingId));
+  if (!listing) throw new Error("Listing not found.");
+  await db.update(marketplaceListings).set({ status: "removed" }).where(eq(marketplaceListings.id, listingId));
+  console.log(`[marketplace] admin ${adminId} removed listing ${listingId}`);
+  return { ok: true };
+}
+
+export async function adminListAllListings() {
+  const db = dbOrThrow(await getDb());
+  return db
+    .select({ listing: marketplaceListings, sellerName: users.name })
+    .from(marketplaceListings)
+    .leftJoin(users, eq(users.id, marketplaceListings.sellerUserId))
+    .orderBy(desc(marketplaceListings.createdAt))
+    .limit(100);
+}
+
+export function operatorLabel(operator: string) {
+  return MOMO_OPERATORS[operator as OperatorKey]?.label ?? operator;
+}

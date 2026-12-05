@@ -1,4 +1,4 @@
-import { int, mysqlEnum, mysqlTable, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/mysql-core";
+import { boolean, index, int, mysqlEnum, mysqlTable, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/mysql-core";
 
 export const users = mysqlTable("users", {
   id: int("id").autoincrement().primaryKey(),
@@ -150,6 +150,105 @@ export const aiRuns = mysqlTable("aiRuns", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
+export const sellerProfiles = mysqlTable("sellerProfiles", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull().unique(),
+  displayName: varchar("displayName", { length: 120 }).notNull(),
+  bio: varchar("bio", { length: 500 }),
+  phone: varchar("phone", { length: 32 }),
+  payoutOperator: varchar("payoutOperator", { length: 64 }),
+  payoutPhone: varchar("payoutPhone", { length: 32 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export const marketplaceListings = mysqlTable("marketplaceListings", {
+  id: int("id").autoincrement().primaryKey(),
+  sellerUserId: int("sellerUserId").notNull(),
+  title: varchar("title", { length: 255 }).notNull(),
+  itemType: mysqlEnum("itemType", ["book", "pamphlet", "paper", "notes", "other"]).notNull(),
+  description: text("description"),
+  qualification: varchar("qualification", { length: 120 }),
+  form: varchar("form", { length: 32 }),
+  subject: varchar("subject", { length: 120 }).notNull(),
+  priceMwk: int("priceMwk").notNull(),
+  storageKey: varchar("storageKey", { length: 512 }).notNull(),
+  coverStorageKey: varchar("coverStorageKey", { length: 512 }),
+  fileName: varchar("fileName", { length: 255 }),
+  mimeType: varchar("mimeType", { length: 100 }).notNull().default("application/pdf"),
+  rightsDeclaration: boolean("rightsDeclaration").notNull().default(false),
+  status: mysqlEnum("status", ["published", "unlisted", "removed"]).notNull().default("published"),
+  purchaseCount: int("purchaseCount").notNull().default(0),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => [index("marketplaceListings_seller").on(table.sellerUserId), index("marketplaceListings_status").on(table.status)]);
+
+export const orders = mysqlTable("orders", {
+  id: int("id").autoincrement().primaryKey(),
+  buyerUserId: int("buyerUserId").notNull(),
+  sellerUserId: int("sellerUserId").notNull(),
+  listingId: int("listingId").notNull(),
+  amountMwk: int("amountMwk").notNull(),
+  commissionMwk: int("commissionMwk").notNull(),
+  sellerNetMwk: int("sellerNetMwk").notNull(),
+  status: mysqlEnum("status", ["paid", "refunded"]).notNull().default("paid"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [uniqueIndex("orders_buyer_listing").on(table.buyerUserId, table.listingId), index("orders_seller").on(table.sellerUserId)]);
+
+export const wallets = mysqlTable("wallets", {
+  userId: int("userId").primaryKey(),
+  balanceMwk: int("balanceMwk").notNull().default(0),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export const walletTransactions = mysqlTable("walletTransactions", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  kind: mysqlEnum("kind", ["topup", "purchase", "sale", "withdrawal", "withdrawal_refund", "adjustment"]).notNull(),
+  amountMwk: int("amountMwk").notNull(),
+  balanceAfterMwk: int("balanceAfterMwk").notNull(),
+  reference: varchar("reference", { length: 128 }),
+  note: varchar("note", { length: 255 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [index("walletTransactions_user").on(table.userId, table.createdAt)]);
+
+export const payments = mysqlTable("payments", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  purpose: mysqlEnum("purpose", ["wallet_topup", "subscription"]).notNull(),
+  amountMwk: int("amountMwk").notNull(),
+  chargeId: varchar("chargeId", { length: 64 }).notNull().unique(),
+  providerRef: varchar("providerRef", { length: 64 }),
+  operatorRef: varchar("operatorRef", { length: 64 }),
+  phone: varchar("phone", { length: 32 }),
+  status: mysqlEnum("status", ["pending", "success", "failed"]).notNull().default("pending"),
+  failureReason: varchar("failureReason", { length: 255 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => [index("payments_user").on(table.userId, table.createdAt)]);
+
+export const subscriptions = mysqlTable("subscriptions", {
+  userId: int("userId").primaryKey(),
+  currentPeriodEnd: timestamp("currentPeriodEnd").notNull(),
+  lastPaymentId: int("lastPaymentId"),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export const withdrawals = mysqlTable("withdrawals", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  amountMwk: int("amountMwk").notNull(),
+  operatorRef: varchar("operatorRef", { length: 64 }).notNull(),
+  phone: varchar("phone", { length: 32 }).notNull(),
+  status: mysqlEnum("status", ["requested", "processing", "paid", "rejected", "failed"]).notNull().default("requested"),
+  chargeId: varchar("chargeId", { length: 64 }),
+  providerRef: varchar("providerRef", { length: 64 }),
+  note: varchar("note", { length: 255 }),
+  processedBy: int("processedBy"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => [index("withdrawals_user").on(table.userId, table.createdAt), index("withdrawals_status").on(table.status)]);
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Paper = typeof papers.$inferSelect;
@@ -168,3 +267,11 @@ export type LibraryEvent = typeof libraryEvents.$inferSelect;
 export type ReadingProgress = typeof readingProgress.$inferSelect;
 export type SavedAiWork = typeof savedAiWork.$inferSelect;
 export type InsertSavedAiWork = typeof savedAiWork.$inferInsert;
+export type SellerProfile = typeof sellerProfiles.$inferSelect;
+export type MarketplaceListing = typeof marketplaceListings.$inferSelect;
+export type Order = typeof orders.$inferSelect;
+export type Wallet = typeof wallets.$inferSelect;
+export type WalletTransaction = typeof walletTransactions.$inferSelect;
+export type Payment = typeof payments.$inferSelect;
+export type Subscription = typeof subscriptions.$inferSelect;
+export type Withdrawal = typeof withdrawals.$inferSelect;

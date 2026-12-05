@@ -78,7 +78,17 @@ export async function listPublishedPapers() {
 export async function listPublishedResources() {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(educationalResources).where(and(eq(educationalResources.status, "published"), inArray(educationalResources.rightsStatus, [...PUBLIC_RIGHTS_STATUSES]), isNotNull(educationalResources.storageKey))).orderBy(desc(educationalResources.createdAt));
+  // Only hosted files are public: catalogue entries without a copy we serve
+  // are not shown at all.
+  return db
+    .select()
+    .from(educationalResources)
+    .where(and(
+      eq(educationalResources.status, "published"),
+      inArray(educationalResources.rightsStatus, [...PUBLIC_RIGHTS_STATUSES]),
+      isNotNull(educationalResources.storageKey),
+    ))
+    .orderBy(desc(educationalResources.createdAt));
 }
 
 export async function listAllPapers() {
@@ -110,7 +120,7 @@ export async function setResourceStatus(id: number, status: "draft" | "published
   const rows = await db.select().from(educationalResources).where(eq(educationalResources.id, id)).limit(1);
   const item = rows[0];
   if (!item) throw new Error("Resource not found");
-  if (status === "published" && !item.storageKey) throw new Error("Add a hosted file before publishing this resource.");
+  if (status === "published" && !item.storageKey) throw new Error("Upload and host the file before publishing this resource.");
   await db.update(educationalResources).set({ status }).where(eq(educationalResources.id, id));
   return { ...item, status };
 }
@@ -594,7 +604,7 @@ export async function updateResourceRecord(id: number, patch: ResourceEditable) 
   const rows = await db.select().from(educationalResources).where(eq(educationalResources.id, id)).limit(1);
   const item = rows[0];
   if (!item) throw new Error("Resource not found");
-  if ((patch.status ?? item.status) === "published" && !item.storageKey) throw new Error("Add a hosted file before publishing this resource.");
+  if ((patch.status ?? item.status) === "published" && !item.storageKey) throw new Error("Upload and host the file before publishing this resource.");
   await db.update(educationalResources).set(compact(patch)).where(eq(educationalResources.id, id));
   return { ...item, ...patch };
 }

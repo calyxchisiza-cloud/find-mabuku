@@ -16,6 +16,8 @@ import SignInPage from "./pages/SignIn";
 
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Admin = lazy(() => import("./pages/Admin"));
+const Shop = lazy(() => import("./pages/Shop"));
+const Account = lazy(() => import("./pages/Account"));
 
 function Router() {
   return (
@@ -26,7 +28,9 @@ function Router() {
         <Route path="/ai-lab" component={AiLabPage} />
         <Route path="/how-it-works" component={HowItWorksPage} />
         <Route path="/privacy" component={PrivacyPage} />
+        <Route path="/shop" component={Shop} />
         <Route path="/signin" component={SignInPage} />
+        <Route path="/account" component={Account} />
         <Route path="/dashboard" component={Dashboard} />
         <Route path="/admin" component={Admin} />
         <Route path="/404" component={NotFound} />

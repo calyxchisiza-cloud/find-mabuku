@@ -10,9 +10,27 @@ import { systemRouter } from "./_core/systemRouter.js";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc.js";
 import { createEducationalResource, createPaper, createResourceSubmission, createSubmission, deletePaperRecord, deleteResourceRecord, deleteSavedAiWork, getAdminAnalytics, getPaperSubmission, getPublishedItemFile, getResourceSubmission, getUserDashboard, incrementItemCounter, listAllPapers, listAllResources, listBackups, listMyUploads, listPublishedPapers, listPublishedResources, listResourceSubmissions, listSavedAiWork, listSavedItemKeys, listSavedLibrary, listSubmissions, listUsersWithStats, moderateResourceSubmission, moderateSubmission, recordAiRun, recordLibraryEvent, saveAiWorkToLibrary, saveReadingProgress, setPaperStatus, setResourceStatus, setUserRole, toggleSavedItem, updatePaperRecord, updateResourceRecord, updateUserProfile } from "./db.js";
 import { storageGetSignedUrl, storagePutPrivate, storagePutPublic } from "./storage.js";
+import { adminListAllListings, adminMoneyOverview, adminRemoveListing, approveWithdrawal, checkPayment, createListing, getListingDetail, getSellerProfile, getSubscriptionStatus, getWalletSummary, listMyListings, listMyWithdrawals, listPublicListings, listWalletTransactions, purchaseListing, rejectWithdrawal, requestWithdrawal, saveSellerProfile, setListingStatus, startSubscription, startWalletTopup, subscriptionPriceMwk } from "./marketplace.js";
 
 const paperTypeSchema = z.enum(["question_paper", "answer_key", "marking_scheme", "mock_paper", "study_notes"]);
 const qualificationSchema = z.string().min(1).max(120);
+const momoOperatorSchema = z.enum(["airtel", "tnm", "chango"]);
+const mwkPhoneSchema = z.string().min(9).max(16);
+
+function assertNotAdmin(user: { role: string }) {
+  if (user.role === "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Admin accounts cannot buy, sell, top up, withdraw or subscribe. Use a normal account for those actions." });
+}
+
+function decodeBase64File(value: string, maxBytes: number, label: string) {
+  const buffer = Buffer.from(value, "base64");
+  if (buffer.length === 0) throw new TRPCError({ code: "BAD_REQUEST", message: `Add a ${label}.` });
+  if (buffer.length > maxBytes) throw new TRPCError({ code: "PAYLOAD_TOO_LARGE", message: `The ${label} must be ${Math.round(maxBytes / 1024 / 1024)} MB or smaller.` });
+  return buffer;
+}
+
+function safeFileName(name: string, fallback: string) {
+  return name.replace(/[^a-zA-Z0-9._-]/g, "-").slice(-180) || fallback;
+}
 
 const studyPackSchema = {
   name: "study_pack",
@@ -101,6 +119,7 @@ export const appRouter = router({
     logout: publicProcedure.mutation(({ ctx }) => {
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
+      ctx.res.clearCookie("fm_sub", { path: "/" });
       return { success: true } as const;
     }),
   }),
@@ -285,8 +304,146 @@ export const appRouter = router({
     }),
   }),
 
+  marketplace: router({
+    list: publicProcedure.input(z.object({
+      subject: z.string().max(120).optional(),
+      itemType: z.enum(["book", "pamphlet", "paper", "notes", "other"]).optional(),
+      query: z.string().max(120).optional(),
+      limit: z.number().int().min(1).max(60).optional(),
+      offset: z.number().int().min(0).max(5000).optional(),
+    }).optional()).query(({ input, ctx }) => listPublicListings({ ...(input ?? {}), userId: ctx.user?.id ?? null })),
+    detail: publicProcedure.input(z.object({ id: z.number().int().positive() })).query(async ({ input, ctx }) => {
+      const listing = await getListingDetail(input.id, ctx.user?.id ?? null);
+      if (!listing) throw new TRPCError({ code: "NOT_FOUND", message: "This listing does not exist." });
+      return listing;
+    }),
+    sellerProfile: protectedProcedure.query(({ ctx }) => getSellerProfile(ctx.user.id)),
+    saveSellerProfile: protectedProcedure.input(z.object({
+      displayName: z.string().min(2).max(120),
+      bio: z.string().max(500).optional(),
+      phone: mwkPhoneSchema.optional(),
+      operator: momoOperatorSchema.optional(),
+      payoutPhone: mwkPhoneSchema.optional(),
+    })).mutation(({ input, ctx }) => {
+      assertNotAdmin(ctx.user);
+      return saveSellerProfile(ctx.user.id, input);
+    }),
+    create: protectedProcedure.input(z.object({
+      title: z.string().min(3).max(255),
+      itemType: z.enum(["book", "pamphlet", "paper", "notes", "other"]),
+      description: z.string().max(5000).optional(),
+      qualification: z.string().max(120).optional(),
+      form: z.string().max(32).optional(),
+      subject: z.string().min(2).max(120),
+      priceMwk: z.number().int().min(500).max(200_000),
+      rightsConfirmed: z.literal(true),
+      fileName: z.string().max(255),
+      fileBase64: z.string().max(45_000_000),
+      coverBase64: z.string().max(4_000_000).optional(),
+    })).mutation(async ({ input, ctx }) => {
+      assertNotAdmin(ctx.user);
+      const pdf = decodeBase64File(input.fileBase64, 30 * 1024 * 1024, "PDF file");
+      if (pdf.subarray(0, 5).toString("utf8") !== "%PDF-") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Only PDF files can be sold right now." });
+      }
+      await assertStorageHeadroom(pdf.length);
+      const profile = await getSellerProfile(ctx.user.id);
+      if (!profile) await saveSellerProfile(ctx.user.id, { displayName: ctx.user.name?.trim() || "Find Mabuku seller" });
+
+      const stored = await storagePutPrivate(
+        `market/${ctx.user.id}/${Date.now()}-${safeFileName(input.fileName, "listing.pdf")}`,
+        pdf,
+        "application/pdf",
+      );
+      let coverStorageKey: string | null = null;
+      if (input.coverBase64) {
+        const match = /^data:(image\/(?:jpeg|png));base64,(.+)$/s.exec(input.coverBase64);
+        if (!match) throw new TRPCError({ code: "BAD_REQUEST", message: "Cover images must be JPG or PNG." });
+        const cover = decodeBase64File(match[2], 2 * 1024 * 1024, "cover image");
+        const extension = match[1] === "image/png" ? "png" : "jpg";
+        const storedCover = await storagePutPublic(`market-covers/${ctx.user.id}-${Date.now()}.${extension}`, cover, match[1]);
+        coverStorageKey = storedCover.key;
+      }
+      return createListing({
+        sellerUserId: ctx.user.id,
+        title: input.title,
+        itemType: input.itemType,
+        description: input.description,
+        qualification: input.qualification,
+        form: input.form,
+        subject: input.subject,
+        priceMwk: input.priceMwk,
+        storageKey: stored.key,
+        coverStorageKey,
+        fileName: input.fileName,
+        mimeType: "application/pdf",
+        rightsDeclaration: input.rightsConfirmed,
+      });
+    }),
+    purchase: protectedProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ input, ctx }) => {
+      assertNotAdmin(ctx.user);
+      try {
+        return await purchaseListing(ctx.user.id, input.id);
+      } catch (error) {
+        if ((error as { code?: string }).code === "INSUFFICIENT_FUNDS") {
+          throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Your wallet balance is too low. Top up your wallet first." });
+        }
+        throw error;
+      }
+    }),
+    mine: protectedProcedure.query(async ({ ctx }) => {
+      const [listings, profile] = await Promise.all([listMyListings(ctx.user.id), getSellerProfile(ctx.user.id)]);
+      return { listings, profile };
+    }),
+    setStatus: protectedProcedure.input(z.object({ id: z.number().int().positive(), status: z.enum(["published", "unlisted"]) })).mutation(({ input, ctx }) => {
+      assertNotAdmin(ctx.user);
+      return setListingStatus(ctx.user.id, input.id, input.status);
+    }),
+  }),
+
+  wallet: router({
+    summary: protectedProcedure.query(({ ctx }) => getWalletSummary(ctx.user.id)),
+    transactions: protectedProcedure.query(({ ctx }) => listWalletTransactions(ctx.user.id)),
+    topup: protectedProcedure.input(z.object({ amountMwk: z.number().int().min(500).max(500_000), operator: momoOperatorSchema, phone: mwkPhoneSchema })).mutation(({ input, ctx }) => {
+      assertNotAdmin(ctx.user);
+      return startWalletTopup(ctx.user, input);
+    }),
+    paymentStatus: protectedProcedure.input(z.object({ chargeId: z.string().min(4).max(64) })).query(async ({ input, ctx }) => {
+      const payment = await checkPayment(input.chargeId, ctx.user.id);
+      const wallet = await getWalletSummary(ctx.user.id);
+      return { payment, wallet };
+    }),
+    withdraw: protectedProcedure.input(z.object({ amountMwk: z.number().int().min(5000).max(500_000), operator: momoOperatorSchema, phone: mwkPhoneSchema })).mutation(({ input, ctx }) => {
+      assertNotAdmin(ctx.user);
+      return requestWithdrawal(ctx.user, input);
+    }),
+    withdrawals: protectedProcedure.query(({ ctx }) => listMyWithdrawals(ctx.user.id)),
+  }),
+
+  subscription: router({
+    status: protectedProcedure.query(({ ctx }) => getSubscriptionStatus(ctx.user.id)),
+    start: protectedProcedure.input(z.object({ operator: momoOperatorSchema, phone: mwkPhoneSchema })).mutation(({ input, ctx }) => {
+      assertNotAdmin(ctx.user);
+      return startSubscription(ctx.user, input);
+    }),
+    paymentStatus: protectedProcedure.input(z.object({ chargeId: z.string().min(4).max(64) })).query(async ({ input, ctx }) => {
+      const payment = await checkPayment(input.chargeId, ctx.user.id);
+      const status = await getSubscriptionStatus(ctx.user.id);
+      return { payment, subscription: status, priceMwk: subscriptionPriceMwk() };
+    }),
+  }),
+
   admin: router({
     analytics: adminProcedure.query(() => getAdminAnalytics()),
+    money: adminProcedure.query(() => adminMoneyOverview()),
+    withdrawals: router({
+      approve: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ input, ctx }) => approveWithdrawal(input.id, ctx.user.id)),
+      reject: adminProcedure.input(z.object({ id: z.number().int().positive(), note: z.string().max(250).optional() })).mutation(({ input, ctx }) => rejectWithdrawal(input.id, ctx.user.id, input.note)),
+    }),
+    listings: router({
+      list: adminProcedure.query(() => adminListAllListings()),
+      remove: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ input, ctx }) => adminRemoveListing(input.id, ctx.user.id)),
+    }),
     users: router({
       list: adminProcedure.query(() => listUsersWithStats()),
       setRole: adminProcedure.input(z.object({ id: z.number().int().positive(), role: z.enum(["user", "admin"]) })).mutation(({ input }) => setUserRole(input.id, input.role)),

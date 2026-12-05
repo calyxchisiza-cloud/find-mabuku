@@ -8,7 +8,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { MabukuColors } from "@/constants/mabuku";
 import { CoverArt, Screen, styles } from "@/components/mabuku";
-import { getCatalog, parseItemKey, readerUrl, resolveDocumentUrl, keyFor, toggleSaved } from "@/lib/mabuku-api";
+import { getCatalog, parseItemKey, readerUrl, resolveDocumentUrl, keyFor, toggleSaved, webAccountUrl } from "@/lib/mabuku-api";
 import { ensureOfflineViewer, getOfflineEntries } from "@/lib/offline-library";
 import { buildPdfViewerHtml } from "@/lib/pdf-viewer-html";
 
@@ -75,8 +75,21 @@ export default function ReaderScreen() {
     try {
       const next = await toggleSaved(item);
       applySavedState(next);
-    } catch {
-      Alert.alert("Couldn't save this book", "The download didn't finish. Check your connection and try again.");
+    } catch (error) {
+      const code = (error as { code?: string } | null)?.code;
+      if (code === "auth_required") {
+        Alert.alert("Sign in to download", "Create a free account in the app, then subscribe on the website to download books.", [
+          { text: "Not now", style: "cancel" },
+          { text: "Sign in", onPress: () => router.push("/sign-in") },
+        ]);
+      } else if (code === "subscription_required") {
+        Alert.alert("Subscription needed", "Downloads cost MK 5,000 a month and include ad-free reading. Subscribe on the website, then come back.", [
+          { text: "Not now", style: "cancel" },
+          { text: "Subscribe on web", onPress: () => void Linking.openURL(webAccountUrl("subscription")) },
+        ]);
+      } else {
+        Alert.alert("Couldn't save this book", "The download didn't finish. Check your connection and try again.");
+      }
     } finally {
       setSaving(false);
     }
