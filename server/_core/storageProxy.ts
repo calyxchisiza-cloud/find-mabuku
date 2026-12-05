@@ -1,4 +1,5 @@
 import type { Express } from "express";
+import { findPublishedSourceForStorageKey } from "../db.js";
 import { localStoragePath, storageDriver, storageGetSignedUrl } from "../storage.js";
 
 export function isStorageGatewayKeyAllowed(rawKey: string, modeRaw: string | undefined): boolean {
@@ -53,6 +54,16 @@ export function registerStorageProxy(app: Express) {
       res.redirect(307, url);
     } catch (err) {
       console.error("[StorageProxy] failed:", err);
+      try {
+        const fallback = await findPublishedSourceForStorageKey(key);
+        if (fallback?.sourceUrl && /^https?:\/\//i.test(fallback.sourceUrl)) {
+          res.set("Cache-Control", "no-store");
+          res.redirect(302, fallback.sourceUrl);
+          return;
+        }
+      } catch (lookupError) {
+        console.error("[StorageProxy] source fallback failed:", lookupError);
+      }
       res.status(502).send("Storage proxy error");
     }
   });

@@ -139,17 +139,17 @@ export default function ReaderScreen() {
     };
   }, [url, reloadNonce, offlineEntry?.key]);
 
-  async function openExternalDocument() {
-    if (!url) return;
+  async function openExternalDocument(target = url) {
+    if (!target) return;
     if (typeof WebBrowser.openBrowserAsync === "function") {
       try {
-        await WebBrowser.openBrowserAsync(url);
+        await WebBrowser.openBrowserAsync(target);
         return;
       } catch {
         // Fall through to Linking below.
       }
     }
-    if (await Linking.canOpenURL(url)) await Linking.openURL(url);
+    if (await Linking.canOpenURL(target)) await Linking.openURL(target);
   }
 
   function retry() {
@@ -168,9 +168,19 @@ export default function ReaderScreen() {
           <Pressable onPress={retry} style={{ backgroundColor: MabukuColors.primary, borderRadius: 14, paddingHorizontal: 20, paddingVertical: 13 }}>
             <Text style={{ color: MabukuColors.paper, fontWeight: "900" }}>Try again</Text>
           </Pressable>
+          {!offlineEntry && item?.sourceUrl ? (
+            <>
+              <Pressable onPress={() => void openExternalDocument(item.sourceUrl ?? undefined)} style={{ backgroundColor: MabukuColors.card, borderWidth: 1, borderColor: MabukuColors.border, borderRadius: 14, paddingHorizontal: 20, paddingVertical: 13 }}>
+                <Text style={{ color: MabukuColors.ink, fontWeight: "900" }}>Read on the publisher's site</Text>
+              </Pressable>
+              <Text style={{ color: MabukuColors.muted, fontSize: 12, textAlign: "center", lineHeight: 17 }}>
+                The in-app copy is unavailable right now. The publisher's free copy opens in your browser.
+              </Text>
+            </>
+          ) : null}
           {!offlineEntry ? (
             <Pressable onPress={() => void openExternalDocument()} style={{ padding: 4 }}>
-              <Text style={{ color: MabukuColors.muted, fontSize: 12, fontWeight: "800" }}>Open in browser instead</Text>
+              <Text style={{ color: MabukuColors.muted, fontSize: 12, fontWeight: "800" }}>Open the hosted copy in a browser</Text>
             </Pressable>
           ) : null}
         </View>

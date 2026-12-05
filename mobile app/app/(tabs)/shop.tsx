@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
-import { ActivityIndicator, Linking, Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 
 import { MabukuColors } from "@/constants/mabuku";
 import { LogoLockup, Screen, styles } from "@/components/mabuku";
@@ -39,13 +39,17 @@ export default function ShopScreen() {
 
   return (
     <Screen scroll={false}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.screenContent}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.screenContent}
+        refreshControl={<RefreshControl refreshing={query.isFetching && !query.isLoading} onRefresh={() => void query.refetch()} tintColor={MabukuColors.primary} colors={[MabukuColors.primary]} />}
+      >
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}><LogoLockup /><Ionicons name="storefront-outline" size={21} color={MabukuColors.muted} /></View>
 
         <View style={{ gap: 6 }}>
-          <Text style={styles.eyebrow}>BOOK SHOP</Text>
-          <Text style={styles.heading}>Books sold by Malawian teachers</Text>
-          <Text style={styles.headingBody}>Pamphlets, notes and books from other learners and teachers. Pay from your wallet on the website, then read and download here.</Text>
+          <Text style={styles.eyebrow}>BOOK SHOP{listings.length ? ` · ${listings.length} LISTINGS` : ""}</Text>
+          <Text style={styles.heading}>Books from Malawian teachers, lecturers &amp; universities</Text>
+          <Text style={styles.headingBody}>Pamphlets, notes and books sold by teachers, lecturers and universities. Pay from your wallet on the website, then read and download here.</Text>
         </View>
 
         <Pressable onPress={() => void Linking.openURL(webAccountUrl("wallet"))} style={{ backgroundColor: MabukuColors.primary, borderRadius: 15, padding: 15, flexDirection: "row", alignItems: "center", gap: 12 }}>
@@ -57,7 +61,7 @@ export default function ShopScreen() {
         {query.isLoading ? (
           <View style={{ alignItems: "center", paddingVertical: 40, gap: 10 }}><ActivityIndicator color={MabukuColors.primary} /><Text style={styles.headingBody}>Loading the shop…</Text></View>
         ) : query.error ? (
-          <View style={{ alignItems: "center", paddingVertical: 32, gap: 6 }}><Ionicons name="cloud-offline-outline" size={30} color={MabukuColors.muted} /><Text style={[styles.headingBody, { textAlign: "center" }]}>The shop could not load. Check your connection and try again.</Text></View>
+          <View style={{ alignItems: "center", paddingVertical: 32, gap: 10 }}><Ionicons name="cloud-offline-outline" size={30} color={MabukuColors.muted} /><Text style={[styles.headingBody, { textAlign: "center" }]}>The shop could not load. Check your connection and try again.</Text><Pressable onPress={() => void query.refetch()} style={{ backgroundColor: MabukuColors.primary, borderRadius: 13, paddingHorizontal: 20, paddingVertical: 11 }}><Text style={{ color: MabukuColors.paper, fontWeight: "900", fontSize: 13 }}>Try again</Text></Pressable></View>
         ) : listings.length === 0 ? (
           <View style={{ alignItems: "center", paddingVertical: 32, gap: 6 }}><Ionicons name="book-outline" size={30} color={MabukuColors.muted} /><Text style={[styles.headingBody, { textAlign: "center" }]}>No books for sale yet. Check back soon — or sell your own on the website.</Text></View>
         ) : (

@@ -91,6 +91,26 @@ export async function listPublishedResources() {
     .orderBy(desc(educationalResources.createdAt));
 }
 
+// Used by the storage proxy when a hosted copy cannot be served (for example
+// when the overflow bucket's daily download cap is reached): the reader is
+// redirected to the item's official source instead of a dead 502.
+export async function findPublishedSourceForStorageKey(storageKey: string) {
+  const db = await getDb();
+  if (!db) return null;
+  const [resource] = await db
+    .select({ sourceUrl: educationalResources.sourceUrl })
+    .from(educationalResources)
+    .where(and(eq(educationalResources.storageKey, storageKey), eq(educationalResources.status, "published")))
+    .limit(1);
+  if (resource?.sourceUrl) return resource;
+  const [paper] = await db
+    .select({ sourceUrl: papers.sourceUrl })
+    .from(papers)
+    .where(and(eq(papers.storageKey, storageKey), eq(papers.status, "published")))
+    .limit(1);
+  return paper ?? null;
+}
+
 export async function listAllPapers() {
   const db = await getDb();
   if (!db) return [];

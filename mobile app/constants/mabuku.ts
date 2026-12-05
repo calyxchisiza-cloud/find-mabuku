@@ -51,7 +51,25 @@ export type CatalogItem = {
 };
 
 export const FORM_FILTERS = ["All forms", "Form 1", "Form 2", "Form 3", "Form 4"];
+export const YEAR_FILTERS = ["All years", "Year 1", "Year 2", "Year 3", "Year 4"];
+export const LEVEL_FILTERS = ["All levels", "Secondary school", "College & university"] as const;
 export const CATEGORY_FILTERS = ["All resources", ...Object.values(CATEGORY_LABELS)];
+
+export type CatalogLevel = "secondary" | "tertiary";
+
+export function levelFor(item: Pick<CatalogItem, "qualification" | "form">): CatalogLevel {
+  const qualification = (item.qualification ?? "").toLowerCase();
+  const form = item.form ?? "";
+  if (/univers|college|tertiary/.test(qualification)) return "tertiary";
+  if (/^years?\b/i.test(form)) return "tertiary";
+  return "secondary";
+}
+
+export function formMatchesYear(form: string | null | undefined, year: string): boolean {
+  if (!form || year === "All years") return true;
+  const number = year.replace("Year ", "");
+  return new RegExp(`(^|\\D)${number}(\\D|$)`).test(form);
+}
 
 export function categoryForResourceType(resourceType: string | null | undefined): CatalogCategory {
   if (resourceType === "revision_guide" || resourceType === "teacher_guide") return "guides";

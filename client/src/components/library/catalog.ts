@@ -138,8 +138,9 @@ export function searchHaystack(item: LibraryItem) {
 }
 
 export function useLibraryCatalog() {
-  const papersQuery = trpc.papers.list.useQuery(undefined, { retry: false });
-  const resourcesQuery = trpc.resources.list.useQuery(undefined, { retry: false });
+  const catalogOptions = { retry: false, staleTime: 5 * 60_000, gcTime: 30 * 60_000 } as const;
+  const papersQuery = trpc.papers.list.useQuery(undefined, catalogOptions);
+  const resourcesQuery = trpc.resources.list.useQuery(undefined, catalogOptions);
 
   const items = useMemo<LibraryItem[]>(() => {
     const papers = (papersQuery.data ?? []).map(paperToItem);
