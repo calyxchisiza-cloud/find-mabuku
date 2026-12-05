@@ -311,9 +311,9 @@ export default function Admin() {
     onSuccess: (result) => { toast.success(result.message); setRemovingUser(null); void usersQuery.refetch(); void utils.admin.analytics.invalidate(); },
     onError: (error) => toast.error(error.message),
   });
-  const setAds = trpc.admin.settings.setAds.useMutation({
+  const setAdsMode = trpc.admin.settings.setAdsMode.useMutation({
     onSuccess: (_result, variables) => {
-      toast.success(variables.enabled ? "Ads are now on site-wide" : "Ads are now off site-wide");
+      toast.success(variables.mode === "none" ? "Ads are now off site-wide" : variables.mode === "many" ? "Many ads are now on site-wide" : "Few ads are now on site-wide");
       void settingsQuery.refetch();
       void utils.ads.status.invalidate();
     },
@@ -888,25 +888,43 @@ export default function Admin() {
 
       {tab === "settings" && (
         <>
-          <AppPageHeader eyebrow="System" title="Ads and site settings" description="One master switch for website ads, plus the email connection that powers library alerts." />
+          <AppPageHeader eyebrow="System" title="Ads and site settings" description="Choose how much advertising the website shows, plus the email connection that powers library alerts." />
 
           <div className="grid gap-4 xl:grid-cols-[1.2fr_1fr]">
             <section className="app-panel">
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <p className="app-panel-title">Website advertising</p>
-                  <p className="mt-2 text-sm leading-6 text-muted">The master switch for Google AdSense and Monetag on public pages. Turning it off hides ads for every visitor immediately; no code change or deploy is needed.</p>
+                  <p className="mt-2 text-sm leading-6 text-muted">Set how many ads visitors see on public pages. The change is immediate for every visitor; no code change or deploy is needed. Dashboard, admin and shop pages never show ads.</p>
                 </div>
-                <span className={`shrink-0 rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider ${settingsQuery.data?.adsEnabled ? "bg-green/10 text-green" : "bg-red-50 text-red-600"}`}>{settingsQuery.data?.adsEnabled ? "On" : "Off"}</span>
+                <span className={`shrink-0 rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider ${settingsQuery.data?.adsMode === "none" ? "bg-red-50 text-red-600" : "bg-green/10 text-green"}`}>{settingsQuery.data?.adsMode === "many" ? "Many" : settingsQuery.data?.adsMode === "none" ? "Off" : "Few"}</span>
               </div>
-              <Button
-                className={`mt-5 ${settingsQuery.data?.adsEnabled ? "bg-red-600 text-white hover:bg-red-700" : "bg-green text-white hover:bg-green/90"}`}
-                disabled={setAds.isPending || settingsQuery.isLoading}
-                onClick={() => setAds.mutate({ enabled: !(settingsQuery.data?.adsEnabled ?? true) })}
-              >
-                {setAds.isPending ? <Loader2 size={15} className="animate-spin" /> : null}
-                {settingsQuery.data?.adsEnabled ? "Turn ads off site-wide" : "Turn ads on site-wide"}
-              </Button>
+              <div className="mt-5 grid gap-2 sm:grid-cols-3" role="group" aria-label="Advertising level">
+                {([
+                  { mode: "none" as const, title: "No ads", hint: "Nothing loads, no sponsored moments." },
+                  { mode: "few" as const, title: "Few ads", hint: "In-page push only, plus a moment on Save, Share and Download." },
+                  { mode: "many" as const, title: "Many ads", hint: "The full Monetag bundle — popunder, vignette and in-page push — as before." },
+                ]).map((option) => {
+                  const active = (settingsQuery.data?.adsMode ?? "few") === option.mode;
+                  return (
+                    <button
+                      key={option.mode}
+                      type="button"
+                      aria-pressed={active}
+                      disabled={setAdsMode.isPending || settingsQuery.isLoading}
+                      onClick={() => setAdsMode.mutate({ mode: option.mode })}
+                      className={`rounded-xl border p-3 text-left transition ${active ? "border-green bg-green/10 ring-1 ring-green" : "border-border bg-white hover:border-green/40"}`}
+                    >
+                      <span className="flex items-center gap-2 text-sm font-semibold text-ink">
+                        {option.title}
+                        {active && <span className="rounded-full bg-green px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white">Active</span>}
+                        {setAdsMode.isPending && setAdsMode.variables?.mode === option.mode ? <Loader2 size={13} className="animate-spin text-muted" /> : null}
+                      </span>
+                      <span className="mt-1 block text-xs leading-5 text-muted">{option.hint}</span>
+                    </button>
+                  );
+                })}
+              </div>
               <ul className="mt-5 space-y-2 border-t border-border pt-4 text-xs leading-5 text-muted">
                 <li>· Dashboard and admin pages never show ads.</li>
                 <li>· Mabuku Plus members never see ads.</li>
@@ -936,7 +954,7 @@ export default function Admin() {
                 ["Moderation", "Approve or reject community uploads with a note."],
                 ["Money", "See sales, commission, subscriptions and deposits; pay or reject withdrawals."],
                 ["People", "Create, promote, disable, hide ads for, or delete accounts."],
-                ["Ads", "Switch all ads off, or exempt a single account."],
+                ["Ads", "Choose no ads, few ads or many, or exempt a single account."],
                 ["Alerts", "See subscribers, send or clear queued emails."],
               ].map(([title, body]) => (
                 <div key={title} className="rounded-xl bg-paper p-4"><p className="text-sm font-semibold text-ink">{title}</p><p className="mt-1 text-xs leading-5 text-muted">{body}</p></div>

@@ -26,16 +26,16 @@
     <title>Free Malawi Textbooks, Past Papers & Revision Notes — Find Mabuku</title>
     <script>
       // Ads only load after the visitor accepts advertising cookies and the
-      // server says ads are on for this visitor (global switch, per-user
+      // server says ads are on for this visitor (global mode, per-user
       // opt-out, or subscriber). Kept in the HTML source so the Monetag
       // installer check still finds its tag.
-      // In-page push only: no popunders or full-screen vignettes while
-      // people browse. Anything shown on Save, Share or Download is the
-      // sponsored moment component in the app.
+      // "few" = in-page push only, plus the sponsored moment in the app on
+      // Save, Share and Download. "many" = the full Monetag bundle (popunder,
+      // in-page push, vignette) as before. "none" = no ad scripts at all.
       (function () {
         var injected = false;
 
-        function inject() {
+        function inject(mode) {
           if (injected) return;
           injected = true;
 
@@ -48,7 +48,7 @@
           var s = document.createElement("script");
           s.id = "monetag-tag";
           s.src = "https://quge5.com/88/tag.min.js";
-          s.setAttribute("data-zone", "12428407");
+          s.setAttribute("data-zone", mode === "many" ? "321051" : "12428407");
           s.setAttribute("data-cfasync", "false");
           s.async = true;
           document.head.appendChild(s);
@@ -56,18 +56,23 @@
 
         window.__fmInjectAds = function () {
           var decided = false;
-          function allow() {
+          function allow(mode) {
             if (decided) return;
             decided = true;
-            inject();
+            if (mode === "none") return;
+            inject(mode === "many" ? "many" : "few");
           }
           try {
             fetch("/api/ads/config", { credentials: "include", cache: "no-store" })
               .then(function (response) { return response.ok ? response.json() : null; })
-              .then(function (config) { if (!config || config.enabled) allow(); })
-              .catch(allow);
+              .then(function (config) {
+                if (!config) return allow("few");
+                if (config.enabled === false || config.mode === "none") return allow("none");
+                allow(config.mode === "many" ? "many" : "few");
+              })
+              .catch(function () { allow("few"); });
           } catch (error) {
-            allow();
+            allow("few");
           }
         };
 

@@ -11,7 +11,7 @@ import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_
 import { createEducationalResource, createPaper, createResourceSubmission, createSubmission, deletePaperRecord, deleteResourceRecord, deleteSavedAiWork, getAdminAnalytics, getPaperSubmission, getPublishedItemFile, getResourceSubmission, getUserDashboard, incrementItemCounter, listAllPapers, listAllResources, listBackups, listMyUploads, listPublishedPapers, listPublishedResources, listResourceSubmissions, listSavedAiWork, listSavedItemKeys, listSavedLibrary, listSubmissions, listUsersWithStats, moderateResourceSubmission, moderateSubmission, recordAiRun, recordLibraryEvent, saveAiWorkToLibrary, saveReadingProgress, setPaperStatus, setResourceStatus, setUserAdsDisabled, setUserDisabled, setUserRole, toggleSavedItem, updatePaperRecord, updateResourceRecord, updateUserProfile } from "./db.js";
 import { storageGetSignedUrl, storagePutPrivate, storagePutPublic } from "./storage.js";
 import { adminListAllListings, adminMoneyOverview, adminRemoveListing, approveWithdrawal, checkPayment, createListing, getListingDetail, getSellerProfile, getSubscriptionStatus, getWalletSummary, listMyListings, listMyWithdrawals, listPublicListings, listWalletTransactions, purchaseListing, rejectWithdrawal, requestWithdrawal, saveSellerProfile, setListingStatus, startSubscription, startWalletTopup, subscriptionPriceMwk } from "./marketplace.js";
-import { adsEnabled, clearEmailOutbox, getAdsDecision, getEmailStatus, getNewsSubscriptionForUser, listEmailOutbox, listNewsSubscriptions, queueItemAlertById, removeNewsSubscription, saveNewsSubscription, sendPendingEmails, setSetting, unsubscribeNews } from "./settings.js";
+import { adsMode, clearEmailOutbox, getAdsDecision, getEmailStatus, getNewsSubscriptionForUser, listEmailOutbox, listNewsSubscriptions, queueItemAlertById, removeNewsSubscription, saveNewsSubscription, sendPendingEmails, setAdsMode, unsubscribeNews } from "./settings.js";
 import { createUserAccount, deleteUserAccount } from "./adminUsers.js";
 
 const paperTypeSchema = z.enum(["question_paper", "answer_key", "marking_scheme", "mock_paper", "study_notes"]);
@@ -492,8 +492,11 @@ export const appRouter = router({
       remove: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ input, ctx }) => deleteUserAccount(ctx.user.id, input.id)),
     }),
     settings: router({
-      get: adminProcedure.query(async () => ({ adsEnabled: await adsEnabled(), email: await getEmailStatus() })),
-      setAds: adminProcedure.input(z.object({ enabled: z.boolean() })).mutation(async ({ input }) => setSetting("ads_enabled", input.enabled ? "1" : "0")),
+      get: adminProcedure.query(async () => {
+        const mode = await adsMode();
+        return { adsMode: mode, adsEnabled: mode !== "none", email: await getEmailStatus() };
+      }),
+      setAdsMode: adminProcedure.input(z.object({ mode: z.enum(["many", "few", "none"]) })).mutation(({ input }) => setAdsMode(input.mode)),
     }),
     news: router({
       list: adminProcedure.query(() => listNewsSubscriptions()),

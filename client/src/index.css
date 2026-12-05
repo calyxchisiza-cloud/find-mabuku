@@ -270,18 +270,40 @@
   /* Modals */
   .modal-card { @apply rounded-t-3xl bg-white p-6 shadow-2xl sm:rounded-3xl sm:p-8; }
   .reader-modal { @apply rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-7; }
-  .pdf-viewer { @apply overflow-hidden rounded-2xl border border-border bg-white; }
-  .pdf-toolbar { @apply flex items-center justify-between gap-2 border-b border-border bg-paper px-2.5 py-1.5; }
-  .pdf-canvas-wrap { @apply h-[62vh] overflow-auto bg-[#eef0eb] p-4; }
+
+  /* Reader */
+  .pdf-toolbar { @apply flex items-center justify-between gap-2 rounded-t-2xl border-b border-border bg-paper px-2.5 py-1.5; }
   .pdf-stage { @apply flex h-full flex-col items-center justify-center p-6; }
   .pdf-page-input { @apply w-12 rounded-lg border border-border bg-white px-2 py-1 text-center text-xs font-semibold text-ink outline-none transition focus:border-green; }
   .reader-image { @apply flex max-h-[80vh] items-center justify-center overflow-auto rounded-2xl border border-border bg-[#eef0eb] p-4; }
   .reader-actions { @apply mt-4 flex flex-col gap-3 rounded-2xl border border-border bg-white px-4 py-3 sm:sticky sm:top-[82px] sm:z-30 sm:flex-row sm:items-center sm:justify-between sm:shadow-sm; }
-  .scroll-pdf { @apply overflow-hidden rounded-2xl border border-border bg-[#eef0eb]; }
-  .scroll-pdf-pages { @apply flex flex-col items-center gap-4 px-3 py-4 sm:px-6; }
-  .scroll-pdf-page { @apply relative w-full max-w-[860px] overflow-hidden rounded-md bg-white shadow-[0_10px_30px_rgba(28,42,33,.14)]; }
-  .scroll-pdf-page canvas { @apply block w-full; }
+  .scroll-pdf { @apply rounded-2xl border border-border bg-[#eef0eb]; }
+  .scroll-pdf-pages { @apply flex min-w-0 flex-1 flex-col items-center gap-4 rounded-b-2xl px-3 py-4 sm:px-6; }
+  .scroll-pdf-page { @apply relative w-full max-w-[860px] overflow-hidden rounded-md bg-white shadow-[0_10px_30px_rgba(28,42,33,.14)]; scroll-margin-top: 150px; background-image: linear-gradient(100deg, #f4f5f0 8%, #ffffff 24%, #eef0eb 40%, #f4f5f0 56%); background-size: 250% 100%; animation: pdf-shimmer 1.8s linear infinite; }
+  .scroll-pdf-page:has(canvas) { animation: none; background-image: none; }
+  .scroll-pdf-page canvas { @apply block w-full; animation: pdf-page-in .28s ease-out; }
   .scroll-pdf-page-number { @apply pointer-events-none absolute bottom-2 right-3 rounded-full bg-ink/60 px-2 py-0.5 text-[10px] font-bold text-white; }
+  .scroll-pdf-more { @apply flex w-full max-w-[860px] flex-col items-center gap-2 rounded-xl border border-dashed border-border bg-white/70 px-4 py-5 text-center; }
+  .pdf-progress { @apply h-0.5 overflow-hidden bg-green/10; }
+  .pdf-progress-bar { @apply block h-full w-1/3 rounded-full bg-green; animation: pdf-progress 1.15s ease-in-out infinite; }
+  .pdf-layout { @apply flex items-stretch; }
+  .pdf-rail { @apply sticky top-[150px] hidden max-h-[calc(100vh-170px)] w-[124px] shrink-0 flex-col self-start border-r border-border bg-[#f6f7f2] lg:flex; }
+  .pdf-rail-title { @apply flex items-center justify-between border-b border-border px-2.5 py-2 text-[10px] font-bold uppercase tracking-[.14em] text-muted; }
+  .pdf-rail-list { @apply flex min-h-0 flex-col gap-2 overflow-y-auto p-2; }
+  .pdf-rail-item { @apply flex flex-col items-center gap-1 rounded-lg p-1 transition hover:bg-white; }
+  .pdf-rail-thumb { @apply relative flex w-full items-center justify-center overflow-hidden rounded border border-border bg-white shadow-sm; }
+  .pdf-rail-thumb canvas { @apply block w-full; }
+  .pdf-rail-item.is-active .pdf-rail-thumb { @apply ring-2 ring-green; }
+  .pdf-rail-number { @apply text-[10px] font-semibold text-muted/70; }
+  .pdf-rail-label { @apply text-[10px] font-semibold text-muted; }
+  .pdf-rail-item.is-active .pdf-rail-label { @apply text-green; }
+  .pdf-sheet-backdrop { @apply fixed inset-0 z-[65] bg-ink/40 backdrop-blur-sm; }
+  .pdf-sheet { @apply fixed inset-x-0 bottom-0 z-[66] flex h-[72vh] flex-col rounded-t-2xl bg-white shadow-2xl; }
+  .pdf-sheet-head { @apply flex items-center justify-between border-b border-border px-4 py-3; }
+  .pdf-sheet .pdf-rail-list { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: start; gap: .75rem; overflow-y: auto; padding: .75rem; }
+  .pdf-sheet .pdf-rail-thumb { width: 100%; }
+  .page-enter { animation: page-enter .26s ease-out; }
+  .book-cover-busy { @apply absolute inset-0 z-20 flex items-center justify-center gap-2 rounded-[inherit] bg-ink/60 text-[11px] font-bold uppercase tracking-[.12em] text-white backdrop-blur-[2px]; }
   .book-stats { @apply flex items-center gap-3 text-[11px] font-semibold text-muted; }
   .field-label { @apply block text-xs font-bold uppercase tracking-[.12em] text-ink; }
   .field-label input, .field-label select, .field-label textarea { @apply mt-2 w-full rounded-xl border border-border bg-white px-3 py-2.5 text-sm font-normal tracking-normal text-ink outline-none transition placeholder:text-muted/60 focus:border-green focus:ring-4 focus:ring-green/10; }
@@ -304,4 +326,24 @@
   .faq-item summary::after { content: "+"; @apply float-right font-display text-xl font-semibold text-green; }
   .faq-item[open] summary::after { content: "–"; }
   .faq-item p { @apply mt-3 text-sm leading-6 text-muted; }
+}
+
+@keyframes pdf-progress {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(420%); }
+}
+
+@keyframes pdf-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -60% 0; }
+}
+
+@keyframes pdf-page-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes page-enter {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
 }

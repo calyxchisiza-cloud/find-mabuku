@@ -10,7 +10,9 @@ type Moment = { id: number; resolve: () => void };
 
 let presentMoment: ((moment: Moment) => void) | null = null;
 let sequence = 0;
-let adsEnabledCache: Promise<boolean> | null = null;
+type AdsMode = "many" | "few" | "none";
+
+let adsModeCache: Promise<AdsMode> | null = null;
 
 function adsAllowedHere() {
   if (typeof window === "undefined") return false;
@@ -24,20 +26,24 @@ function adsAllowedHere() {
   }
 }
 
-function adsEnabledByServer() {
-  if (!adsEnabledCache) {
-    adsEnabledCache = fetch("/api/ads/config", { credentials: "include", cache: "no-store" })
+function adsModeByServer(): Promise<AdsMode> {
+  if (!adsModeCache) {
+    adsModeCache = fetch("/api/ads/config", { credentials: "include", cache: "no-store" })
       .then((response) => (response.ok ? response.json() : null))
-      .then((config: { enabled?: boolean } | null) => !config || config.enabled !== false)
-      .catch(() => true);
+      .then((config: { enabled?: boolean; mode?: string } | null) => {
+        if (!config) return "few" as const;
+        if (config.enabled === false || config.mode === "none") return "none" as const;
+        return config.mode === "many" ? ("many" as const) : ("few" as const);
+      })
+      .catch(() => "few" as const);
   }
-  return adsEnabledCache;
+  return adsModeCache;
 }
 
 /** Shows the sponsored moment used on Save, Share and Download. Resolves immediately when ads are off. */
 export async function showAdMoment(): Promise<void> {
   if (!adsAllowedHere()) return;
-  if (!(await adsEnabledByServer())) return;
+  if ((await adsModeByServer()) === "none") return;
   return new Promise((resolve) => {
     if (!presentMoment) {
       resolve();

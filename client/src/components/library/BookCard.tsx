@@ -1,13 +1,13 @@
-import { ArrowUpRight, Bookmark, BookmarkCheck, Download, Eye, Share2 } from "lucide-react";
+import { ArrowUpRight, Bookmark, BookmarkCheck, Download, Eye, Loader2, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CoverImage } from "./CoverImage";
 import { coverTone, formatCount, initials, type LibraryItem } from "./catalog";
 
-export function BookCard({ item, saved, onOpen, onToggleSave, onShare }: { item: LibraryItem; saved?: boolean; onOpen: (item: LibraryItem) => void; onToggleSave: (item: LibraryItem) => void; onShare: (item: LibraryItem) => void }) {
+export function BookCard({ item, saved, busy, onOpen, onToggleSave, onShare }: { item: LibraryItem; saved?: boolean; busy?: boolean; onOpen: (item: LibraryItem) => void; onToggleSave: (item: LibraryItem) => void; onShare: (item: LibraryItem) => void }) {
   const meta = [item.form, item.year ? String(item.year) : null].filter(Boolean).join(" · ");
   return (
     <article className="book-card group">
-      <button type="button" onClick={() => onOpen(item)} className={`book-cover ${coverTone(item)}`} aria-label={`Open ${item.title}`}>
+      <button type="button" onClick={() => onOpen(item)} disabled={busy} className={`book-cover ${coverTone(item)}`} aria-label={`Open ${item.title}`} aria-busy={busy}>
         <span className="book-monogram" aria-hidden="true">{initials(item.title)}</span>
         <span className="book-cover-top">
           <span className="book-kind">{item.kindLabel}</span>
@@ -16,6 +16,7 @@ export function BookCard({ item, saved, onOpen, onToggleSave, onShare }: { item:
         <span className="book-cover-title">{item.title}</span>
         <span className="book-cover-meta">{item.subject} · {item.form}</span>
         <CoverImage item={item} />
+        {busy && <span className="book-cover-busy"><Loader2 size={16} className="animate-spin" /> Opening</span>}
       </button>
       <div className="flex flex-1 flex-col p-3.5">
         <h3 className="line-clamp-2 font-display text-[15px] font-semibold leading-snug text-ink">{item.title}</h3>

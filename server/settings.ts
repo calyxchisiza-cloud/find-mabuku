@@ -4,6 +4,9 @@ import { getDb } from "./db.js";
 import { ENV } from "./_core/env.js";
 
 export const ADS_SETTING_KEY = "ads_enabled";
+export const ADS_MODE_KEY = "ads_mode";
+
+export type AdsMode = "many" | "few" | "none";
 
 export async function getSetting(key: string, fallback: string): Promise<string> {
   const db = await getDb();
@@ -19,8 +22,19 @@ export async function setSetting(key: string, value: string) {
   return { key, value };
 }
 
+export async function adsMode(): Promise<AdsMode> {
+  const [mode, legacy] = await Promise.all([getSetting(ADS_MODE_KEY, ""), getSetting(ADS_SETTING_KEY, "1")]);
+  if (mode === "many" || mode === "few" || mode === "none") return mode;
+  return legacy === "0" ? "none" : "few";
+}
+
 export async function adsEnabled(): Promise<boolean> {
-  return (await getSetting(ADS_SETTING_KEY, "1")) !== "0";
+  return (await adsMode()) !== "none";
+}
+
+export async function setAdsMode(mode: AdsMode) {
+  await Promise.all([setSetting(ADS_MODE_KEY, mode), setSetting(ADS_SETTING_KEY, mode === "none" ? "0" : "1")]);
+  return { mode, enabled: mode !== "none" } as const;
 }
 
 export type NewsLevel = "secondary" | "tertiary" | "all";
@@ -227,9 +241,9 @@ export async function clearEmailOutbox() {
 }
 
 export async function getAdsDecision(user: { id: number; role: string; adsDisabled: boolean } | null, subscriptionActive: boolean) {
-  const enabled = await adsEnabled();
-  if (!enabled) return { enabled: false, adFree: true, reason: "disabled_globally" as const };
-  if (user?.adsDisabled) return { enabled: false, adFree: true, reason: "user_setting" as const };
-  if (subscriptionActive) return { enabled: false, adFree: true, reason: "subscriber" as const };
-  return { enabled: true, adFree: false, reason: user ? "ads_on" as const : "visitor" as const };
+  const mode = await adsMode();
+  if (mode === "none") return { enabled: false, adFree: true, mode, reason: "disabled_globally" as const };
+  if (user?.adsDisabled) return { enabled: false, adFree: true, mode, reason: "user_setting" as const };
+  if (subscriptionActive) return { enabled: false, adFree: true, mode, reason: "subscriber" as const };
+  return { enabled: true, adFree: false, mode, reason: user ? "ads_on" as const : "visitor" as const };
 }

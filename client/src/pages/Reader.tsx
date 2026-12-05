@@ -40,8 +40,17 @@ export default function ReaderPage() {
   const [shareOpen, setShareOpen] = useState(false);
   const [shareItem, setShareItem] = useState<LibraryItem | null>(null);
   const [paywallOpen, setPaywallOpen] = useState(false);
+  const [openingKey, setOpeningKey] = useState<string | null>(null);
   const counted = useRef<string | null>(null);
   const progressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    setOpeningKey(null);
+    setShareOpen(false);
+    setShareItem(null);
+    setPaywallOpen(false);
+  }, [item?.key]);
 
   const keysQuery = trpc.library.saved.keys.useQuery(undefined, { enabled: Boolean(user), retry: false });
   const savedKeys = useMemo(() => new Set(keysQuery.data ?? []), [keysQuery.data]);
@@ -198,7 +207,7 @@ export default function ReaderPage() {
   return (
     <div className="min-h-screen bg-paper text-ink">
       <SiteHeader />
-      <main className="container max-w-6xl pb-20 pt-6 sm:pt-8">
+      <main key={item.key} className="page-enter container max-w-6xl pb-20 pt-6 sm:pt-8">
         <Link href={`/library?q=${encodeURIComponent(item.subject)}`} className="text-sm font-semibold text-green underline underline-offset-4">← Back to the library</Link>
 
         <header className="mt-4 border-b border-border pb-5">
@@ -259,7 +268,7 @@ export default function ReaderPage() {
             </div>
             <div className="book-grid mt-6">
               {related.map((entry) => (
-                <BookCard key={entry.key} item={entry} saved={savedKeys.has(entry.key)} onOpen={(next) => navigate(readerPath(next))} onToggleSave={handleSaveRelated} onShare={(next) => { void showAdMoment().then(() => setShareItem(next)); }} />
+                <BookCard key={entry.key} item={entry} saved={savedKeys.has(entry.key)} busy={openingKey === entry.key} onOpen={(next) => { setOpeningKey(next.key); navigate(readerPath(next)); }} onToggleSave={handleSaveRelated} onShare={(next) => { void showAdMoment().then(() => setShareItem(next)); }} />
               ))}
             </div>
           </section>
