@@ -26,6 +26,21 @@
     <link rel="manifest" href="/site.webmanifest" />
     <title>Find Mabuku — Malawi Learning Library</title>
     <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5613977576538286" crossorigin="anonymous"></script>
+    <script>
+      // Monetag Multitag (zone 321051). Kept in the HTML source so Monetag's
+      // installer check finds it; skipped on signed-in dashboards and admin.
+      (function () {
+        var p = window.location.pathname;
+        if (p.indexOf("/dashboard") === 0 || p.indexOf("/admin") === 0) return;
+        var s = document.createElement("script");
+        s.id = "monetag-tag";
+        s.src = "https://quge5.com/88/tag.min.js";
+        s.setAttribute("data-zone", "321051");
+        s.setAttribute("data-cfasync", "false");
+        s.async = true;
+        document.head.appendChild(s);
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
