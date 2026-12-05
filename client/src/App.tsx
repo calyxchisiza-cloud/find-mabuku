@@ -11,6 +11,7 @@ import Home from "./pages/Home";
 import LibraryPage from "./pages/Library";
 import AiLabPage from "./pages/AiLab";
 import HowItWorksPage from "./pages/HowItWorks";
+import PrivacyPage from "./pages/Privacy";
 import SignInPage from "./pages/SignIn";
 
 const Dashboard = lazy(() => import("./pages/Dashboard"));
@@ -24,6 +25,7 @@ function Router() {
         <Route path="/library" component={LibraryPage} />
         <Route path="/ai-lab" component={AiLabPage} />
         <Route path="/how-it-works" component={HowItWorksPage} />
+        <Route path="/privacy" component={PrivacyPage} />
         <Route path="/signin" component={SignInPage} />
         <Route path="/dashboard" component={Dashboard} />
         <Route path="/admin" component={Admin} />

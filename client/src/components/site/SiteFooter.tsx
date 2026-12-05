@@ -41,7 +41,7 @@ export function SiteFooter() {
           </div>
         </div>
         <div className="flex flex-col justify-between gap-4 border-t border-white/10 pt-6 text-xs text-white/40 sm:flex-row sm:items-center">
-          <p>© {new Date().getFullYear()} Find Mabuku. Free for every learner.</p>
+          <p>© {new Date().getFullYear()} Find Mabuku. Free for every learner. <Link href="/privacy" className="underline underline-offset-4 hover:text-white/70">Privacy</Link></p>
           <p className="inline-flex items-center gap-2"><Mail size={13} /> Study smart · keep going</p>
         </div>
       </div>

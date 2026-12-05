@@ -15,7 +15,7 @@ const steps = [
 ];
 
 const faqs = [
-  { q: "Is Find Mabuku free?", a: "Yes. Browsing, reading, saving and the AI study lab are free. There are no payments and no ads." },
+  { q: "Is Find Mabuku free?", a: "Yes. Browsing, reading, saving and the AI study lab are free. A small number of ads help cover hosting costs; there are no payments." },
   { q: "Do I need an account?", a: "Only for saving resources, uploading books and tracking moderation. Reading the library never requires signing in." },
   { q: "Can I upload any past paper?", a: "No. Upload only files you own or have permission to share, or a link to an official source. Moderators reject anything that looks pirated, leaked or unverified." },
   { q: "How long does moderation take?", a: "Every upload goes into a private queue and is checked by a moderator. Your dashboard shows whether it is pending, approved or rejected, plus any moderator note." },
