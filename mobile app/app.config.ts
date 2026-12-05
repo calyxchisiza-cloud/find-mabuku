@@ -15,7 +15,7 @@ const publicRuntime = {
 const config = {
   name: "Mabuku Mobile",
   slug: "mabuku",
-  version: "1.0.9",
+  version: "1.0.10",
   logoUrl: "https://find-mabuku.vercel.app/brand/find-mabuku-mark.png",
   extra: { ...publicRuntime, eas: { projectId: "bff2c1a5-43bf-43ba-812e-f261121dab99" } },
   orientation: "portrait",
@@ -27,7 +27,7 @@ const config = {
     adaptiveIcon: { backgroundColor: "#23483A", foregroundImage: "./assets/images/android-icon-foreground.png", backgroundImage: "./assets/images/android-icon-background.png", monochromeImage: "./assets/images/android-icon-monochrome.png" },
     predictiveBackGestureEnabled: false,
     package: bundleId,
-    versionCode: 10,
+    versionCode: 11,
     permissions: ["POST_NOTIFICATIONS"],
     intentFilters: [{ action: "VIEW", autoVerify: true, data: [{ scheme: scheme, host: "*" }], category: ["BROWSABLE", "DEFAULT"] }],
   },

@@ -198,10 +198,10 @@ export function buildPdfViewerHtml(sourceUrl: string): string {
       "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
     function openPdf() {
+      // Range requests let the first page render from the first chunk, so a
+      // 100 MB textbook opens in about a second instead of downloading whole.
       return pdfjsLib.getDocument({
         url: ${src},
-        disableRange: true,
-        disableStream: true,
         isEvalSupported: false
       }).promise;
     }
