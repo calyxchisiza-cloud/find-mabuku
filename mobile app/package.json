@@ -22,6 +22,7 @@
   "dependencies": {
     "@expo/metro-runtime": "~58.0.17",
     "@expo/vector-icons": "^15.0.2",
+    "@kastorcode/expo-startio": "^1.0.1",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@tanstack/react-query": "^5.90.12",
     "@trpc/client": "11.7.2",
@@ -60,6 +61,7 @@
     "react-dom": "19.3.0",
     "react-native": "0.88.1",
     "react-native-gesture-handler": "~3.3.0",
+    "react-native-google-mobile-ads": "^17.5.0",
     "react-native-reanimated": "4.7.1",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.30.1",
@@ -96,6 +98,9 @@
     "onlyBuiltDependencies": [
       "esbuild",
       "unrs-resolver"
-    ]
+    ],
+    "patchedDependencies": {
+      "@kastorcode/expo-startio@1.0.1": "patches/@kastorcode__expo-startio@1.0.1.patch"
+    }
   }
 }

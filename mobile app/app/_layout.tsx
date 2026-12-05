@@ -19,6 +19,7 @@ import type { EdgeInsets, Metrics, Rect } from "react-native-safe-area-context";
 import { trpc, createTRPCClient } from "@/lib/trpc";
 import { initManusRuntime, subscribeSafeAreaInsets } from "@/lib/_core/manus-runtime";
 import { recordError } from "@/lib/last-error";
+import { initAds } from "@/lib/ads";
 
 export { RouteErrorBoundary as ErrorBoundary } from "@/components/RouteErrorBoundary";
 
@@ -44,6 +45,10 @@ export default function RootLayout() {
   // Initialize Manus runtime for cookie injection from parent container
   useEffect(() => {
     initManusRuntime();
+  }, []);
+
+  useEffect(() => {
+    initAds();
   }, []);
 
   // Record any surviving JS error on the device so a release build can explain

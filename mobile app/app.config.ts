@@ -15,7 +15,7 @@ const publicRuntime = {
 const config = {
   name: "Mabuku Mobile",
   slug: "mabuku",
-  version: "1.0.2",
+  version: "1.0.3",
   logoUrl: "https://find-mabuku.vercel.app/brand/find-mabuku-mark.png",
   extra: { ...publicRuntime, eas: { projectId: "bff2c1a5-43bf-43ba-812e-f261121dab99" } },
   orientation: "portrait",
@@ -27,12 +27,12 @@ const config = {
     adaptiveIcon: { backgroundColor: "#23483A", foregroundImage: "./assets/images/android-icon-foreground.png", backgroundImage: "./assets/images/android-icon-background.png", monochromeImage: "./assets/images/android-icon-monochrome.png" },
     predictiveBackGestureEnabled: false,
     package: bundleId,
-    versionCode: 3,
+    versionCode: 4,
     permissions: ["POST_NOTIFICATIONS"],
     intentFilters: [{ action: "VIEW", autoVerify: true, data: [{ scheme: scheme, host: "*" }], category: ["BROWSABLE", "DEFAULT"] }],
   },
   web: { bundler: "metro", output: "static", favicon: "./assets/images/favicon.png" },
-  plugins: ["./plugins/withLargeHeap", "expo-asset", "expo-router", ["expo-audio", { microphonePermission: "Allow $(PRODUCT_NAME) to access your microphone." }], ["expo-video", { supportsBackgroundPlayback: true, supportsPictureInPicture: true }], ["expo-splash-screen", { image: "./assets/images/splash-icon.png", imageWidth: 200, resizeMode: "contain", backgroundColor: "#FAF7F0", dark: { backgroundColor: "#23483A" } }], ["expo-build-properties", { android: { buildArchs: ["armeabi-v7a", "arm64-v8a"], minSdkVersion: 24 } }]],
+  plugins: ["./plugins/withLargeHeap", "expo-asset", "expo-router", ["expo-audio", { microphonePermission: "Allow $(PRODUCT_NAME) to access your microphone." }], ["expo-video", { supportsBackgroundPlayback: true, supportsPictureInPicture: true }], ["expo-splash-screen", { image: "./assets/images/splash-icon.png", imageWidth: 200, resizeMode: "contain", backgroundColor: "#FAF7F0", dark: { backgroundColor: "#23483A" } }], ["expo-build-properties", { android: { buildArchs: ["armeabi-v7a", "arm64-v8a"], minSdkVersion: 24 } }], ["react-native-google-mobile-ads", { androidAppId: "ca-app-pub-3320377580334997~6627082434" }]],
   experiments: { typedRoutes: true, reactCompiler: true },
 } as ExpoConfig & { logoUrl: string };
 

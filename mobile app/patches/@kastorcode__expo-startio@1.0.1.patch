@@ -1,0 +1,13 @@
+diff --git a/android/src/main/java/com/kastorcode/expostartio/ExpoStartioModule.java b/android/src/main/java/com/kastorcode/expostartio/ExpoStartioModule.java
+index 1086384ee6e57cf4aa5152c57472401a8dc5fd11..d72a423735088b5455095edc216401bb0f08b198 100644
+--- a/android/src/main/java/com/kastorcode/expostartio/ExpoStartioModule.java
++++ b/android/src/main/java/com/kastorcode/expostartio/ExpoStartioModule.java	
+@@ -31,7 +31,7 @@ public class ExpoStartioModule extends ReactContextBaseJavaModule {
+         return;
+       }
+       StartAppSDK.setTestAdsEnabled(isTest);
+-      StartAppSDK.init(activity, appId, true);
++      StartAppSDK.init(activity, appId, false);
+       promise.resolve(true);
+     }
+     catch (Exception e) {
