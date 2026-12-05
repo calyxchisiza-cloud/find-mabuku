@@ -6,6 +6,7 @@ export const ENV = {
   get supabaseServiceRoleKey() { return process.env.SUPABASE_SERVICE_ROLE_KEY ?? ""; },
   get resendApiKey() { return process.env.RESEND_API_KEY ?? ""; },
   get mailFrom() { return process.env.MAIL_FROM ?? "Find Mabuku <onboarding@resend.dev>"; },
+  get mailReplyTo() { return process.env.MAIL_REPLY_TO ?? ""; },
   get geminiApiKey() { return process.env.GEMINI_API_KEY ?? ""; },
   get geminiModel() { return process.env.GEMINI_MODEL || "gemini-3.5-flash"; },
   get ownerEmail() { return process.env.OWNER_EMAIL ?? ""; },

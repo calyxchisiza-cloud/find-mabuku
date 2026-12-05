@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { appSettings, educationalResources, emailOutbox, newsSubscriptions, papers } from "../drizzle/schema.js";
 import { getDb } from "./db.js";
 import { ENV } from "./_core/env.js";
+import { sendLibraryAlert } from "./email.js";
 
 export const ADS_SETTING_KEY = "ads_enabled";
 export const ADS_MODE_KEY = "ads_mode";
@@ -216,13 +217,13 @@ export async function sendPendingEmails(batchSize = 25) {
   let failed = 0;
   for (const mail of pending) {
     try {
-      const response = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${ENV.resendApiKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ from: ENV.mailFrom, to: [mail.toEmail], subject: mail.subject, text: mail.body }),
-        signal: AbortSignal.timeout(20_000),
+      const result = await sendLibraryAlert(mail.toEmail, {
+        subject: mail.subject,
+        text: mail.body,
+        itemType: mail.itemType,
+        itemId: mail.itemId,
       });
-      if (!response.ok) throw new Error((await response.text()).slice(0, 300) || `HTTP ${response.status}`);
+      if (!result.ok) throw new Error(result.error || "Send failed");
       await db.update(emailOutbox).set({ status: "sent", sentAt: new Date(), error: null }).where(eq(emailOutbox.id, mail.id));
       sent += 1;
     } catch (error) {

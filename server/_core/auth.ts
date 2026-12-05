@@ -8,6 +8,7 @@ import { ENV } from "./env.js";
 import { verifySupabaseToken, type SupabaseIdentity } from "./supabaseAuth.js";
 import { getSubscriptionStatus } from "../marketplace.js";
 import { getAdsDecision } from "../settings.js";
+import { sendWelcomeEmail } from "../email.js";
 
 const SUBSCRIPTION_COOKIE = "fm_sub";
 
@@ -180,7 +181,11 @@ async function handleSignUp(req: Request, res: Response) {
       return;
     }
     const identity = await verifySupabaseToken(accessToken);
-    res.json(await issueSession(req, res, identity));
+    const session = await issueSession(req, res, identity);
+    await sendWelcomeEmail({ email, name: name || session.user.name }).catch((error) =>
+      console.warn("[Email] welcome:", error instanceof Error ? error.message : error),
+    );
+    res.json(session);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not create the account.";
     res.status(/already|registered|exists/i.test(message) ? 409 : 400).json({ error: message });

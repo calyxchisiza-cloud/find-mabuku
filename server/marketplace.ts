@@ -10,6 +10,18 @@ import {
   type ChargeState,
   type OperatorKey,
 } from "./paychangu.js";
+import {
+  sendListingLive,
+  sendListingRemoved,
+  sendPurchaseReceipt,
+  sendSaleNotice,
+  sendSubscriptionReceipt,
+  sendTopupReceipt,
+  sendWithdrawalFailed,
+  sendWithdrawalRejected,
+  sendWithdrawalRequested,
+  sendWithdrawalUpdate,
+} from "./email.js";
 
 type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -33,6 +45,16 @@ export function commissionFor(priceMwk: number) {
 function dbOrThrow(db: Db | null): Db {
   if (!db) throw new Error("The database is not available right now.");
   return db;
+}
+
+async function userContact(userId: number) {
+  const db = dbOrThrow(await getDb());
+  const [row] = await db.select({ email: users.email, name: users.name }).from(users).where(eq(users.id, userId)).limit(1);
+  return row?.email ? { email: row.email, name: row.name } : null;
+}
+
+function warnEmail(label: string, error: unknown) {
+  console.warn(`[Email] ${label}:`, error instanceof Error ? error.message : error);
 }
 
 async function ensureWallet(tx: Tx, userId: number) {
@@ -244,7 +266,12 @@ export async function createListing(input: {
     rightsDeclaration: true,
     status: "published",
   });
-  return { id: Number(result.insertId) };
+  const listingId = Number(result.insertId);
+  const seller = await userContact(input.sellerUserId);
+  if (seller) {
+    await sendListingLive(seller, { title: input.title.trim(), priceMwk: input.priceMwk, listingId }).catch((error) => warnEmail("listing live", error));
+  }
+  return { id: listingId };
 }
 
 export async function setListingStatus(userId: number, listingId: number, status: "published" | "unlisted") {
@@ -257,7 +284,7 @@ export async function setListingStatus(userId: number, listingId: number, status
 
 export async function purchaseListing(buyerUserId: number, listingId: number) {
   const db = dbOrThrow(await getDb());
-  return db.transaction(async (tx) => {
+  const outcome = await db.transaction(async (tx) => {
     const [listing] = await tx.select().from(marketplaceListings).where(eq(marketplaceListings.id, listingId)).for("update");
     if (!listing || listing.status !== "published") throw new Error("This listing is no longer available.");
     if (listing.sellerUserId === buyerUserId) throw new Error("You cannot buy your own listing.");
@@ -266,7 +293,7 @@ export async function purchaseListing(buyerUserId: number, listingId: number) {
       .select({ id: orders.id })
       .from(orders)
       .where(and(eq(orders.buyerUserId, buyerUserId), eq(orders.listingId, listingId), eq(orders.status, "paid")));
-    if (existing) return { orderId: existing.id, alreadyPurchased: true };
+    if (existing) return { orderId: existing.id, alreadyPurchased: true as const };
 
     const commissionMwk = commissionFor(listing.priceMwk);
     const sellerNetMwk = listing.priceMwk - commissionMwk;
@@ -288,8 +315,44 @@ export async function purchaseListing(buyerUserId: number, listingId: number) {
       .set({ purchaseCount: sql`${marketplaceListings.purchaseCount} + 1` })
       .where(eq(marketplaceListings.id, listingId));
 
-    return { orderId: Number(result.insertId), alreadyPurchased: false };
+    return {
+      orderId: Number(result.insertId),
+      alreadyPurchased: false as const,
+      title: listing.title,
+      amountMwk: listing.priceMwk,
+      commissionMwk,
+      sellerNetMwk,
+      sellerUserId: listing.sellerUserId,
+    };
   });
+
+  if (!outcome.alreadyPurchased) {
+    try {
+      const [buyer, seller] = await Promise.all([userContact(buyerUserId), userContact(outcome.sellerUserId)]);
+      if (buyer) {
+        await sendPurchaseReceipt(buyer, {
+          title: outcome.title,
+          sellerName: seller?.name ?? "a Find Mabuku seller",
+          amountMwk: outcome.amountMwk,
+          orderId: outcome.orderId,
+          listingId,
+        });
+      }
+      if (seller) {
+        await sendSaleNotice(seller, {
+          title: outcome.title,
+          amountMwk: outcome.amountMwk,
+          netMwk: outcome.sellerNetMwk,
+          commissionMwk: outcome.commissionMwk,
+          listingId,
+        });
+      }
+    } catch (error) {
+      warnEmail("purchase receipts", error);
+    }
+  }
+
+  return { orderId: outcome.orderId, alreadyPurchased: outcome.alreadyPurchased };
 }
 
 export async function hasPurchasedListing(userId: number, listingId: number) {
@@ -334,7 +397,7 @@ async function finishFailedPayment(chargeId: string, message: string) {
 
 export async function settlePayment(chargeId: string, state: ChargeState) {
   const db = dbOrThrow(await getDb());
-  return db.transaction(async (tx) => {
+  const outcome = await db.transaction(async (tx) => {
     const [payment] = await tx.select().from(payments).where(eq(payments.chargeId, chargeId)).for("update");
     if (!payment) return { settled: false, reason: "unknown-payment" as const };
     if (payment.status === "success") return { settled: false, reason: "already-settled" as const };
@@ -370,6 +433,39 @@ export async function settlePayment(chargeId: string, state: ChargeState) {
     }
     return { settled: true, purpose: payment.purpose, userId: payment.userId, amountMwk: payment.amountMwk };
   });
+
+  if (outcome.settled) {
+    try {
+      const [payment] = await db.select().from(payments).where(eq(payments.chargeId, chargeId)).limit(1);
+      const contact = payment ? await userContact(payment.userId) : null;
+      if (payment && contact) {
+        const operator = operatorLabel(payment.operatorRef ?? "mobile money");
+        if (payment.purpose === "wallet_topup") {
+          const [wallet] = await db.select().from(wallets).where(eq(wallets.userId, payment.userId)).limit(1);
+          await sendTopupReceipt(contact, {
+            amountMwk: payment.amountMwk,
+            balanceMwk: wallet?.balanceMwk ?? payment.amountMwk,
+            reference: chargeId,
+            operator,
+            phone: payment.phone ?? "your mobile money number",
+          });
+        } else {
+          const status = await getSubscriptionStatus(payment.userId);
+          await sendSubscriptionReceipt(contact, {
+            amountMwk: payment.amountMwk,
+            endsOn: status.currentPeriodEnd ?? new Date(Date.now() + SUBSCRIPTION_DAYS * 86_400_000),
+            operator,
+            phone: payment.phone ?? "your mobile money number",
+            reference: chargeId,
+          });
+        }
+      }
+    } catch (error) {
+      warnEmail("payment receipt", error);
+    }
+  }
+
+  return outcome;
 }
 
 export async function startWalletTopup(user: { id: number; email?: string | null; name?: string | null }, input: { amountMwk: number; operator: OperatorKey; phone: string }) {
@@ -441,17 +537,26 @@ export async function requestWithdrawal(user: { id: number; email?: string | nul
     throw new Error(`Withdrawals must be at least MK ${MIN_WITHDRAWAL_MWK}.`);
   }
   const db = dbOrThrow(await getDb());
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     await debitWallet(tx, user.id, input.amountMwk, "withdrawal", null, "Withdrawal request");
-    const [result] = await tx.insert(withdrawals).values({
+    const [inserted] = await tx.insert(withdrawals).values({
       userId: user.id,
       amountMwk: input.amountMwk,
       operatorRef: input.operator,
       phone: input.phone,
       status: "requested",
     });
-    return { id: Number(result.insertId), status: "requested" as const, amountMwk: input.amountMwk };
+    return { id: Number(inserted.insertId), status: "requested" as const, amountMwk: input.amountMwk };
   });
+  try {
+    const contact = user.email ? { email: user.email, name: user.name } : await userContact(user.id);
+    if (contact) {
+      await sendWithdrawalRequested(contact, { amountMwk: input.amountMwk, operator: operatorLabel(input.operator), phone: input.phone });
+    }
+  } catch (error) {
+    warnEmail("withdrawal requested", error);
+  }
+  return result;
 }
 
 export async function listMyWithdrawals(userId: number) {
@@ -483,6 +588,14 @@ export async function approveWithdrawal(withdrawalId: number, adminId: number) {
         .update(withdrawals)
         .set({ status: "paid", chargeId, providerRef: state.providerRef, note: state.message.slice(0, 250) })
         .where(eq(withdrawals.id, withdrawalId));
+      if (user?.email) {
+        await sendWithdrawalUpdate({ email: user.email, name: user.name }, {
+          amountMwk: withdrawal.amountMwk,
+          operator: operatorLabel(withdrawal.operatorRef),
+          phone: withdrawal.phone,
+          status: "paid",
+        }).catch((error) => warnEmail("withdrawal paid", error));
+      }
       return { status: "paid" as const, message: state.message };
     }
     if (state.state === "pending") {
@@ -490,6 +603,14 @@ export async function approveWithdrawal(withdrawalId: number, adminId: number) {
         .update(withdrawals)
         .set({ status: "processing", chargeId, providerRef: state.providerRef, note: state.message.slice(0, 250) })
         .where(eq(withdrawals.id, withdrawalId));
+      if (user?.email) {
+        await sendWithdrawalUpdate({ email: user.email, name: user.name }, {
+          amountMwk: withdrawal.amountMwk,
+          operator: operatorLabel(withdrawal.operatorRef),
+          phone: withdrawal.phone,
+          status: "processing",
+        }).catch((error) => warnEmail("withdrawal processing", error));
+      }
       return { status: "processing" as const, message: state.message };
     }
     throw new Error(state.message || "The payout was rejected.");
@@ -501,6 +622,12 @@ export async function approveWithdrawal(withdrawalId: number, adminId: number) {
         .set({ status: "failed", note: (error instanceof Error ? error.message : "Payout failed").slice(0, 250) })
         .where(eq(withdrawals.id, withdrawalId));
     });
+    if (user?.email) {
+      await sendWithdrawalFailed({ email: user.email, name: user.name }, {
+        amountMwk: withdrawal.amountMwk,
+        reason: error instanceof Error ? error.message : null,
+      }).catch((mailError) => warnEmail("withdrawal failed", mailError));
+    }
     throw error;
   }
 }
@@ -517,6 +644,10 @@ export async function rejectWithdrawal(withdrawalId: number, adminId: number, no
       .set({ status: "rejected", processedBy: adminId, note: note?.slice(0, 250) ?? "Rejected by admin" })
       .where(eq(withdrawals.id, withdrawalId));
   });
+  const contact = await userContact(withdrawal.userId);
+  if (contact) {
+    await sendWithdrawalRejected(contact, { amountMwk: withdrawal.amountMwk, reason: note ?? null }).catch((error) => warnEmail("withdrawal rejected", error));
+  }
   return { status: "rejected" as const };
 }
 
@@ -604,6 +735,10 @@ export async function adminRemoveListing(listingId: number, adminId: number) {
   const [listing] = await db.select().from(marketplaceListings).where(eq(marketplaceListings.id, listingId));
   if (!listing) throw new Error("Listing not found.");
   await db.update(marketplaceListings).set({ status: "removed" }).where(eq(marketplaceListings.id, listingId));
+  const seller = await userContact(listing.sellerUserId);
+  if (seller) {
+    await sendListingRemoved(seller, { title: listing.title }).catch((error) => warnEmail("listing removed", error));
+  }
   console.log(`[marketplace] admin ${adminId} removed listing ${listingId}`);
   return { ok: true };
 }

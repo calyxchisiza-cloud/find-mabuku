@@ -8,11 +8,12 @@ import { getSessionCookieOptions } from "./_core/cookies.js";
 import { assertStorageHeadroom, getStorageUsage, storageLimitBytes } from "./_core/storageUsage.js";
 import { systemRouter } from "./_core/systemRouter.js";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc.js";
-import { createEducationalResource, createPaper, createResourceSubmission, createSubmission, deletePaperRecord, deleteResourceRecord, deleteSavedAiWork, getAdminAnalytics, getPaperSubmission, getPublishedItemFile, getResourceSubmission, getUserDashboard, incrementItemCounter, listAllPapers, listAllResources, listBackups, listMyUploads, listPublishedPapers, listPublishedResources, listResourceSubmissions, listSavedAiWork, listSavedItemKeys, listSavedLibrary, listSubmissions, listUsersWithStats, moderateResourceSubmission, moderateSubmission, recordAiRun, recordLibraryEvent, saveAiWorkToLibrary, saveReadingProgress, setPaperStatus, setResourceStatus, setUserAdsDisabled, setUserDisabled, setUserRole, toggleSavedItem, updatePaperRecord, updateResourceRecord, updateUserProfile } from "./db.js";
+import { createEducationalResource, createPaper, createResourceSubmission, createSubmission, deletePaperRecord, deleteResourceRecord, deleteSavedAiWork, getAdminAnalytics, getPaperSubmission, getPublishedItemFile, getResourceSubmission, getUserById, getUserDashboard, incrementItemCounter, listAllPapers, listAllResources, listBackups, listMyUploads, listPublishedPapers, listPublishedResources, listResourceSubmissions, listSavedAiWork, listSavedItemKeys, listSavedLibrary, listSubmissions, listUsersWithStats, moderateResourceSubmission, moderateSubmission, recordAiRun, recordLibraryEvent, saveAiWorkToLibrary, saveReadingProgress, setPaperStatus, setResourceStatus, setUserAdsDisabled, setUserDisabled, setUserRole, toggleSavedItem, updatePaperRecord, updateResourceRecord, updateUserProfile } from "./db.js";
 import { storageGetSignedUrl, storagePutPrivate, storagePutPublic } from "./storage.js";
 import { adminListAllListings, adminMoneyOverview, adminRemoveListing, approveWithdrawal, checkPayment, createListing, getListingDetail, getSellerProfile, getSubscriptionStatus, getWalletSummary, listMyListings, listMyWithdrawals, listPublicListings, listWalletTransactions, purchaseListing, rejectWithdrawal, requestWithdrawal, saveSellerProfile, setListingStatus, startSubscription, startWalletTopup, subscriptionPriceMwk } from "./marketplace.js";
 import { adsMode, clearEmailOutbox, getAdsDecision, getEmailStatus, getNewsSubscriptionForUser, listEmailOutbox, listNewsSubscriptions, queueItemAlertById, removeNewsSubscription, saveNewsSubscription, sendPendingEmails, setAdsMode, unsubscribeNews } from "./settings.js";
 import { createUserAccount, deleteUserAccount } from "./adminUsers.js";
+import { sendAccountPausedEmail, sendAccountResumedEmail, sendTestEmail } from "./email.js";
 
 const paperTypeSchema = z.enum(["question_paper", "answer_key", "marking_scheme", "mock_paper", "study_notes"]);
 const qualificationSchema = z.string().min(1).max(120);
@@ -484,9 +485,17 @@ export const appRouter = router({
       list: adminProcedure.query(() => listUsersWithStats()),
       setRole: adminProcedure.input(z.object({ id: z.number().int().positive(), role: z.enum(["user", "admin"]) })).mutation(({ input }) => setUserRole(input.id, input.role)),
       create: adminProcedure.input(z.object({ name: z.string().min(1).max(120), email: z.string().email().max(320), password: z.string().min(8).max(200) })).mutation(({ input }) => createUserAccount(input)),
-      setDisabled: adminProcedure.input(z.object({ id: z.number().int().positive(), disabled: z.boolean() })).mutation(({ input, ctx }) => {
+      setDisabled: adminProcedure.input(z.object({ id: z.number().int().positive(), disabled: z.boolean() })).mutation(async ({ input, ctx }) => {
         if (input.disabled && input.id === ctx.user.id) throw new TRPCError({ code: "BAD_REQUEST", message: "You cannot disable the account you are signed in with." });
-        return setUserDisabled(input.id, input.disabled);
+        const result = await setUserDisabled(input.id, input.disabled);
+        const target = await getUserById(input.id);
+        if (target?.email) {
+          const send = input.disabled ? sendAccountPausedEmail : sendAccountResumedEmail;
+          await send({ email: target.email, name: target.name }).catch((error) =>
+            console.warn("[Email] account state:", error instanceof Error ? error.message : error),
+          );
+        }
+        return result;
       }),
       setAdsDisabled: adminProcedure.input(z.object({ id: z.number().int().positive(), adsDisabled: z.boolean() })).mutation(({ input }) => setUserAdsDisabled(input.id, input.adsDisabled)),
       remove: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ input, ctx }) => deleteUserAccount(ctx.user.id, input.id)),
@@ -507,6 +516,11 @@ export const appRouter = router({
       outbox: adminProcedure.input(z.object({ limit: z.number().int().min(1).max(300).default(100) }).optional()).query(({ input }) => listEmailOutbox(input?.limit ?? 100)),
       send: adminProcedure.mutation(() => sendPendingEmails()),
       clear: adminProcedure.mutation(() => clearEmailOutbox()),
+      test: adminProcedure.mutation(async ({ ctx }) => {
+        if (!ctx.user.email) throw new TRPCError({ code: "BAD_REQUEST", message: "Your admin account has no email address." });
+        const result = await sendTestEmail(ctx.user.email);
+        return { ...result, to: ctx.user.email };
+      }),
     }),
     backups: router({
       list: adminProcedure.query(() => listBackups()),

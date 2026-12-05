@@ -336,6 +336,13 @@ export default function Admin() {
     onSuccess: () => { toast.success("Email outbox cleared"); void outboxQuery.refetch(); void settingsQuery.refetch(); },
     onError: (error) => toast.error(error.message),
   });
+  const sendTestEmail = trpc.admin.email.test.useMutation({
+    onSuccess: (result) => {
+      if (result.ok) toast.success(`Test email sent to ${result.to}`, { description: "Check the inbox and the spam folder." });
+      else toast.error("Test email failed", { description: result.error ?? "Resend rejected the message." });
+    },
+    onError: (error) => toast.error(error.message),
+  });
 
   const [upload, setUpload] = useState(defaultUpload);
   const [resource, setResource] = useState(defaultResource);
@@ -842,7 +849,7 @@ export default function Admin() {
 
       {tab === "alerts" && (
         <>
-          <AppPageHeader eyebrow="News & email" title="Library alerts" description="Members choose a level, form or programme. When a book or paper is published, matching alerts are queued here and sent by email." actions={<Button className="bg-green text-white hover:bg-green/90" onClick={() => sendEmails.mutate()} disabled={sendEmails.isPending}>{sendEmails.isPending ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} Send queued alerts</Button>} />
+          <AppPageHeader eyebrow="News & email" title="Library alerts" description="Members choose a level, form or programme. When a book or paper is published, matching alerts are queued here and sent by email." actions={<div className="flex flex-wrap items-center gap-2"><Button variant="outline" onClick={() => sendTestEmail.mutate()} disabled={sendTestEmail.isPending}>{sendTestEmail.isPending ? <Loader2 size={15} className="animate-spin" /> : <Mail size={15} />} Send test email</Button><Button className="bg-green text-white hover:bg-green/90" onClick={() => sendEmails.mutate()} disabled={sendEmails.isPending}>{sendEmails.isPending ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} Send queued alerts</Button></div>} />
 
           <div className="app-kpi-grid">
             <div className="app-kpi"><span className="app-kpi-icon"><Bell size={18} /></span><div><p className="app-kpi-value">{newsQuery.data?.filter((item) => item.active).length ?? 0}</p><p className="app-kpi-label">Active subscribers</p><p className="app-kpi-hint">{newsQuery.data?.length ?? 0} total sign-ups</p></div></div>

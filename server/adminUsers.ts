@@ -1,5 +1,6 @@
 import { ENV } from "./_core/env.js";
 import { anonymizeUser, getUserByOpenId, getUserById, purgeUserData, upsertUser } from "./db.js";
+import { sendAccountInviteEmail } from "./email.js";
 
 function supabaseBase() {
   const url = ENV.supabaseUrl.replace(/\/+$/, "");
@@ -37,6 +38,11 @@ export async function createUserAccount(input: { name: string; email: string; pa
   }
   await upsertUser({ openId, name: name || email.split("@")[0], email, loginMethod: "supabase-admin" });
   const local = await getUserByOpenId(openId);
+  if (local) {
+    await sendAccountInviteEmail({ email, name: name || local.name }).catch((error) =>
+      console.warn("[Email] account invite:", error instanceof Error ? error.message : error),
+    );
+  }
   return {
     id: local?.id ?? null,
     email,
