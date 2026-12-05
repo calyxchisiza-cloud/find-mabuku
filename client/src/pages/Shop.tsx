@@ -191,7 +191,7 @@ export default function ShopPage() {
                 event.preventDefault();
                 setSearch(query.trim());
               }}
-              className="flex items-center gap-2 rounded-full border border-border bg-paper px-3 py-1.5"
+              className="flex w-full items-center gap-2 rounded-full border border-border bg-paper px-3 py-1.5 sm:w-auto"
             >
               <Search size={14} className="text-muted" />
               <input
@@ -199,7 +199,7 @@ export default function ShopPage() {
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Search title or subject..."
-                className="w-52 bg-transparent text-sm outline-none placeholder:text-muted/70"
+                className="w-full bg-transparent text-sm outline-none placeholder:text-muted/70 sm:w-52"
               />
               {search && (
                 <button type="button" aria-label="Clear search" onClick={() => { setQuery(""); setSearch(""); }} className="text-muted hover:text-ink">

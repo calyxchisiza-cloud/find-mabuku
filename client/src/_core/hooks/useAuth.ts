@@ -77,6 +77,26 @@ export function useAuth(options?: UseAuthOptions) {
     state.user,
   ]);
 
+  // Signing in from the mobile app does not set the web's fm_sub cookie, so a
+  // subscriber would still see ads here. Ask the server once, then reload if the
+  // plan is active so the ad gate in index.html sees the cookie.
+  useEffect(() => {
+    if (!state.user || typeof window === "undefined") return;
+    if (/(^|;\s*)fm_sub=1(;|$)/.test(document.cookie)) return;
+    try {
+      if (window.sessionStorage.getItem("fm_sub_checked")) return;
+      window.sessionStorage.setItem("fm_sub_checked", "1");
+    } catch {
+      // Private mode can block storage; the request below is still harmless.
+    }
+    void fetch("/api/subscription/flag", { credentials: "include" })
+      .then((response) => response.json())
+      .then((data: { active?: boolean } | null) => {
+        if (data?.active) window.location.reload();
+      })
+      .catch(() => undefined);
+  }, [state.user]);
+
   return {
     ...state,
     refresh: () => meQuery.refetch(),

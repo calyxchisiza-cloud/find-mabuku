@@ -61,7 +61,7 @@ export default function SignInScreen() {
           <Text style={styles.headingBody}>
             {mode === "signin"
               ? "Your saved shelf and account details stay with you."
-              : "Browse freely. A free account keeps your shelf, and lets you manage payments on the website."}
+              : "Browse freely. A free account keeps your shelf and unlocks wallet top-ups, subscriptions and selling."}
           </Text>
         </View>
 
@@ -130,7 +130,7 @@ export default function SignInScreen() {
         <View style={{ backgroundColor: MabukuColors.mint, borderRadius: 15, padding: 14, flexDirection: "row", gap: 10 }}>
           <Ionicons name="information-circle-outline" size={18} color={MabukuColors.primary} />
           <Text style={{ flex: 1, color: MabukuColors.primary, fontSize: 12, lineHeight: 17 }}>
-            Wallet top-ups, subscriptions, selling books and withdrawals are managed on the website at find-mabuku.vercel.app. Sign in here with the same email.
+            Top up your wallet, subscribe for downloads and withdraw earnings right here in the app. Selling books is set up on the website at find-mabuku.vercel.app — sign in there with the same email.
           </Text>
         </View>
       </ScrollView>

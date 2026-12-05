@@ -2,11 +2,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Alert, Linking, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, Text, View } from "react-native";
 
 import { MabukuColors } from "@/constants/mabuku";
 import { CoverArt, MiniResourceRow, Screen, styles } from "@/components/mabuku";
-import { getCatalog, getSavedKeys, toggleSaved, parseItemKey, keyFor, webAccountUrl } from "@/lib/mabuku-api";
+import { getCatalog, getSavedKeys, toggleSaved, parseItemKey, keyFor } from "@/lib/mabuku-api";
 import { getOfflineItems } from "@/lib/offline-library";
 
 export default function BookDetailScreen() {
@@ -39,14 +39,14 @@ export default function BookDetailScreen() {
     } catch (error) {
       const code = (error as { code?: string } | null)?.code;
       if (code === "auth_required") {
-        Alert.alert("Sign in to download", "Create a free account in the app, then subscribe on the website to download books.", [
+        Alert.alert("Sign in to download", "Create a free account in the app, then subscribe to download books.", [
           { text: "Not now", style: "cancel" },
           { text: "Sign in", onPress: () => router.push("/sign-in") },
         ]);
       } else if (code === "subscription_required") {
-        Alert.alert("Subscription needed", "Downloads cost MK 5,000 a month and include ad-free reading. Subscribe on the website, then come back.", [
+        Alert.alert("Subscription needed", "Downloads cost MK 5,000 a month and include ad-free reading. Subscribe right here in the app.", [
           { text: "Not now", style: "cancel" },
-          { text: "Subscribe on web", onPress: () => void Linking.openURL(webAccountUrl("subscription")) },
+          { text: "Subscribe", onPress: () => router.push("/subscribe") },
         ]);
       } else {
         Alert.alert("Couldn't save this book", "The download didn't finish. Check your connection and try again.");

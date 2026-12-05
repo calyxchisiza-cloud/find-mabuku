@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
+import { router } from "expo-router";
 import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 
 import { MabukuColors } from "@/constants/mabuku";
@@ -49,12 +50,12 @@ export default function ShopScreen() {
         <View style={{ gap: 6 }}>
           <Text style={styles.eyebrow}>BOOK SHOP{listings.length ? ` · ${listings.length} LISTINGS` : ""}</Text>
           <Text style={styles.heading}>Books from Malawian teachers, lecturers &amp; universities</Text>
-          <Text style={styles.headingBody}>Pamphlets, notes and books sold by teachers, lecturers and universities. Pay from your wallet on the website, then read and download here.</Text>
+          <Text style={styles.headingBody}>Pamphlets, notes and books sold by teachers, lecturers and universities. Top up your wallet here in the app, then buy on the website with the same account.</Text>
         </View>
 
-        <Pressable onPress={() => void Linking.openURL(webAccountUrl("wallet"))} style={{ backgroundColor: MabukuColors.primary, borderRadius: 15, padding: 15, flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <Pressable onPress={() => router.push("/wallet")} style={{ backgroundColor: MabukuColors.primary, borderRadius: 15, padding: 15, flexDirection: "row", alignItems: "center", gap: 12 }}>
           <Ionicons name="wallet-outline" size={21} color={MabukuColors.paper} />
-          <View style={{ flex: 1 }}><Text style={{ color: MabukuColors.paper, fontFamily: "Georgia", fontSize: 16, fontWeight: "700" }}>Top up and buy on the web</Text><Text style={{ color: "rgba(250,247,240,0.72)", fontSize: 12, marginTop: 2 }}>Mobile money top-ups, purchases and selling live in your website account.</Text></View>
+          <View style={{ flex: 1 }}><Text style={{ color: MabukuColors.paper, fontFamily: "Georgia", fontSize: 16, fontWeight: "700" }}>Top up your wallet</Text><Text style={{ color: "rgba(250,247,240,0.72)", fontSize: 12, marginTop: 2 }}>Add money with Airtel Money or TNM Mpamba — right here in the app.</Text></View>
           <Ionicons name="arrow-forward" size={20} color={MabukuColors.paper} />
         </Pressable>
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BadgeCheck, Banknote, BookOpen, Download, Loader2, Phone, Store, UploadCloud, Wallet as WalletIcon } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, BadgeCheck, Banknote, BookOpen, CheckCircle2, Download, Loader2, Phone, Store, UploadCloud, Wallet as WalletIcon } from "lucide-react";
 import { Link, useSearch } from "wouter";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { SiteHeader } from "@/components/site/SiteHeader";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { useSeo } from "@/lib/seo";
+import { AmountChips, OperatorToggle, PhoneInput, WaitingBanner, validMomoPhone, useMomoPrefs } from "@/components/site/MomoFields";
 
 const operators = [
   { id: "airtel", label: "Airtel Money" },
@@ -121,20 +122,25 @@ export default function AccountPage() {
     <div className="min-h-screen bg-paper text-ink">
       <SiteHeader />
       <main className="container py-10">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-          <div>
-            <p className="eyebrow">Your account</p>
-            <h1 className="mt-2 font-display text-3xl font-semibold sm:text-4xl">{user.name ?? user.email ?? "Mabuku learner"}</h1>
-            <p className="mt-2 text-sm text-muted">Payments, downloads and selling are managed here. The mobile app sends you to this page for anything that needs money.</p>
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-3">
+            <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-green/10 font-display text-lg font-semibold text-green">
+              {(user.name ?? user.email ?? "M").slice(0, 1).toUpperCase()}
+            </span>
+            <div>
+              <p className="eyebrow">Your account</p>
+              <h1 className="mt-1 font-display text-3xl font-semibold sm:text-4xl">{user.name ?? user.email ?? "Mabuku learner"}</h1>
+              <p className="mt-1 text-sm text-muted">{user.email ?? "Signed in"} · one account for the website and the app.</p>
+            </div>
           </div>
           <Button variant="outline" onClick={() => void logout().then(() => window.location.assign("/"))}>Sign out</Button>
         </div>
 
-        <div className="mt-7 flex flex-wrap gap-1.5">
+        <div className="mt-7 inline-flex flex-wrap gap-1 rounded-2xl border border-border bg-white p-1 shadow-sm">
           {tabs.map((entry) => {
             const Icon = entry.icon;
             return (
-              <button key={entry.id} type="button" onClick={() => setTab(entry.id)} className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold uppercase tracking-wider transition ${tab === entry.id ? "bg-green text-white" : "bg-white text-muted hover:text-ink"}`}>
+              <button key={entry.id} type="button" onClick={() => setTab(entry.id)} className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-bold uppercase tracking-wider transition ${tab === entry.id ? "bg-green text-white shadow-sm" : "text-muted hover:bg-paper hover:text-ink"}`}>
                 <Icon size={14} /> {entry.label}
               </button>
             );
@@ -157,8 +163,10 @@ function WalletTab() {
   const summary = trpc.wallet.summary.useQuery();
   const transactions = trpc.wallet.transactions.useQuery();
   const withdrawals = trpc.wallet.withdrawals.useQuery();
-  const [topup, setTopup] = useState({ amount: "5000", operator: "airtel" as "airtel" | "tnm", phone: "" });
-  const [withdraw, setWithdraw] = useState({ amount: "5000", operator: "airtel" as "airtel" | "tnm", phone: "" });
+  const momo = useMomoPrefs();
+  const [mode, setMode] = useState<"topup" | "withdraw">("topup");
+  const [amount, setAmount] = useState("5000");
+  const [formError, setFormError] = useState<string | null>(null);
   const [chargeId, setChargeId] = useState<string | null>(null);
   const [lastStatus, setLastStatus] = useState<string | null>(null);
 
@@ -166,16 +174,19 @@ function WalletTab() {
     onSuccess: (result) => {
       setChargeId(result.chargeId);
       setLastStatus("pending");
+      momo.remember({ operator: momo.operator, phone: momo.phone });
       toast.success("Approve the payment prompt on your phone.");
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => setFormError(error.message),
   });
   const withdrawMutation = trpc.wallet.withdraw.useMutation({
     onSuccess: async () => {
+      momo.remember({ operator: momo.operator, phone: momo.phone });
       toast.success("Withdrawal requested. Admin will send it to your mobile money number.");
+      setChargeId(null);
       await Promise.all([utils.wallet.summary.invalidate(), utils.wallet.withdrawals.invalidate(), utils.wallet.transactions.invalidate()]);
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => setFormError(error.message),
   });
 
   const paymentStatus = trpc.wallet.paymentStatus.useQuery(
@@ -190,10 +201,11 @@ function WalletTab() {
     setLastStatus(status);
     if (status === "success") {
       toast.success("Wallet topped up.");
+      setFormError(null);
       setChargeId(null);
       void Promise.all([utils.wallet.summary.invalidate(), utils.wallet.transactions.invalidate()]);
     } else if (status === "failed") {
-      toast.error(paymentStatus.data?.payment.message ?? "The payment did not go through.");
+      setFormError(paymentStatus.data?.payment.message ?? "The payment did not go through.");
       setChargeId(null);
     }
   }, [chargeId, lastStatus, paymentStatus.data, utils]);
@@ -211,69 +223,98 @@ function WalletTab() {
         </section>
 
         <section className="rounded-3xl border border-border bg-white p-6">
-          <h2 className="font-display text-xl font-semibold">Top up with mobile money</h2>
-          <p className="mt-1 text-xs leading-6 text-muted">Direct charge: PayChangu sends a prompt to your phone. Approve it with your mobile money PIN. Minimum MK 500.</p>
-          <form
-            className="mt-4 grid gap-3 sm:grid-cols-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const amount = Number(topup.amount);
-              if (!Number.isFinite(amount) || amount < 500) {
-                toast.error("Enter at least MK 500.");
-                return;
-              }
-              topupMutation.mutate({ amountMwk: Math.round(amount), operator: topup.operator, phone: topup.phone });
-            }}
-          >
-            <Field label="Amount (MK)"><input className={inputClass} inputMode="numeric" value={topup.amount} onChange={(event) => setTopup({ ...topup, amount: event.target.value.replace(/[^\d]/g, "") })} /></Field>
-            <Field label="Mobile money operator">
-              <select className={inputClass} value={topup.operator} onChange={(event) => setTopup({ ...topup, operator: event.target.value as typeof topup.operator })}>
-                {operators.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
-              </select>
-            </Field>
-            <Field label="Phone number" hint="For example 0991234567"><input className={inputClass} inputMode="tel" placeholder="09xxxxxxxx" value={topup.phone} onChange={(event) => setTopup({ ...topup, phone: event.target.value })} /></Field>
-            <div className="flex items-end">
-              <Button type="submit" className="h-11 w-full bg-green text-white hover:bg-green/90" disabled={topupMutation.isPending}>
-                {topupMutation.isPending ? <Loader2 size={15} className="animate-spin" /> : <Phone size={15} />} Send prompt
-              </Button>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="font-display text-xl font-semibold">{mode === "topup" ? "Add money" : "Send money to your phone"}</h2>
+              <p className="mt-1 max-w-sm text-xs leading-6 text-muted">
+                {mode === "topup"
+                  ? "PayChangu sends a prompt to your phone. Approve it with your mobile money PIN. Minimum MK 500."
+                  : `Withdrawals start at MK 5,000. Available balance ${mwk(summary.data?.balanceMwk ?? 0)}.`}
+              </p>
             </div>
-          </form>
-          {chargeId && (
-            <div className="mt-4 flex items-center gap-2 rounded-xl bg-yellow/20 px-3 py-2.5 text-xs font-semibold text-[#7a5a16]">
-              <Loader2 size={14} className="animate-spin" /> Waiting for approval on your phone{paymentStatus.data ? ` — ${paymentStatus.data.payment.message}` : "…"}
+            <div className="grid grid-cols-2 gap-1 rounded-full bg-paper p-1">
+              <button
+                type="button"
+                onClick={() => { setMode("topup"); setAmount("5000"); setFormError(null); }}
+                className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${mode === "topup" ? "bg-green text-white" : "text-muted hover:text-ink"}`}
+              >
+                <ArrowDownLeft size={13} /> Top up
+              </button>
+              <button
+                type="button"
+                onClick={() => { setMode("withdraw"); setAmount("5000"); setFormError(null); }}
+                className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${mode === "withdraw" ? "bg-ink text-white" : "text-muted hover:text-ink"}`}
+              >
+                <ArrowUpRight size={13} /> Withdraw
+              </button>
             </div>
-          )}
-        </section>
+          </div>
 
-        <section className="rounded-3xl border border-border bg-white p-6">
-          <h2 className="font-display text-xl font-semibold">Withdraw earnings</h2>
-          <p className="mt-1 text-xs leading-6 text-muted">Minimum MK 5,000. Admin checks each request and sends the money to your mobile money number.</p>
           <form
             className="mt-4 grid gap-3 sm:grid-cols-2"
             onSubmit={(event) => {
               event.preventDefault();
-              const amount = Number(withdraw.amount);
-              if (!Number.isFinite(amount) || amount < 5000) {
-                toast.error("Withdrawals start at MK 5,000.");
+              setFormError(null);
+              const value = Number(amount);
+              if (!Number.isFinite(value) || value < 500) {
+                setFormError("Enter at least MK 500.");
                 return;
               }
-              withdrawMutation.mutate({ amountMwk: Math.round(amount), operator: withdraw.operator, phone: withdraw.phone });
+              const number = validMomoPhone(momo.phone);
+              if (!number) {
+                setFormError("Enter the mobile money number, for example 0991234567.");
+                return;
+              }
+              if (mode === "withdraw") {
+                if (value < 5000) {
+                  setFormError("Withdrawals start at MK 5,000.");
+                  return;
+                }
+                if (value > (summary.data?.balanceMwk ?? 0)) {
+                  setFormError(`Your wallet has ${mwk(summary.data?.balanceMwk ?? 0)}. Enter a smaller amount.`);
+                  return;
+                }
+                withdrawMutation.mutate({ amountMwk: Math.round(value), operator: momo.operator, phone: number });
+                return;
+              }
+              topupMutation.mutate({ amountMwk: Math.round(value), operator: momo.operator, phone: number });
             }}
           >
-            <Field label="Amount (MK)"><input className={inputClass} inputMode="numeric" value={withdraw.amount} onChange={(event) => setWithdraw({ ...withdraw, amount: event.target.value.replace(/[^\d]/g, "") })} /></Field>
-            <Field label="Mobile money operator">
-              <select className={inputClass} value={withdraw.operator} onChange={(event) => setWithdraw({ ...withdraw, operator: event.target.value as typeof withdraw.operator })}>
-                {operators.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
-              </select>
+            <div className="sm:col-span-2">
+              <Field label="Amount (MK)" hint={mode === "withdraw" ? "It leaves your wallet now; admin sends it to your phone after a quick check." : "Charged to your phone, not your card."}>
+                <input className={inputClass} inputMode="numeric" value={amount} onChange={(event) => { setAmount(event.target.value.replace(/[^\d]/g, "")); setFormError(null); }} />
+              </Field>
+              <AmountChips
+                amounts={mode === "topup" ? [1000, 2000, 5000, 10000] : [5000, 10000, 20000, 50000]}
+                value={amount}
+                onPick={(value) => { setAmount(String(value)); setFormError(null); }}
+              />
+            </div>
+            <div>
+              <span className="text-[11px] font-bold uppercase tracking-[.12em] text-muted">Mobile money operator</span>
+              <OperatorToggle value={momo.operator} onChange={(next) => { momo.setOperator(next); setFormError(null); }} />
+            </div>
+            <Field label="Phone number" hint="This phone approves the prompt">
+              <PhoneInput value={momo.phone} onChange={(next) => { momo.setPhone(next); setFormError(null); }} />
             </Field>
-            <Field label="Phone number"><input className={inputClass} inputMode="tel" placeholder="09xxxxxxxx" value={withdraw.phone} onChange={(event) => setWithdraw({ ...withdraw, phone: event.target.value })} /></Field>
-            <div className="flex items-end">
-              <Button type="submit" variant="outline" className="h-11 w-full" disabled={withdrawMutation.isPending}>
-                {withdrawMutation.isPending ? <Loader2 size={15} className="animate-spin" /> : <Banknote size={15} />} Request withdrawal
+            {formError ? <p className="text-xs font-bold text-red-600 sm:col-span-2">{formError}</p> : null}
+            <div className="sm:col-span-2">
+              <Button
+                type="submit"
+                className={`h-11 w-full text-white ${mode === "topup" ? "bg-green hover:bg-green/90" : "bg-ink hover:bg-ink/90"}`}
+                disabled={topupMutation.isPending || withdrawMutation.isPending || Boolean(chargeId)}
+              >
+                {topupMutation.isPending || withdrawMutation.isPending
+                  ? <Loader2 size={15} className="animate-spin" />
+                  : mode === "topup" ? <Phone size={15} /> : <Banknote size={15} />}
+                {mode === "topup" ? "Send payment prompt" : "Request withdrawal"}
               </Button>
             </div>
           </form>
-          {withdrawals.data && withdrawals.data.length > 0 && (
+
+          {chargeId && <div className="mt-4"><WaitingBanner message={paymentStatus.data?.payment.message} /></div>}
+
+          {mode === "withdraw" && withdrawals.data && withdrawals.data.length > 0 && (
             <div className="mt-5 divide-y divide-border border-t border-border">
               {withdrawals.data.map((row) => (
                 <div key={row.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
@@ -287,6 +328,7 @@ function WalletTab() {
             </div>
           )}
         </section>
+
       </div>
 
       <section className="rounded-3xl border border-border bg-white p-6">
@@ -317,17 +359,19 @@ function WalletTab() {
 function SubscriptionTab() {
   const utils = trpc.useUtils();
   const status = trpc.subscription.status.useQuery();
-  const [form, setForm] = useState({ operator: "airtel" as "airtel" | "tnm", phone: "" });
+  const momo = useMomoPrefs();
   const [chargeId, setChargeId] = useState<string | null>(null);
   const [lastStatus, setLastStatus] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const start = trpc.subscription.start.useMutation({
     onSuccess: (result) => {
       setChargeId(result.chargeId);
       setLastStatus("pending");
+      momo.remember({ operator: momo.operator, phone: momo.phone });
       toast.success("Approve the subscription prompt on your phone.");
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => setFormError(error.message),
   });
   const paymentStatus = trpc.subscription.paymentStatus.useQuery(
     { chargeId: chargeId ?? "" },
@@ -340,11 +384,12 @@ function SubscriptionTab() {
     setLastStatus(state);
     if (state === "success") {
       toast.success("Subscription active. Ads are off and downloads are unlocked.");
+      setFormError(null);
       setChargeId(null);
       void fetch("/api/subscription/flag", { credentials: "include" });
       void Promise.all([utils.subscription.status.invalidate(), utils.wallet.summary.invalidate()]);
     } else if (state === "failed") {
-      toast.error(paymentStatus.data?.payment.message ?? "The payment did not go through.");
+      setFormError(paymentStatus.data?.payment.message ?? "The payment did not go through.");
       setChargeId(null);
     }
   }, [chargeId, lastStatus, paymentStatus.data, utils]);
@@ -383,27 +428,34 @@ function SubscriptionTab() {
           className="mt-4 grid gap-3"
           onSubmit={(event) => {
             event.preventDefault();
-            start.mutate(form);
+            setFormError(null);
+            const number = validMomoPhone(momo.phone);
+            if (!number) {
+              setFormError("Enter the mobile money number, for example 0991234567.");
+              return;
+            }
+            start.mutate({ operator: momo.operator, phone: number });
           }}
         >
-          <Field label="Mobile money operator">
-            <select className={inputClass} value={form.operator} onChange={(event) => setForm({ ...form, operator: event.target.value as typeof form.operator })}>
-              {operators.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
-            </select>
+          <div>
+            <span className="text-[11px] font-bold uppercase tracking-[.12em] text-muted">Mobile money operator</span>
+            <OperatorToggle value={momo.operator} onChange={(next) => { momo.setOperator(next); setFormError(null); }} />
+          </div>
+          <Field label="Phone number" hint="This phone approves the prompt">
+            <PhoneInput value={momo.phone} onChange={(next) => { momo.setPhone(next); setFormError(null); }} />
           </Field>
-          <Field label="Phone number" hint="The number that will approve the prompt">
-            <input className={inputClass} inputMode="tel" placeholder="09xxxxxxxx" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} />
-          </Field>
-          <Button type="submit" className="h-11 bg-green text-white hover:bg-green/90" disabled={start.isPending}>
-            {start.isPending ? <Loader2 size={15} className="animate-spin" /> : <Phone size={15} />} Pay {mwk(price)}
+          {formError ? <p className="text-xs font-bold text-red-600">{formError}</p> : null}
+          <Button type="submit" className="h-11 bg-green text-white hover:bg-green/90" disabled={start.isPending || Boolean(chargeId)}>
+            {start.isPending ? <Loader2 size={15} className="animate-spin" /> : <Phone size={15} />} {status.data?.active ? `Renew for ${mwk(price)}` : `Pay ${mwk(price)}`}
           </Button>
         </form>
-        {chargeId && (
-          <div className="mt-4 flex items-center gap-2 rounded-xl bg-yellow/20 px-3 py-2.5 text-xs font-semibold text-[#7a5a16]">
-            <Loader2 size={14} className="animate-spin" /> Waiting for approval{paymentStatus.data ? ` — ${paymentStatus.data.payment.message}` : "…"}
-          </div>
+        {chargeId && <div className="mt-4"><WaitingBanner message={paymentStatus.data?.payment.message} /></div>}
+        {status.data?.active && !chargeId && (
+          <p className="mt-4 flex items-center gap-2 rounded-xl bg-green/5 px-3 py-2.5 text-xs font-semibold text-green">
+            <CheckCircle2 size={14} /> Your plan is active — renewing simply adds another 30 days.
+          </p>
         )}
-        <p className="mt-4 text-[11px] leading-5 text-muted">Payments are collected by PayChangu. The mobile app opens this page when you subscribe or top up.</p>
+        <p className="mt-4 text-[11px] leading-5 text-muted">Payments are collected by PayChangu. The same subscription works on the website and in the mobile app.</p>
       </section>
     </div>
   );

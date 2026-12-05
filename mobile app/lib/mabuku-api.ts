@@ -48,7 +48,10 @@ async function trpc<T>(procedure: string, method: "GET" | "POST", input?: unknow
   const body = await response.json().catch(() => null);
   if (!response.ok) {
     const message = body?.error?.json?.message ?? body?.error?.message ?? `Mabuku returned ${response.status}`;
-    throw new Error(message);
+    const error = new Error(message) as Error & { code?: string };
+    const code = body?.error?.json?.data?.code;
+    error.code = code === "UNAUTHORIZED" ? "auth_required" : code ?? (response.status === 401 ? "auth_required" : undefined);
+    throw error;
   }
   return unwrap<T>(body);
 }
@@ -173,12 +176,92 @@ export function signUpWithEmail(name: string, email: string, password: string) {
   return authRequest("signup", { name, email, password });
 }
 
+export type MoneyOperator = "airtel" | "tnm";
+
+export type SubscriptionInfo = {
+  active: boolean;
+  daysLeft: number;
+  priceMwk: number;
+  currentPeriodEnd: string | null;
+};
+
+export type WalletInfo = {
+  balanceMwk: number;
+  earnedMwk: number;
+  spentMwk: number;
+  subscription?: SubscriptionInfo;
+};
+
+export type PaymentStart = {
+  chargeId: string;
+  state: string;
+  message?: string;
+  amountMwk: number;
+};
+
+export type PaymentCheck = { status: string; message: string };
+
+export type WalletTransaction = {
+  id: number;
+  kind: string;
+  amountMwk: number;
+  balanceAfterMwk: number;
+  note: string | null;
+  createdAt: string;
+};
+
+export type WithdrawalRow = {
+  id: number;
+  amountMwk: number;
+  operatorRef: string;
+  phone: string;
+  status: string;
+  note: string | null;
+  createdAt: string;
+};
+
 export async function getAccountSummary() {
   const [subscription, wallet] = await Promise.all([
-    trpc<{ active: boolean; daysLeft: number; priceMwk: number; currentPeriodEnd: string | null }>("subscription.status", "GET"),
-    trpc<{ balanceMwk: number; earnedMwk: number; spentMwk: number }>("wallet.summary", "GET"),
+    trpc<SubscriptionInfo>("subscription.status", "GET"),
+    trpc<WalletInfo>("wallet.summary", "GET"),
   ]);
   return { subscription, wallet };
+}
+
+export function startSubscriptionPayment(operator: MoneyOperator, phone: string) {
+  return trpc<PaymentStart>("subscription.start", "POST", { operator, phone });
+}
+
+export function getSubscriptionPayment(chargeId: string) {
+  return trpc<{ payment: PaymentCheck; subscription: SubscriptionInfo; priceMwk: number }>(
+    "subscription.paymentStatus",
+    "GET",
+    { chargeId },
+  );
+}
+
+export function startWalletTopup(amountMwk: number, operator: MoneyOperator, phone: string) {
+  return trpc<PaymentStart>("wallet.topup", "POST", { amountMwk, operator, phone });
+}
+
+export function getWalletPayment(chargeId: string) {
+  return trpc<{ payment: PaymentCheck; wallet: WalletInfo }>("wallet.paymentStatus", "GET", { chargeId });
+}
+
+export function requestWithdrawal(amountMwk: number, operator: MoneyOperator, phone: string) {
+  return trpc<{ id: number; status: string; amountMwk: number }>("wallet.withdraw", "POST", {
+    amountMwk,
+    operator,
+    phone,
+  });
+}
+
+export function getWalletTransactions() {
+  return trpc<WalletTransaction[]>("wallet.transactions", "GET");
+}
+
+export function getWalletWithdrawals() {
+  return trpc<WithdrawalRow[]>("wallet.withdrawals", "GET");
 }
 
 export type MarketplaceListing = {

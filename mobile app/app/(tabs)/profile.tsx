@@ -60,18 +60,18 @@ export default function ProfileScreen() {
                 </View>
               )}
 
-              <Pressable onPress={() => void Linking.openURL(webAccountUrl("subscription"))} style={{ backgroundColor: MabukuColors.primary, borderRadius: 13, minHeight: 48, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8 }}>
+              <Pressable onPress={() => router.push("/subscribe")} style={{ backgroundColor: MabukuColors.primary, borderRadius: 13, minHeight: 48, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8 }}>
                 <Ionicons name={subscription?.active ? "calendar-outline" : "card-outline"} size={18} color={MabukuColors.paper} />
-                <Text style={{ color: MabukuColors.paper, fontWeight: "900", fontSize: 13 }}>{subscription?.active ? "Manage subscription on web" : "Subscribe on web · MK 5,000/month"}</Text>
+                <Text style={{ color: MabukuColors.paper, fontWeight: "900", fontSize: 13 }}>{subscription?.active ? "Manage subscription" : "Subscribe · MK 5,000/month"}</Text>
               </Pressable>
             </View>
 
             <View style={{ gap: 10 }}>
               <Text style={styles.sectionTitle}>Money & selling</Text>
-              <Pressable onPress={() => void Linking.openURL(webAccountUrl("wallet"))} style={{ backgroundColor: MabukuColors.card, borderRadius: 15, borderWidth: 1, borderColor: MabukuColors.border, padding: 15, flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <Pressable onPress={() => router.push("/wallet")} style={{ backgroundColor: MabukuColors.card, borderRadius: 15, borderWidth: 1, borderColor: MabukuColors.border, padding: 15, flexDirection: "row", alignItems: "center", gap: 12 }}>
                 <Ionicons name="wallet-outline" size={21} color={MabukuColors.primary} />
-                <View style={{ flex: 1 }}><Text style={styles.resourceTitle}>Top up or withdraw</Text><Text style={styles.resourceMeta}>Deposits and withdrawals use mobile money on the website.</Text></View>
-                <Ionicons name="open-outline" size={17} color={MabukuColors.muted} />
+                <View style={{ flex: 1 }}><Text style={styles.resourceTitle}>Top up or withdraw</Text><Text style={styles.resourceMeta}>Mobile money top-ups and withdrawals, right in the app.</Text></View>
+                <Ionicons name="chevron-forward" size={17} color={MabukuColors.muted} />
               </Pressable>
               <Pressable onPress={() => void Linking.openURL(webAccountUrl("selling"))} style={{ backgroundColor: MabukuColors.card, borderRadius: 15, borderWidth: 1, borderColor: MabukuColors.border, padding: 15, flexDirection: "row", alignItems: "center", gap: 12 }}>
                 <Ionicons name="storefront-outline" size={21} color={MabukuColors.primary} />
