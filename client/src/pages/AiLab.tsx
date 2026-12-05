@@ -4,8 +4,15 @@ import { Button } from "@/components/ui/button";
 import { AiStudyLab } from "@/components/library/AiStudyLab";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { SiteHeader } from "@/components/site/SiteHeader";
+import { useSeo } from "@/lib/seo";
 
 export default function AiLabPage() {
+  useSeo({
+    title: "AI Study Lab — Practice Questions from Your Books | Find Mabuku",
+    description:
+      "Turn the Malawi textbooks you read into original practice questions, quizzes and study plans. Free AI study aids for Form 1–4 — not leaked exam papers or mark schemes.",
+    canonicalPath: "/ai-lab",
+  });
   return (
     <div className="min-h-screen bg-paper text-ink">
       <SiteHeader />

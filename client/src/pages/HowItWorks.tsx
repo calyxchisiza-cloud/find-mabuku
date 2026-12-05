@@ -6,6 +6,7 @@ import { SubmitBookModal } from "@/components/library/SubmitBookModal";
 import { SubmitPaperModal } from "@/components/library/SubmitPaperModal";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { SiteHeader } from "@/components/site/SiteHeader";
+import { useSeo } from "@/lib/seo";
 
 const steps = [
   { no: "01", title: "Browse and filter", copy: "Search the whole library or jump straight to papers, textbooks, revision guides, syllabi and other resources. Narrow by form, subject and year." },
@@ -24,6 +25,12 @@ const faqs = [
 ];
 
 export default function HowItWorksPage() {
+  useSeo({
+    title: "How Find Mabuku Works — Free Library, Rights Review & AI Policy",
+    description:
+      "How Malawi's free learning library works: rights-reviewed books, in-site reading, saving and sharing, contributing material, and the AI study lab policy.",
+    canonicalPath: "/how-it-works",
+  });
   const [showBook, setShowBook] = useState(false);
   const [showPaper, setShowPaper] = useState(false);
 

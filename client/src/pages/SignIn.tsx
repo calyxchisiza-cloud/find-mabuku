@@ -6,6 +6,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { trpc } from "@/lib/trpc";
+import { useSeo } from "@/lib/seo";
 import { authConfigured, exchangeSupabaseSession, supabase } from "@/lib/supabase";
 
 type Mode = "signin" | "signup" | "reset" | "newPassword";
@@ -72,6 +73,12 @@ function PasswordField({
 }
 
 export default function SignInPage() {
+  useSeo({
+    title: "Sign in — Find Mabuku",
+    description: "Sign in to save books to your shelf, track reading and keep your AI study work in one place.",
+    canonicalPath: "/signin",
+    noindex: true,
+  });
   const search = useSearch();
   const [, setLocation] = useLocation();
   const { user } = useAuth();

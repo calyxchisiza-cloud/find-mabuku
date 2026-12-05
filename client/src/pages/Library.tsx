@@ -7,6 +7,7 @@ import { LibraryBrowser } from "@/components/library/LibraryBrowser";
 import { SubmitBookModal } from "@/components/library/SubmitBookModal";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { SiteHeader } from "@/components/site/SiteHeader";
+import { itemSeo, useSeo } from "@/lib/seo";
 
 export default function LibraryPage() {
   const search = useSearch();
@@ -19,6 +20,18 @@ export default function LibraryPage() {
   const item = params.get("item");
   const { items } = useLibraryCatalog();
   const [showBook, setShowBook] = useState(false);
+  const selectedItem = useMemo(() => (item ? items.find((entry) => entry.key === item) : undefined), [items, item]);
+
+  useSeo(
+    selectedItem
+      ? itemSeo(selectedItem)
+      : {
+          title: "Library — Free Textbooks, Past Papers & Syllabi for Malawi | Find Mabuku",
+          description:
+            "Browse free Malawi resources for Form 1–4: past papers, textbooks, revision guides and syllabi. Filter by form and subject, then read in the site.",
+          canonicalPath: "/library",
+        },
+  );
 
   const counts = useMemo(() => {
     const map = new Map<string, number>();

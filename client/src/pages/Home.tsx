@@ -12,6 +12,7 @@ import { SubmitPaperModal } from "@/components/library/SubmitPaperModal";
 import { useBookActions } from "@/components/library/useBookActions";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { SiteHeader } from "@/components/site/SiteHeader";
+import { useSeo } from "@/lib/seo";
 
 function FloatCover({ item, className }: { item: LibraryItem; className: string }) {
   const [, navigate] = useLocation();
@@ -59,6 +60,12 @@ function ShelfCard({ item, saved, onOpen, onToggleSave }: { item: LibraryItem; s
 }
 
 export default function Home() {
+  useSeo({
+    title: "Free Malawi Textbooks, Past Papers & Revision Notes — Find Mabuku",
+    description:
+      "Read free Malawi school textbooks, past papers, syllabi and revision guides for Form 1–4. Search the library, read in the site, and save books to study offline.",
+    canonicalPath: "/",
+  });
   const { user } = useAuth();
   const { items } = useLibraryCatalog();
   const { savedKeys, handleToggleSave, selected, setSelected, shareItem, setShareItem } = useBookActions();

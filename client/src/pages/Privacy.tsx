@@ -2,6 +2,7 @@ import { Link } from "wouter";
 import { Lock } from "lucide-react";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { SiteHeader } from "@/components/site/SiteHeader";
+import { useSeo } from "@/lib/seo";
 
 const sections = [
   {
@@ -77,6 +78,12 @@ const sections = [
 ];
 
 export default function PrivacyPage() {
+  useSeo({
+    title: "Privacy Policy — Find Mabuku",
+    description:
+      "What Find Mabuku collects, why, and the choices you have over accounts, saved books, uploads, AI study activity and advertising.",
+    canonicalPath: "/privacy",
+  });
   return (
     <div className="min-h-screen bg-paper text-ink">
       <SiteHeader />

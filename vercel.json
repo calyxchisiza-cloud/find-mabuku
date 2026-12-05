@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "pnpm build:static",
+  "buildCommand": "pnpm build:static && node scripts/prerender-seo.mjs",
   "outputDirectory": "dist/public",
   "rewrites": [{ "source": "/(.*)", "destination": "/api" }],
   "crons": [{ "path": "/api/cron/backup", "schedule": "0 2 * * *" }],
