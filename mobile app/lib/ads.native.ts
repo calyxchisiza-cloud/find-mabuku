@@ -13,6 +13,10 @@ export function initAds() {
     });
 
   if (Platform.OS === "android") {
-    void initStartio(STARTIO_APP_ID, __DEV__).catch(() => {});
+    try {
+      void initStartio(STARTIO_APP_ID, __DEV__).catch(() => {});
+    } catch {
+      // Missing native module must not take the app down.
+    }
   }
 }
