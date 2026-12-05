@@ -116,9 +116,12 @@ export function coverUrl(item: Pick<CatalogItem, "itemType" | "id">) {
   return `${MABUKU_BASE_URL}/covers/${item.itemType}-${item.id}.jpg`;
 }
 
-export function readerUrl(item: Pick<CatalogItem, "storageKey" | "sourceUrl">) {
+export function readerUrl(item: Pick<CatalogItem, "itemType" | "id" | "storageKey" | "sourceUrl">) {
   if (item.storageKey?.startsWith("public/")) {
-    return `${MABUKU_BASE_URL}/manus-storage/${item.storageKey}`;
+    // Our own route streams the file (or the publisher's copy when the bucket
+    // is capped) with CORS and range support, so the in-app viewer never has to
+    // depend on the bucket's CORS behaviour.
+    return `${MABUKU_BASE_URL}/api/library/${item.itemType}/${item.id}/file`;
   }
   return item.sourceUrl ?? "";
 }
@@ -210,6 +213,9 @@ export function webShopUrl() {
 }
 
 export async function resolveDocumentUrl(url: string): Promise<string> {
+  // Only /manus-storage needs resolving; API file URLs stream directly and a
+  // HEAD there would make the server open the whole file for nothing.
+  if (!url.includes("/manus-storage/")) return url;
   // /manus-storage answers with a 307 that carries no CORS header, so the WebView
   // cannot follow it. Native fetch can, and exposes the signed S3 URL instead.
   try {

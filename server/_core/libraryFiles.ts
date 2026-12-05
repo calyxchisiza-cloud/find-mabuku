@@ -58,6 +58,8 @@ export function registerLibraryFileRoutes(app: Express) {
       res.set("Cache-Control", "public, max-age=3600");
       res.set("Accept-Ranges", "bytes");
       res.set("Content-Disposition", "inline");
+      res.set("Access-Control-Allow-Origin", "*");
+      res.set("Access-Control-Expose-Headers", "Content-Length, Content-Range, Accept-Ranges");
       if (opened.contentRange) res.set("Content-Range", opened.contentRange);
       if (opened.contentLength != null) res.set("Content-Length", String(opened.contentLength));
       if (opened.etag) res.set("ETag", opened.etag);
