@@ -30,7 +30,7 @@ export function SiteFooter() {
           <div>
             <p className="footer-heading">Study</p>
             <div className="mt-4 space-y-2.5">
-              <Link href="/shop" className="footer-link">Book shop</Link>
+              <Link href="/about" className="footer-link">About Find Mabuku</Link>
               <Link href="/ai-lab" className="footer-link">AI study lab</Link>
               <Link href="/how-it-works" className="footer-link">How it works</Link>
               <Link href="/developers" className="footer-link">Developers &amp; API</Link>
@@ -58,6 +58,7 @@ export function SiteFooter() {
           </p>
           <p className="inline-flex items-center gap-2"><Mail size={13} /> Study smart · keep going</p>
         </div>
+        <p className="mt-4 text-center text-[11px] font-semibold uppercase tracking-[.14em] text-white/55">Developed by Data Factory Tech Hub and Calyx Chisiza</p>
       </div>
     </footer>
   );

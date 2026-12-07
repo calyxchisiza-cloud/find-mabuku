@@ -27,6 +27,10 @@ export default function LibraryPage() {
     (faculties.some((item) => item.id === rawFaculty && item.id !== "general") ? (rawFaculty as FacultyId) : undefined) ??
     (programme ? programmeFaculty(programme) : undefined);
   const legacyItem = params.get("item");
+  const rawPrice = params.get("price");
+  const price = rawPrice === "free" || rawPrice === "sale" ? rawPrice : undefined;
+  const rawListing = Number(params.get("listing"));
+  const listingId = Number.isInteger(rawListing) && rawListing > 0 ? rawListing : undefined;
   const { items } = useLibraryCatalog();
   const [showBook, setShowBook] = useState(false);
   const [, navigate] = useLocation();
@@ -93,7 +97,7 @@ export default function LibraryPage() {
             <p className="text-sm text-muted">Every listed item is hosted or source-linked after a rights review. <span className="font-semibold text-ink">No dead placeholder links.</span></p>
           </div>
           <div className="mt-8">
-            <LibraryBrowser key={`${category}-${faculty ?? "all"}-${programme ?? "all"}-${level ?? "all"}-${form}-${query}`} initialQuery={query} initialCategory={category} initialFaculty={faculty} initialProgramme={programme} initialForm={form || "All forms"} initialLevel={level} />
+            <LibraryBrowser key={`${category}-${faculty ?? "all"}-${programme ?? "all"}-${level ?? "all"}-${form}-${query}-${price ?? "all"}-${listingId ?? 0}`} initialQuery={query} initialCategory={category} initialFaculty={faculty} initialProgramme={programme} initialForm={form || "All forms"} initialLevel={level} initialPrice={price} initialListingId={listingId} />
           </div>
         </section>
       </main>

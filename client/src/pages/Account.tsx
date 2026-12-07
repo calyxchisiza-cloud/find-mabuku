@@ -45,7 +45,7 @@ export default function AccountPage() {
           <p className="mt-3 max-w-md text-sm leading-7 text-muted">Your wallet, subscription and seller tools live here.</p>
           <div className="mt-6 flex gap-2">
             <Link href={`/signin?returnTo=${encodeURIComponent(requested === "subscription" ? "/account?tab=subscription" : "/account")}`}><Button className="bg-green text-white hover:bg-green/90">Sign in</Button></Link>
-            <Link href="/shop"><Button variant="outline">Visit the shop</Button></Link>
+            <Link href="/library?price=sale"><Button variant="outline">Books for sale</Button></Link>
           </div>
         </main>
         <SiteFooter />
@@ -63,7 +63,7 @@ export default function AccountPage() {
           <p className="mt-3 max-w-md text-sm leading-7 text-muted">Admin accounts only perform administrative work. Revenue, deposits and withdrawals are in the admin console.</p>
           <div className="mt-6 flex gap-2">
             <Link href="/admin"><Button className="bg-green text-white hover:bg-green/90">Open admin console</Button></Link>
-            <Link href="/shop"><Button variant="outline">Visit the shop</Button></Link>
+            <Link href="/library?price=sale"><Button variant="outline">Books for sale</Button></Link>
           </div>
         </main>
         <SiteFooter />

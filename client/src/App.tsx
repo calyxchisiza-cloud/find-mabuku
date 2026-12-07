@@ -1,10 +1,10 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { Loader2 } from "lucide-react";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthSync } from "@/components/auth/AuthSync";
 import NotFound from "@/pages/NotFound";
-import { Route, Switch } from "wouter";
+import { Route, Switch, useLocation } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
@@ -15,15 +15,23 @@ import HowItWorksPage from "./pages/HowItWorks";
 import DevelopersPage from "./pages/Developers";
 import PrivacyPage from "./pages/Privacy";
 import TermsPage from "./pages/Terms";
+import AboutPage from "./pages/About";
 import { CookieConsent } from "./components/site/CookieConsent";
 import { AdMomentHost } from "./components/site/AdMoment";
 import SignInPage from "./pages/SignIn";
 
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Admin = lazy(() => import("./pages/Admin"));
-const Shop = lazy(() => import("./pages/Shop"));
 const Account = lazy(() => import("./pages/Account"));
 const ReaderPage = lazy(() => import("./pages/Reader"));
+
+function ShopRedirect() {
+  const [, navigate] = useLocation();
+  useEffect(() => {
+    navigate("/library?price=sale", { replace: true });
+  }, [navigate]);
+  return null;
+}
 
 function Router() {
   return (
@@ -38,7 +46,8 @@ function Router() {
         <Route path="/developers" component={DevelopersPage} />
         <Route path="/privacy" component={PrivacyPage} />
         <Route path="/terms" component={TermsPage} />
-        <Route path="/shop" component={Shop} />
+        <Route path="/about" component={AboutPage} />
+        <Route path="/shop" component={ShopRedirect} />
         <Route path="/signin" component={SignInPage} />
         <Route path="/account" component={Account} />
         <Route path="/dashboard" component={Dashboard} />

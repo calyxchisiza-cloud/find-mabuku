@@ -104,6 +104,12 @@ export type LibraryItem = {
   viewCount: number;
   downloadCount: number;
   createdAt: string;
+  priceMwk?: number | null;
+  listingId?: number | null;
+  sellerName?: string | null;
+  purchased?: boolean;
+  ownedByMe?: boolean;
+  coverSrc?: string | null;
 };
 
 export const itemKey = (itemType: ItemType, id: number) => `${itemType}:${id}` as const;
@@ -132,8 +138,8 @@ export function formatCount(value: number) {
   return new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(value);
 }
 
-export function coverUrl(item: LibraryItem) {
-  return `/covers/${item.itemType}-${item.id}.jpg`;
+export function coverUrl(item: Pick<LibraryItem, "itemType" | "id" | "coverSrc">) {
+  return item.coverSrc ?? `/covers/${item.itemType}-${item.id}.jpg`;
 }
 
 export function searchHaystack(item: LibraryItem) {
@@ -160,8 +166,63 @@ export function useLibraryCatalog() {
   };
 }
 
-export function coverTone(item: LibraryItem) {
-  if (item.category === "books") {
+type ListingRow = {
+  id: number;
+  title: string;
+  itemType: string;
+  description: string | null;
+  subject: string;
+  qualification: string | null;
+  form: string | null;
+  priceMwk: number;
+  sellerName: string;
+  purchaseCount: number;
+  purchased: boolean;
+  ownedByMe: boolean;
+  createdAt: Date | string;
+};
+
+function listingToItem(listing: ListingRow): LibraryItem {
+  return {
+    key: `listing:${listing.id}`,
+    itemType: "resource",
+    id: listing.id,
+    title: listing.title,
+    kindLabel: "For sale",
+    category: listing.itemType === "paper" ? "papers" : listing.itemType === "book" ? "books" : "other",
+    form: listing.form ?? "All levels",
+    subject: listing.subject,
+    ...programmeParams({ subject: listing.subject, qualification: listing.qualification, form: listing.form ?? "" }),
+    year: null,
+    qualification: listing.qualification,
+    publisher: null,
+    curriculum: null,
+    description: listing.description,
+    sourceUrl: null,
+    sourceLabel: null,
+    storageKey: null,
+    rightsStatus: "user_owned",
+    viewCount: 0,
+    downloadCount: listing.purchaseCount,
+    createdAt: String(listing.createdAt),
+    priceMwk: listing.priceMwk,
+    listingId: listing.id,
+    sellerName: listing.sellerName,
+    purchased: listing.purchased,
+    ownedByMe: listing.ownedByMe,
+    coverSrc: `/api/market/${listing.id}/cover`,
+  };
+}
+
+// Books that people sell appear inside the library shelves alongside the free
+// catalogue; buying uses the existing wallet / mobile-money flow.
+export function useMarketplaceItems() {
+  const query = trpc.marketplace.list.useQuery({ limit: 60 }, { retry: false, staleTime: 60_000, gcTime: 30 * 60_000 });
+  const items = useMemo(() => ((query.data ?? []) as ListingRow[]).map(listingToItem), [query.data]);
+  return { items, isLoading: query.isLoading };
+}
+
+export function coverTone(item: LibraryItem) {  if (item.category === "books") {
     const tones = ["cover-green", "cover-clay", "cover-slate", "cover-ink"];
     let hash = 0;
     for (const char of item.key) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;

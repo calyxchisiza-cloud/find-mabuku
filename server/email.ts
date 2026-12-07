@@ -134,7 +134,7 @@ export function renderEmail(block: EmailBlock): { subject: string; html: string;
             <p style="margin:0 0 6px;font-family:${FONT};font-size:12px;color:${MUTED};">
               <a href="${SITE}/library" style="color:${GREEN};text-decoration:none;font-weight:700;">Library</a>
               <span style="color:${LINE};">&nbsp;·&nbsp;</span>
-              <a href="${SITE}/shop" style="color:${GREEN};text-decoration:none;font-weight:700;">Shop</a>
+              <a href="${SITE}/library?price=sale" style="color:${GREEN};text-decoration:none;font-weight:700;">Books for sale</a>
               <span style="color:${LINE};">&nbsp;·&nbsp;</span>
               <a href="${SITE}/dashboard?tab=money&amp;money=plan" style="color:${GREEN};text-decoration:none;font-weight:700;">Mabuku Plus</a>
               <span style="color:${LINE};">&nbsp;·&nbsp;</span>
@@ -288,7 +288,7 @@ export function sendPurchaseReceipt(user: { email: string; name?: string | null 
     preheader: "Your copy is ready to open and download.",
     eyebrow: "Purchase receipt",
     heading: "Your copy is ready",
-    paragraphs: [`You now own "${input.title}". Open it any time from the shop — the download stays available to you.`],
+    paragraphs: [`You now own "${input.title}". Open it any time from the library — the download stays available to you.`],
     details: [
       { label: "Item", value: input.title },
       { label: "Seller", value: input.sellerName },
@@ -296,7 +296,7 @@ export function sendPurchaseReceipt(user: { email: string; name?: string | null 
       { label: "Order", value: `#${input.orderId}` },
       { label: "Date", value: formatDay(new Date()) },
     ],
-    cta: { label: "Open your purchase", url: `${SITE}/shop?item=${input.listingId}` },
+    cta: { label: "Open your purchase", url: `${SITE}/library?listing=${input.listingId}` },
   });
 }
 
@@ -320,11 +320,11 @@ export function sendSaleNotice(user: { email: string; name?: string | null }, in
 export function sendListingLive(user: { email: string; name?: string | null }, input: { title: string; priceMwk: number; listingId: number }) {
   return sendBranded(user.email, {
     subject: `Your listing is live: ${input.title}`,
-    preheader: "Buyers can now find it in the shop.",
+    preheader: "Buyers can now find it in the library.",
     eyebrow: "Marketplace",
     heading: "Your listing is live",
-    paragraphs: [`"${input.title}" is now in the shop for ${formatMwk(input.priceMwk)}. You keep 90% of every sale, credited to your wallet immediately.`],
-    cta: { label: "View your listing", url: `${SITE}/shop?item=${input.listingId}` },
+    paragraphs: [`"${input.title}" is now in the library for ${formatMwk(input.priceMwk)}. You keep 90% of every sale, credited to your wallet immediately.`],
+    cta: { label: "View your listing", url: `${SITE}/library?listing=${input.listingId}` },
     note: "Share the link with classmates — every sale is paid out to your wallet automatically.",
   });
 }

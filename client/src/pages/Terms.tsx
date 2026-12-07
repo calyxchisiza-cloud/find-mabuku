@@ -58,7 +58,7 @@ const sections = [
   {
     title: "Discount codes",
     body: [
-      "We may publish discount codes for plans or shop purchases. A code is valid only while it is active, within its dates, under its total-use limit and within its per-person limit.",
+      "We may publish discount codes for plans or book purchases. A code is valid only while it is active, within its dates, under its total-use limit and within its per-person limit.",
       "Only one code can be applied to a payment. Codes have no cash value, cannot be exchanged for money and cannot be combined unless we say so. If a code reduces a payment to zero, the plan or purchase activates without a mobile-money charge.",
       "We may withdraw or change a code at any time. A withdrawal does not cancel a payment that was already completed.",
     ],

@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { BookCard } from "./BookCard";
-import { categories, formMatches, levels, levelMatches, searchHaystack, useLibraryCatalog, type CategoryId, type LevelId, type LibraryItem } from "./catalog";
+import { ListingDialog } from "./ListingDialog";
+import { categories, formMatches, levels, levelMatches, searchHaystack, useLibraryCatalog, useMarketplaceItems, type CategoryId, type LevelId, type LibraryItem } from "./catalog";
 import { faculties, programmeFaculty, programmes, type FacultyId, type ProgrammeId } from "./programmes";
 import { ShareDialog } from "./ShareDialog";
 import { readerPath } from "./useBookActions";
@@ -17,12 +18,21 @@ const sortOptions = [
   { id: "year", label: "Newest year" },
   { id: "title", label: "Title A–Z" },
 ] as const;
+const priceOptions = [
+  { id: "all", label: "All prices" },
+  { id: "free", label: "Free" },
+  { id: "sale", label: "For sale" },
+] as const;
+type PriceFilter = (typeof priceOptions)[number]["id"];
 
-export function LibraryBrowser({ initialQuery, initialCategory, initialForm, initialLevel, initialFaculty, initialProgramme }: { initialQuery?: string; initialCategory?: CategoryId; initialForm?: string; initialLevel?: LevelId; initialFaculty?: FacultyId; initialProgramme?: ProgrammeId }) {
+export function LibraryBrowser({ initialQuery, initialCategory, initialForm, initialLevel, initialFaculty, initialProgramme, initialPrice, initialListingId }: { initialQuery?: string; initialCategory?: CategoryId; initialForm?: string; initialLevel?: LevelId; initialFaculty?: FacultyId; initialProgramme?: ProgrammeId; initialPrice?: PriceFilter; initialListingId?: number }) {
   const { user } = useAuth();
   const utils = trpc.useUtils();
   const [, navigate] = useLocation();
-  const { items, isLoading, error } = useLibraryCatalog();
+  const catalog = useLibraryCatalog();
+  const marketplace = useMarketplaceItems();
+  const items = useMemo(() => [...catalog.items, ...marketplace.items], [catalog.items, marketplace.items]);
+  const isLoading = catalog.isLoading || marketplace.isLoading;
 
   const [category, setCategory] = useState<CategoryId>(initialCategory ?? "all");
   const [faculty, setFaculty] = useState<FacultyId | "all">(initialFaculty ?? (initialProgramme ? programmeFaculty(initialProgramme) : "all"));
@@ -31,10 +41,12 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
   const [form, setForm] = useState(initialForm ?? "All forms");
   const [subject, setSubject] = useState("All subjects");
   const [year, setYear] = useState("All years");
+  const [price, setPrice] = useState<PriceFilter>(initialPrice ?? "all");
   const [sort, setSort] = useState<(typeof sortOptions)[number]["id"]>("newest");
   const [query, setQuery] = useState(initialQuery ?? "");
   const [visible, setVisible] = useState(PAGE_SIZE);
   const [shareItem, setShareItem] = useState<LibraryItem | null>(null);
+  const [buyListingId, setBuyListingId] = useState<number | null>(initialListingId ?? null);
 
   const keysQuery = trpc.library.saved.keys.useQuery(undefined, { enabled: Boolean(user), retry: false });
   const savedKeys = useMemo(() => new Set(keysQuery.data ?? []), [keysQuery.data]);
@@ -72,7 +84,7 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
 
   useEffect(() => {
     setVisible(PAGE_SIZE);
-  }, [category, faculty, programme, level, form, subject, year, query, sort]);
+  }, [category, faculty, programme, level, form, subject, year, query, sort, price]);
 
   const formOptions = useMemo(() => {
     const secondary = ["Form 1", "Form 2", "Form 3", "Form 4"];
@@ -122,6 +134,8 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
     const needle = query.trim().toLowerCase();
     const rows = items.filter((item) => {
       if (category !== "all" && item.category !== category) return false;
+      if (price === "free" && item.priceMwk != null) return false;
+      if (price === "sale" && item.priceMwk == null) return false;
       if (programme !== "all") {
         if (item.programme !== programme) return false;
       } else if (faculty !== "all" && item.faculty !== faculty) return false;
@@ -137,9 +151,9 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
       if (sort === "year") return (b.year ?? 0) - (a.year ?? 0);
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     });
-  }, [items, category, faculty, programme, level, form, subject, year, query, sort]);
+  }, [items, category, faculty, programme, level, form, subject, year, query, sort, price]);
 
-  const activeFilters = category !== "all" || faculty !== "all" || programme !== "all" || level !== "secondary" || form !== "All forms" || subject !== "All subjects" || year !== "All years" || query.trim().length > 0;
+  const activeFilters = category !== "all" || faculty !== "all" || programme !== "all" || level !== "secondary" || form !== "All forms" || subject !== "All subjects" || year !== "All years" || price !== "all" || query.trim().length > 0;
 
   const clearFilters = () => {
     setCategory("all");
@@ -149,6 +163,7 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
     setForm("All forms");
     setSubject("All subjects");
     setYear("All years");
+    setPrice("all");
     setQuery("");
   };
 
@@ -158,11 +173,35 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
   };
 
   const handleToggleSave = (item: LibraryItem) => {
+    if (item.priceMwk != null) {
+      toast(item.purchased || item.ownedByMe ? "This book is already in your account." : "Buy this book to keep it in your account.");
+      return;
+    }
     if (!user) {
       requireSignIn();
       return;
     }
     toggleSave.mutate({ itemType: item.itemType, itemId: item.id });
+  };
+
+  const handleShare = (item: LibraryItem) => {
+    if (item.priceMwk != null) {
+      setBuyListingId(item.listingId ?? null);
+      return;
+    }
+    setShareItem(item);
+  };
+
+  const handleOpen = (item: LibraryItem) => {
+    if (item.listingId) {
+      if (item.purchased || item.ownedByMe) {
+        window.open(`/api/market/${item.listingId}/file`, "_blank", "noopener");
+      } else {
+        setBuyListingId(item.listingId);
+      }
+      return;
+    }
+    navigate(readerPath(item));
   };
 
   return (
@@ -233,6 +272,22 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
       </div>
 
       <div className="mt-2 flex items-center gap-2 overflow-x-auto pb-1">
+        <span className="shrink-0 text-[11px] font-bold uppercase tracking-[.12em] text-muted">Price</span>
+        {priceOptions.map((item) => (
+          <button
+            key={item.id}
+            onClick={() => {
+              setPrice(item.id);
+              if (item.id === "sale") { setLevel("all"); setForm("All forms"); setCategory("all"); }
+            }}
+            className={`filter-chip ${price === item.id ? "active" : ""}`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-2 flex items-center gap-2 overflow-x-auto pb-1">
         <span className="shrink-0 text-[11px] font-bold uppercase tracking-[.12em] text-muted">{level === "tertiary" ? "Year" : "Form"}</span>
         {["All forms", ...quickForms].map((item) => (
           <button key={item} onClick={() => setForm(item)} className={`filter-chip ${form === item ? "active" : ""}`}>{item === "All forms" ? (level === "tertiary" ? "All years" : "All forms") : item}</button>
@@ -244,14 +299,14 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
         {activeFilters && <button onClick={clearFilters} className="text-sm font-semibold text-green underline underline-offset-4">Clear filters</button>}
       </div>
 
-      {error && <div className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-700">The library could not be loaded. Check the database connection and try again.</div>}
+      {catalog.error && <div className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-700">The library could not be loaded. Check the database connection and try again.</div>}
 
       {isLoading ? (
         <div className="book-grid mt-6">{Array.from({ length: 6 }).map((_, index) => <div key={index} className="book-card h-80 animate-pulse bg-white" />)}</div>
       ) : (
         <div className="book-grid mt-6">
           {filtered.slice(0, visible).map((item) => (
-            <BookCard key={item.key} item={item} saved={savedKeys.has(item.key)} onOpen={(next) => navigate(readerPath(next))} onToggleSave={handleToggleSave} onShare={setShareItem} />
+            <BookCard key={item.key} item={item} saved={savedKeys.has(item.key)} onOpen={handleOpen} onToggleSave={handleToggleSave} onShare={handleShare} />
           ))}
         </div>
       )}
@@ -259,7 +314,10 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
       {!isLoading && filtered.length === 0 && (
         <div className="empty-state">
           <Search size={24} className="mx-auto text-muted" />
-          <p className="mt-3 font-semibold text-ink">Nothing in the library matches those filters yet.</p>
+          <p className="mt-3 font-semibold text-ink">{price === "sale" ? "No books are for sale yet." : "Nothing in the library matches those filters yet."}</p>
+          {price === "sale" ? (
+            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted">Books posted by students, teachers and schools appear here. Sellers can add one from their account and keep 90% of every sale.</p>
+          ) : null}
           <button className="mt-2 text-sm font-semibold text-green underline underline-offset-4" onClick={clearFilters}>Clear filters</button>
         </div>
       )}
@@ -273,6 +331,7 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
       {toggleSave.isPending && <p className="mt-4 flex items-center gap-2 text-xs text-muted"><Loader2 size={13} className="animate-spin" /> Updating your saved list…</p>}
 
       {shareItem && <ShareDialog item={shareItem} onClose={() => setShareItem(null)} />}
+      {buyListingId && <ListingDialog listingId={buyListingId} onClose={() => setBuyListingId(null)} />}
     </div>
   );
 }

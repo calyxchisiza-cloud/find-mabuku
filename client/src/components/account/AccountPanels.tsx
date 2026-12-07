@@ -604,7 +604,7 @@ export function SellingPanel() {
           <Field label="Qualification (optional)"><input className={inputClass} value={form.qualification} onChange={(event) => setForm({ ...form, qualification: event.target.value })} placeholder="Secondary school" /></Field>
           <Field label="Form / year (optional)"><input className={inputClass} value={form.form} onChange={(event) => setForm({ ...form, form: event.target.value })} placeholder="Form 4" /></Field>
           <Field label="Price (MK)" hint="Minimum MK 500"><input className={inputClass} inputMode="numeric" value={form.priceMwk} onChange={(event) => setForm({ ...form, priceMwk: event.target.value.replace(/[^\d]/g, "") })} /></Field>
-          <Field label="Cover image (optional)" hint="JPG or PNG, shows in the shop"><input ref={coverRef} type="file" accept="image/jpeg,image/png" className="mt-1.5 block w-full text-xs text-muted" /></Field>
+          <Field label="Cover image (optional)" hint="JPG or PNG, shows in the library"><input ref={coverRef} type="file" accept="image/jpeg,image/png" className="mt-1.5 block w-full text-xs text-muted" /></Field>
           <div className="sm:col-span-2">
             <Field label="Description (optional)"><textarea className="mt-1.5 min-h-24 w-full rounded-xl border border-border bg-white px-3 py-2 text-sm text-ink outline-none focus:border-green" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} maxLength={5000} /></Field>
           </div>

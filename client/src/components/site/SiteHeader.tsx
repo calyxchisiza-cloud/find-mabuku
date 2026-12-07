@@ -9,7 +9,7 @@ import { SubmitBookModal } from "@/components/library/SubmitBookModal";
 const navItems = [
   { href: "/library", label: "Browse library" },
   { href: "/programmes", label: "Programmes" },
-  { href: "/shop", label: "Book shop" },
+  { href: "/about", label: "About" },
   { href: "/ai-lab", label: "AI study lab" },
   { href: "/how-it-works", label: "How it works" },
   { href: "/developers", label: "Developers" },
@@ -94,7 +94,7 @@ export function SiteHeader() {
                 </div>
               </div>
             </div>
-            <Link href="/shop" className={`nav-item ${isActive("/shop") ? "active" : ""}`}>Book shop</Link>
+            <Link href="/about" className={`nav-item ${isActive("/about") ? "active" : ""}`}>About</Link>
             <Link href="/ai-lab" className={`nav-item ${isActive("/ai-lab") ? "active" : ""}`}>AI study lab</Link>
             <div className="nav-dropdown group">
               <Link href="/developers" className={`nav-item ${isActive("/developers") ? "active" : ""}`}>

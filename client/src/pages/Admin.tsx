@@ -427,7 +427,7 @@ export default function Admin() {
     { id: "overview", label: "Overview", icon: LayoutDashboard },
     { id: "library", label: "Library manager", icon: BookOpen },
     { id: "submissions", label: "Review queue", icon: Inbox, badge: pendingReviews || undefined },
-    { id: "money", label: "Money & shop", icon: Banknote },
+    { id: "money", label: "Money & sales", icon: Banknote },
     { id: "developers", label: "Developers", icon: Code2 },
     { id: "users", label: "Users & roles", icon: Users },
     { id: "alerts", label: "Alerts & email", icon: Bell },
@@ -534,7 +534,7 @@ export default function Admin() {
 
               <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <button type="button" onClick={() => setTab("money")} className="app-panel flex items-center justify-between gap-3 text-left transition hover:border-green/50">
-                  <div><p className="text-[10px] font-bold uppercase tracking-wider text-muted">Shop sales</p><p className="mt-1 font-display text-xl font-semibold text-ink">{money.data ? mwk(money.data.marketplace.grossMwk) : "—"}</p><p className="text-xs text-muted">{money.data?.marketplace.orderCount ?? 0} purchases</p></div>
+                  <div><p className="text-[10px] font-bold uppercase tracking-wider text-muted">Book sales</p><p className="mt-1 font-display text-xl font-semibold text-ink">{money.data ? mwk(money.data.marketplace.grossMwk) : "—"}</p><p className="text-xs text-muted">{money.data?.marketplace.orderCount ?? 0} purchases</p></div>
                   <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-green/10 text-green"><Store size={18} /></span>
                 </button>
                 <button type="button" onClick={() => setTab("money")} className="app-panel flex items-center justify-between gap-3 text-left transition hover:border-green/50">
@@ -546,7 +546,7 @@ export default function Admin() {
                   <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-green/10 text-green"><Wallet size={18} /></span>
                 </button>
                 <button type="button" onClick={() => setTab("money")} className="app-panel flex items-center justify-between gap-3 text-left transition hover:border-green/50">
-                  <div><p className="text-[10px] font-bold uppercase tracking-wider text-muted">Withdrawals waiting</p><p className="mt-1 font-display text-xl font-semibold text-ink">{money.data ? mwk(money.data.withdrawals.pendingMwk) : "—"}</p><p className="text-xs text-muted">Approve in Money &amp; shop</p></div>
+                  <div><p className="text-[10px] font-bold uppercase tracking-wider text-muted">Withdrawals waiting</p><p className="mt-1 font-display text-xl font-semibold text-ink">{money.data ? mwk(money.data.withdrawals.pendingMwk) : "—"}</p><p className="text-xs text-muted">Approve in Money &amp; sales</p></div>
                   <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-red-50 text-red-600"><ArrowLeft size={18} /></span>
                 </button>
               </div>
@@ -760,7 +760,7 @@ export default function Admin() {
       {tab === "money" && (
         <>
           <AppPageHeader
-            eyebrow="Money & shop"
+            eyebrow="Money & sales"
             title="Payments and seller payouts"
             description="Money coming in, money owed to sellers and what has been paid out. Admins oversee only — buying and selling happens in learner accounts."
             actions={<Button variant="outline" onClick={() => void money.refetch()} disabled={money.isFetching}>{money.isFetching ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />} Refresh</Button>}
@@ -768,7 +768,7 @@ export default function Admin() {
           {money.isLoading ? <div className="flex h-64 items-center justify-center text-muted"><Loader2 className="animate-spin" /></div> : money.data && (
             <>
               <div className="app-kpi-grid">
-                <div className="app-kpi"><span className="app-kpi-icon"><Store size={18} /></span><div><p className="app-kpi-value">{mwk(money.data.marketplace.grossMwk)}</p><p className="app-kpi-label">Shop sales</p><p className="app-kpi-hint">{money.data.marketplace.orderCount} purchases</p></div></div>
+                <div className="app-kpi"><span className="app-kpi-icon"><Store size={18} /></span><div><p className="app-kpi-value">{mwk(money.data.marketplace.grossMwk)}</p><p className="app-kpi-label">Book sales</p><p className="app-kpi-hint">{money.data.marketplace.orderCount} purchases</p></div></div>
                 <div className="app-kpi"><span className="app-kpi-icon"><Banknote size={18} /></span><div><p className="app-kpi-value">{mwk(money.data.marketplace.commissionMwk)}</p><p className="app-kpi-label">Commission earned</p><p className="app-kpi-hint">{mwk(money.data.marketplace.sellerNetMwk)} paid to sellers</p></div></div>
                 <div className="app-kpi"><span className="app-kpi-icon"><Wallet size={18} /></span><div><p className="app-kpi-value">{mwk(money.data.subscriptions.revenueMwk)}</p><p className="app-kpi-label">Subscriptions</p><p className="app-kpi-hint">{money.data.subscriptions.active} active · {money.data.subscriptions.count} paid</p></div></div>
                 <div className="app-kpi"><span className="app-kpi-icon"><Download size={18} /></span><div><p className="app-kpi-value">{mwk(money.data.topups.totalMwk)}</p><p className="app-kpi-label">Wallet deposits</p><p className="app-kpi-hint">{money.data.topups.count} top-ups</p></div></div>
@@ -825,7 +825,7 @@ export default function Admin() {
                 </section>
 
                 <section className="app-panel">
-                  <p className="app-panel-title">Recent shop sales</p>
+                  <p className="app-panel-title">Recent book sales</p>
                   <div className="mt-3 divide-y divide-border">
                     {money.data.recentOrders.map((item) => (
                       <div key={item.id} className="flex items-center justify-between gap-3 py-2.5">
@@ -839,7 +839,7 @@ export default function Admin() {
               </div>
 
               <section className="app-panel mt-4 overflow-x-auto p-0">
-                <div className="flex items-center justify-between gap-2 px-5 pt-4"><p className="app-panel-title">Shop listings</p><span className="text-xs text-muted">{moneyListings.data?.filter((entry) => entry.listing.status === "published").length ?? 0} live</span></div>
+                <div className="flex items-center justify-between gap-2 px-5 pt-4"><p className="app-panel-title">Books for sale</p><span className="text-xs text-muted">{moneyListings.data?.filter((entry) => entry.listing.status === "published").length ?? 0} live</span></div>
                 <table className="app-table mt-2">
                   <thead><tr><th>Listing</th><th>Seller</th><th>Price</th><th>Sold</th><th>Status</th><th className="text-right">Action</th></tr></thead>
                   <tbody>
@@ -855,7 +855,7 @@ export default function Admin() {
                     ))}
                   </tbody>
                 </table>
-                {!moneyListings.isLoading && (moneyListings.data?.length ?? 0) === 0 && <p className="px-5 py-10 text-center text-sm text-muted">No shop listings yet.</p>}
+                {!moneyListings.isLoading && (moneyListings.data?.length ?? 0) === 0 && <p className="px-5 py-10 text-center text-sm text-muted">No books for sale yet.</p>}
               </section>
 
               <div className="mt-4"><AdminDiscountsPanel /></div>
@@ -984,7 +984,7 @@ export default function Admin() {
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <p className="app-panel-title">Website advertising</p>
-                  <p className="mt-2 text-sm leading-6 text-muted">Set how many ads visitors see on public pages. The change is immediate for every visitor; no code change or deploy is needed. Dashboard, admin and shop pages never show ads.</p>
+                  <p className="mt-2 text-sm leading-6 text-muted">Set how many ads visitors see on public pages. The change is immediate for every visitor; no code change or deploy is needed. Dashboard and admin pages never show ads.</p>
                 </div>
                 <span className={`shrink-0 rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider ${settingsQuery.data?.adsMode === "none" ? "bg-red-50 text-red-600" : "bg-green/10 text-green"}`}>{settingsQuery.data?.adsMode === "many" ? "Many" : settingsQuery.data?.adsMode === "none" ? "Off" : "Few"}</span>
               </div>
@@ -1039,10 +1039,10 @@ export default function Admin() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="app-panel-title">Downloads &amp; free access</p>
-                <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">Choose whether hosted books and past papers download free. Limits count different titles only — re-downloading the same book never uses another slot. Changes take effect immediately on the website and in the app.</p>
+                <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">Choose whether hosted books and past papers download free. “Unlimited downloads” gives every visitor the right to download any book however many times they want. Limits count different titles only — re-downloading the same book never uses another slot. Changes take effect immediately on the website and in the app.</p>
               </div>
               <span className={`shrink-0 rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider ${settingsQuery.data?.downloads.mode === "plus" ? "bg-red-50 text-red-600" : "bg-green/10 text-green"}`}>
-                {settingsQuery.data?.downloads.mode === "plus" ? "Plus only" : settingsQuery.data?.downloads.mode === "limited" ? `${settingsQuery.data.downloads.guestLimit} + ${settingsQuery.data.downloads.memberLimit} free` : "Free for all"}
+                {settingsQuery.data?.downloads.mode === "plus" ? "Plus only" : settingsQuery.data?.downloads.mode === "limited" ? `${settingsQuery.data.downloads.guestLimit} + ${settingsQuery.data.downloads.memberLimit} free` : "Unlimited downloads"}
               </span>
             </div>
 
@@ -1050,7 +1050,7 @@ export default function Admin() {
               <>
                 <div className="mt-5 grid gap-2 sm:grid-cols-3" role="group" aria-label="Download access">
                   {([
-                    { mode: "free" as const, title: "Free for everyone", hint: "No payment and no limits. Good for a launch." },
+                    { mode: "free" as const, title: "Unlimited downloads", hint: "Everyone can download any book, as many times as they like. No payment, no limits." },
                     { mode: "limited" as const, title: "Free with limits", hint: "A few free downloads, then sign-in or Plus." },
                     { mode: "plus" as const, title: "Mabuku Plus only", hint: "Hosted downloads need a subscription." },
                   ]).map((option) => {
@@ -1294,7 +1294,7 @@ function AdminDiscountsPanel() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="app-panel-title">Discount codes</p>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">Percent or fixed off, on plans, shop purchases or both. Codes can expire, cap total uses, and default to one use per person. Zero-price results activate immediately without a mobile-money charge.</p>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">Percent or fixed off, on plans, book purchases or both. Codes can expire, cap total uses, and default to one use per person. Zero-price results activate immediately without a mobile-money charge.</p>
         </div>
         <span className="shrink-0 rounded-full bg-green/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-green">{codes.filter((row) => row.active).length} active</span>
       </div>
@@ -1330,9 +1330,9 @@ function AdminDiscountsPanel() {
         <label className="field-label">{form.kind === "percent" ? "Percent (1–100)" : "Amount (MK)"}<input type="number" min={1} max={form.kind === "percent" ? 100 : undefined} value={form.value} onChange={(event) => setForm({ ...form, value: event.target.value })} /></label>
         <label className="field-label">Applies to
           <select value={form.appliesTo} onChange={(event) => setForm({ ...form, appliesTo: event.target.value as typeof form.appliesTo })}>
-            <option value="all">Plans &amp; shop</option>
+            <option value="all">Plans &amp; books</option>
             <option value="subscription">Plans only</option>
-            <option value="marketplace">Shop only</option>
+            <option value="marketplace">Books for sale only</option>
           </select>
         </label>
         <label className="field-label">Minimum spend (MK)<input type="number" min={0} value={form.minSpendMwk} onChange={(event) => setForm({ ...form, minSpendMwk: event.target.value.replace(/[^\d]/g, "") })} /></label>
@@ -1360,7 +1360,7 @@ function AdminDiscountsPanel() {
                 <tr key={row.id}>
                   <td><p className="font-mono font-semibold text-ink">{row.code}</p>{row.note && <p className="text-xs text-muted">{row.note}</p>}</td>
                   <td className="text-sm text-ink">{row.kind === "percent" ? `${row.value}% off` : `${mwk(row.value)} off`}{row.minSpendMwk > 0 && <span className="block text-xs text-muted">min {mwk(row.minSpendMwk)}</span>}</td>
-                  <td className="text-sm capitalize text-muted">{row.appliesTo === "all" ? "Plans & shop" : row.appliesTo}</td>
+                  <td className="text-sm capitalize text-muted">{row.appliesTo === "all" ? "Plans & books" : row.appliesTo}</td>
                   <td className="text-sm text-ink">{row.usedCount}{row.maxUses ? ` / ${row.maxUses}` : ""}<span className="block text-xs text-muted">{row.maxUsesPerUser} per person</span></td>
                   <td className="text-sm text-muted">{row.expiresAt ? formatDate(row.expiresAt) : "No end"}</td>
                   <td><span className={`rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${statusStyle}`}>{status}</span></td>
