@@ -694,5 +694,82 @@
     "year": 2025,
     "description": "Criminal procedure casebook on arrest, search, counsel, trial rights and due process.",
     "form": "Year 2"
+  },
+  {
+    "programme": "public-administration",
+    "title": "Public Management and Administration",
+    "publisher": "IntechOpen",
+    "pdfUrl": "https://mts.intechopen.com/storage/books/6689/authors_book/authors_book.pdf",
+    "sourcePage": "https://www.intechopen.com/books/6689",
+    "licence": "CC BY 3.0",
+    "year": 2018,
+    "description": "Edited volume on public management reform, service delivery, accountability and public-sector performance, indexed in DOAB.",
+    "form": "Year 2"
+  },
+  {
+    "programme": "procurement-supply",
+    "title": "Applications of Contemporary Management Approaches in Supply Chains",
+    "publisher": "IntechOpen",
+    "pdfUrl": "https://mts.intechopen.com/storage/books/4570/authors_book/authors_book.pdf",
+    "sourcePage": "https://www.intechopen.com/books/4570",
+    "licence": "CC BY 3.0",
+    "year": 2015,
+    "description": "Edited volume on supply chain strategy, procurement, warehousing, transport and logistics modelling, indexed in DOAB.",
+    "form": "Year 2"
+  },
+  {
+    "programme": "mining-engineering",
+    "title": "Recent Advancements in the Metallurgical Engineering and Electrodeposition",
+    "publisher": "IntechOpen",
+    "pdfUrl": "https://mts.intechopen.com/storage/books/7722/authors_book/authors_book.pdf",
+    "sourcePage": "https://www.intechopen.com/books/7722",
+    "licence": "CC BY 3.0",
+    "year": 2020,
+    "description": "Edited volume on mineral extraction, metallurgy, electrodeposition and materials processing for mining and metallurgical engineering.",
+    "form": "Year 2"
+  },
+  {
+    "programme": "agricultural-engineering",
+    "title": "Irrigation Systems and Applications",
+    "publisher": "IntechOpen",
+    "pdfUrl": "https://mts.intechopen.com/storage/books/12687/authors_book/authors_book.pdf",
+    "sourcePage": "https://www.intechopen.com/books/12687",
+    "licence": "CC BY 3.0",
+    "year": 2024,
+    "description": "Agricultural sciences volume on irrigation design, scheduling, water management and smart irrigation technology for smallholder and commercial farms.",
+    "form": "Year 2"
+  },
+  {
+    "programme": "crop-science",
+    "title": "Crop Production",
+    "publisher": "IntechOpen",
+    "pdfUrl": "https://mts.intechopen.com/storage/books/3357/authors_book/authors_book.pdf",
+    "sourcePage": "https://www.intechopen.com/books/3357",
+    "licence": "CC BY 3.0",
+    "year": 2013,
+    "description": "Edited volume on crop production, agronomy, plant nutrition, pest management and harvest practice, indexed in DOAB.",
+    "form": "Year 1"
+  },
+  {
+    "programme": "animal-science",
+    "title": "Livestock Health and Farming",
+    "publisher": "IntechOpen",
+    "pdfUrl": "https://mts.intechopen.com/storage/books/8006/authors_book/authors_book.pdf",
+    "sourcePage": "https://www.intechopen.com/books/8006",
+    "licence": "CC BY 3.0",
+    "year": 2020,
+    "description": "Edited volume on livestock health, husbandry, breeding, nutrition and farm management for animal production programmes.",
+    "form": "Year 2"
+  },
+  {
+    "programme": "optometry",
+    "title": "Ophthalmology: Current Clinical and Research Updates",
+    "publisher": "IntechOpen",
+    "pdfUrl": "https://mts.intechopen.com/storage/books/3848/authors_book/authors_book.pdf",
+    "sourcePage": "https://www.intechopen.com/books/3848",
+    "licence": "CC BY 3.0",
+    "year": 2014,
+    "description": "Edited volume on eye disease, clinical examination, low vision and ophthalmic treatment for optometry and vision science students.",
+    "form": "Year 2"
   }
 ]
