@@ -68,7 +68,7 @@ function documentUrl(item: Pick<CatalogItem, "itemType" | "id" | "storageKey" | 
   return item.sourceUrl ?? "";
 }
 
-function codedError(message: string, code: "auth_required" | "subscription_required") {
+function codedError(message: string, code: "auth_required" | "subscription_required" | "signin_required") {
   const error = new Error(message) as Error & { code?: string };
   error.code = code;
   return error;
@@ -241,7 +241,7 @@ export async function saveOffline(
   const hosted = Boolean(item.storageKey?.startsWith("public/"));
   const token = hosted ? await Auth.getSessionToken() : null;
   if (hosted && !token) {
-    throw codedError("Sign in and subscribe to download books.", "auth_required");
+    throw codedError("Sign in to download books.", "auth_required");
   }
   const dir = rootDirUri();
   if (!dir) throw new Error("This device has no writable app storage.");
@@ -262,11 +262,15 @@ export async function saveOffline(
   const result = await download.downloadAsync();
   if (result?.status === 401) {
     await removePath(pdfUri);
-    throw codedError("Sign in and subscribe to download books.", "auth_required");
+    throw codedError("Sign in to download books.", "auth_required");
   }
   if (result?.status === 402) {
     await removePath(pdfUri);
-    throw codedError("Downloads need a Find Mabuku subscription.", "subscription_required");
+    throw codedError("Mabuku Plus unlocks unlimited downloads.", "subscription_required");
+  }
+  if (result?.status === 403) {
+    await removePath(pdfUri);
+    throw codedError("You have used your free downloads. Sign in for more or get Mabuku Plus.", "signin_required");
   }
   if (!result || (typeof result.status === "number" && (result.status < 200 || result.status >= 400))) {
     await removePath(pdfUri);

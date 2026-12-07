@@ -88,6 +88,8 @@ export default function ShopPage() {
     const id = Number(new URLSearchParams(window.location.search).get("item"));
     return Number.isInteger(id) && id > 0 ? id : null;
   });
+  const [discountCode, setDiscountCode] = useState("");
+  const [appliedCode, setAppliedCode] = useState("");
   const utils = trpc.useUtils();
 
   useSeo({
@@ -103,10 +105,23 @@ export default function ShopPage() {
   });
   const detail = trpc.marketplace.detail.useQuery({ id: selectedId ?? 0 }, { enabled: Boolean(selectedId) });
   const wallet = trpc.wallet.summary.useQuery(undefined, { enabled: Boolean(user), retry: false });
+  const quoteQuery = trpc.marketplace.quote.useQuery(
+    { id: selectedId ?? 0, code: appliedCode },
+    { enabled: Boolean(user && user.role !== "admin" && selectedId && appliedCode.trim().length >= 3), retry: false, refetchOnWindowFocus: false },
+  );
+  const quote = quoteQuery.data ?? null;
+
+  const openListing = (id: number) => {
+    setSelectedId(id);
+    setDiscountCode("");
+    setAppliedCode("");
+  };
 
   const purchase = trpc.marketplace.purchase.useMutation({
     onSuccess: async (result) => {
       toast.success(result.alreadyPurchased ? "You already own this book." : "Purchase complete — it is now in your account.");
+      setDiscountCode("");
+      setAppliedCode("");
       await Promise.all([utils.marketplace.list.invalidate(), utils.marketplace.detail.invalidate(), utils.wallet.summary.invalidate()]);
       if (selectedId) void detail.refetch();
     },
@@ -117,6 +132,7 @@ export default function ShopPage() {
   const selected = selectedId ? (detail.data as Listing | undefined) : undefined;
   const isAdmin = user?.role === "admin";
   const balance = wallet.data?.balanceMwk ?? 0;
+  const payable = quote && selected ? quote.finalMwk : selected?.priceMwk ?? 0;
 
   const handleBuy = async () => {
     if (!selected) return;
@@ -128,12 +144,12 @@ export default function ShopPage() {
       toast.error("Admin accounts cannot buy. Use a normal learner account.");
       return;
     }
-    if (balance < selected.priceMwk) {
-      toast.error(`Your wallet has ${mwk(balance)}. Top up ${mwk(selected.priceMwk - balance)} to buy this book.`);
+    if (balance < payable) {
+      toast.error(`Your wallet has ${mwk(balance)}. Top up ${mwk(payable - balance)} to buy this book.`);
       setLocation("/account?tab=wallet");
       return;
     }
-    await purchase.mutateAsync({ id: selected.id });
+    await purchase.mutateAsync({ id: selected.id, code: quote ? appliedCode.trim() : undefined });
   };
 
   const openFile = (listing: Listing) => {
@@ -226,7 +242,7 @@ export default function ShopPage() {
             <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {listings.map((listing) => (
                 <article key={listing.id} className="group flex flex-col overflow-hidden rounded-3xl border border-border bg-white shadow-[0_10px_28px_rgba(23,32,29,.04)] transition hover:-translate-y-0.5 hover:shadow-[0_18px_42px_rgba(23,32,29,.08)]">
-                  <button type="button" onClick={() => setSelectedId(listing.id)} className="p-3 text-left" aria-label={`Open ${listing.title}`}>
+                  <button type="button" onClick={() => openListing(listing.id)} className="p-3 text-left" aria-label={`Open ${listing.title}`}>
                     <ListingCover listing={listing} className="aspect-[3/4]" />
                   </button>
                   <div className="flex flex-1 flex-col p-4 pt-1">
@@ -241,7 +257,7 @@ export default function ShopPage() {
                       {listing.purchased || listing.ownedByMe ? (
                         <Button size="sm" variant="outline" onClick={() => openFile(listing)}><BookOpen size={14} /> Open</Button>
                       ) : (
-                        <Button size="sm" className="bg-ink text-white hover:bg-ink/90" onClick={() => setSelectedId(listing.id)}>View</Button>
+                        <Button size="sm" className="bg-ink text-white hover:bg-ink/90" onClick={() => openListing(listing.id)}>View</Button>
                       )}
                     </div>
                   </div>
@@ -288,20 +304,43 @@ export default function ShopPage() {
                   <h2 className="mt-1 font-display text-2xl font-semibold leading-tight text-ink">{selected.title}</h2>
                   <p className="mt-1 text-sm text-muted">Sold by {selected.sellerName}</p>
                   <p className="mt-4 whitespace-pre-line text-sm leading-7 text-ink/80">{selected.description || "The seller has not added a description yet."}</p>
-                  <div className="mt-5 flex items-center justify-between gap-4 rounded-2xl border border-border bg-white p-4">
-                    <div>
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-muted">Price</p>
-                      <p className="font-display text-2xl font-semibold text-ink">{mwk(selected.priceMwk)}</p>
-                    </div>
-                    {selected.purchased || selected.ownedByMe ? (
-                      <div className="flex gap-2">
-                        <Button variant="outline" size="sm" onClick={() => openFile(selected)}><BookOpen size={14} /> Read</Button>
-                        <Button size="sm" className="bg-green text-white hover:bg-green/90" onClick={() => { window.location.href = `/api/market/${selected.id}/download`; }}><Download size={14} /> Download</Button>
+                  <div className="mt-5 rounded-2xl border border-border bg-white p-4">
+                    <div className="flex items-center justify-between gap-4">
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-muted">{quote ? "Your price" : "Price"}</p>
+                        <div className="flex items-baseline gap-2">
+                          <p className="font-display text-2xl font-semibold text-ink">{mwk(quote ? quote.finalMwk : selected.priceMwk)}</p>
+                          {quote && <p className="text-xs text-muted line-through">{mwk(selected.priceMwk)}</p>}
+                        </div>
                       </div>
-                    ) : (
-                      <Button className="bg-green text-white hover:bg-green/90" onClick={handleBuy} disabled={purchase.isPending}>
-                        {purchase.isPending ? <Loader2 size={15} className="animate-spin" /> : <Lock size={15} />} Buy with wallet
-                      </Button>
+                      {selected.purchased || selected.ownedByMe ? (
+                        <div className="flex gap-2">
+                          <Button variant="outline" size="sm" onClick={() => openFile(selected)}><BookOpen size={14} /> Read</Button>
+                          <Button size="sm" className="bg-green text-white hover:bg-green/90" onClick={() => { window.location.href = `/api/market/${selected.id}/download`; }}><Download size={14} /> Download</Button>
+                        </div>
+                      ) : (
+                        <Button className="bg-green text-white hover:bg-green/90" onClick={handleBuy} disabled={purchase.isPending}>
+                          {purchase.isPending ? <Loader2 size={15} className="animate-spin" /> : <Lock size={15} />} Buy with wallet
+                        </Button>
+                      )}
+                    </div>
+                    {!selected.purchased && !selected.ownedByMe && user && !isAdmin && (
+                      <div className="mt-3 border-t border-border pt-3">
+                        <div className="flex gap-2">
+                          <input
+                            className="h-10 w-full rounded-xl border border-border bg-paper px-3 text-sm uppercase text-ink outline-none focus:border-green"
+                            value={discountCode}
+                            onChange={(event) => setDiscountCode(event.target.value.toUpperCase())}
+                            placeholder="Discount code"
+                            maxLength={32}
+                          />
+                          <Button type="button" variant="outline" size="sm" className="h-10 shrink-0" onClick={() => setAppliedCode(discountCode.trim())} disabled={discountCode.trim().length < 3 || quoteQuery.isFetching}>
+                            {quoteQuery.isFetching ? <Loader2 size={14} className="animate-spin" /> : "Apply"}
+                          </Button>
+                        </div>
+                        {quote && <p className="mt-1.5 text-[11px] font-semibold text-green">{quote.label} applied — you pay {mwk(quote.finalMwk)}.</p>}
+                        {quoteQuery.error && appliedCode ? <p className="mt-1.5 text-[11px] font-bold text-red-600">{quoteQuery.error.message}</p> : null}
+                      </div>
                     )}
                   </div>
                   {!user && <p className="mt-2 text-xs text-muted"><Link href={`/signin?returnTo=${encodeURIComponent("/shop")}`} className="font-semibold text-green underline underline-offset-4">Sign in</Link> or create an account to buy and read.</p>}

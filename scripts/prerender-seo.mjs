@@ -32,6 +32,12 @@ const pages = [
       "Buy study material from Malawian teachers and students, or sell your own book, pamphlet or paper. Pay with Airtel Money or TNM Mpamba. Sellers keep 90% of every sale.",
   },
   {
+    path: "/developers",
+    title: "Developers — Library API, API Explorer, SDKs & Webhooks | Find Mabuku",
+    description:
+      "Integrate the Find Mabuku catalogue into your school, college or system: API reference, a live API explorer, Node/PHP/Python helpers, OpenAPI spec, uploads, signed webhooks and usage limits. MK 15,000 a month.",
+  },
+  {
     path: "/how-it-works",
     title: "How Find Mabuku Works — Free Library, Rights Review & AI Policy",
     description:

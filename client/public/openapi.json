@@ -1,0 +1,275 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Find Mabuku Developer API",
+    "version": "1.0.0",
+    "summary": "Catalogue sync, uploads and webhooks for schools, colleges and systems.",
+    "description": "Read the published Find Mabuku catalogue, stream files, send uploads into moderation and track usage. Authenticate every request with a secret key created in Dashboard → Developer tools. The developer plan is required; revoked keys, disabled accounts, suspended organisations and lapsed plans are rejected with 401.",
+    "contact": { "name": "Find Mabuku", "email": "calyxchisiza@gmail.com" },
+    "license": { "name": "Proprietary API terms", "url": "https://find-mabuku.vercel.app/terms" }
+  },
+  "servers": [{ "url": "https://find-mabuku.vercel.app/api/v1", "description": "Production" }],
+  "security": [{ "bearerAuth": [] }],
+  "tags": [
+    { "name": "Account" },
+    { "name": "Catalogue" },
+    { "name": "Uploads" }
+  ],
+  "paths": {
+    "/me": {
+      "get": {
+        "tags": ["Account"],
+        "operationId": "getMe",
+        "summary": "Your organisation, plan and usage",
+        "responses": {
+          "200": {
+            "description": "Current key owner",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Me" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "429": { "$ref": "#/components/responses/QuotaExceeded" }
+        }
+      }
+    },
+    "/usage": {
+      "get": {
+        "tags": ["Account"],
+        "operationId": "getUsage",
+        "summary": "Requests and uploads used this month",
+        "responses": {
+          "200": {
+            "description": "Monthly counters",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Usage" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "429": { "$ref": "#/components/responses/QuotaExceeded" }
+        }
+      }
+    },
+    "/catalog": {
+      "get": {
+        "tags": ["Catalogue"],
+        "operationId": "listCatalog",
+        "summary": "List published papers and books",
+        "parameters": [
+          { "name": "type", "in": "query", "description": "Limit to books or papers.", "schema": { "type": "string", "enum": ["all", "resources", "papers"], "default": "all" } },
+          { "name": "subject", "in": "query", "schema": { "type": "string" }, "example": "Biology" },
+          { "name": "form", "in": "query", "schema": { "type": "string" }, "example": "Form 3" },
+          { "name": "qualification", "in": "query", "schema": { "type": "string" }, "example": "Year 1" },
+          { "name": "q", "in": "query", "description": "Free-text search across title, subject, form and qualification.", "schema": { "type": "string" } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 200, "default": 50 } },
+          { "name": "offset", "in": "query", "schema": { "type": "integer", "minimum": 0, "default": 0 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of catalogue records",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CatalogPage" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "429": { "$ref": "#/components/responses/QuotaExceeded" }
+        }
+      }
+    },
+    "/items/{type}/{id}": {
+      "get": {
+        "tags": ["Catalogue"],
+        "operationId": "getItem",
+        "summary": "One catalogue record",
+        "parameters": [
+          { "name": "type", "in": "path", "required": true, "schema": { "type": "string", "enum": ["paper", "resource"] } },
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 1 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "The record",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CatalogItem" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "429": { "$ref": "#/components/responses/QuotaExceeded" }
+        }
+      }
+    },
+    "/items/{type}/{id}/file": {
+      "get": {
+        "tags": ["Catalogue"],
+        "operationId": "getItemFile",
+        "summary": "Stream or redirect to the PDF",
+        "description": "Hosted files stream with range support (206). Mirrored files redirect with 307 to the CDN copy. Send the same Authorization header.",
+        "parameters": [
+          { "name": "type", "in": "path", "required": true, "schema": { "type": "string", "enum": ["paper", "resource"] } },
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 1 } },
+          { "name": "Range", "in": "header", "required": false, "schema": { "type": "string" }, "example": "bytes=0-1048575" }
+        ],
+        "responses": {
+          "200": { "description": "The document bytes", "content": { "application/pdf": { "schema": { "type": "string", "format": "binary" } } } },
+          "206": { "description": "Partial content for a Range request", "content": { "application/pdf": { "schema": { "type": "string", "format": "binary" } } } },
+          "307": { "description": "Redirect to the mirrored file" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "429": { "$ref": "#/components/responses/QuotaExceeded" }
+        }
+      }
+    },
+    "/uploads": {
+      "post": {
+        "tags": ["Uploads"],
+        "operationId": "createUpload",
+        "summary": "Send a PDF or source link into moderation",
+        "description": "Provide fileBase64, sourceUrl, or both. Uploads are always reviewed by a moderator before publishing and count against the monthly upload quota.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UploadRequest" } } }
+        },
+        "responses": {
+          "202": {
+            "description": "Queued for moderation",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UploadAccepted" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "429": { "$ref": "#/components/responses/QuotaExceeded" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": { "type": "http", "scheme": "bearer", "bearerFormat": "fm_sk_…" }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "The request is missing or has an invalid field",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "Unauthorized": {
+        "description": "Missing, revoked or inactive key, or the developer plan is not active",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "NotFound": {
+        "description": "The item is not published or not available for download",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "QuotaExceeded": {
+        "description": "Monthly request or upload limit reached",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": {
+              "code": { "type": "string", "examples": ["unauthorized", "not_found", "quota_exceeded", "bad_request"] },
+              "message": { "type": "string" }
+            }
+          }
+        }
+      },
+      "Usage": {
+        "type": "object",
+        "required": ["month", "requests", "requestLimit", "uploads", "uploadLimit"],
+        "properties": {
+          "month": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}$" },
+          "requests": { "type": "integer", "minimum": 0 },
+          "requestLimit": { "type": "integer", "example": 10000 },
+          "uploads": { "type": "integer", "minimum": 0 },
+          "uploadLimit": { "type": "integer", "example": 50 }
+        }
+      },
+      "Me": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "integer" },
+              "name": { "type": ["string", "null"] },
+              "email": { "type": ["string", "null"] }
+            }
+          },
+          "organisation": {
+            "type": ["object", "null"],
+            "properties": {
+              "name": { "type": "string" },
+              "type": { "type": "string", "enum": ["school", "college", "university", "company", "other"] },
+              "status": { "type": "string", "enum": ["active", "suspended"] },
+              "website": { "type": ["string", "null"] }
+            }
+          },
+          "plan": { "type": "string", "enum": ["free", "plus", "developer"] },
+          "usage": { "$ref": "#/components/schemas/Usage" }
+        }
+      },
+      "CatalogItem": {
+        "type": "object",
+        "required": ["type", "id", "title", "subject", "form", "fileUrl"],
+        "properties": {
+          "type": { "type": "string", "enum": ["paper", "resource"] },
+          "id": { "type": "integer" },
+          "title": { "type": "string" },
+          "subject": { "type": "string" },
+          "form": { "type": "string" },
+          "qualification": { "type": ["string", "null"] },
+          "paperType": { "type": ["string", "null"] },
+          "resourceType": { "type": ["string", "null"] },
+          "curriculum": { "type": ["string", "null"] },
+          "publisher": { "type": ["string", "null"] },
+          "year": { "type": ["integer", "null"] },
+          "description": { "type": ["string", "null"] },
+          "rightsStatus": { "type": ["string", "null"] },
+          "sourceUrl": { "type": ["string", "null"] },
+          "viewCount": { "type": "integer" },
+          "downloadCount": { "type": "integer" },
+          "updatedAt": { "type": "string", "format": "date-time" },
+          "fileUrl": { "type": "string", "description": "Relative path to the file endpoint; send your Bearer key to download." }
+        }
+      },
+      "CatalogPage": {
+        "type": "object",
+        "required": ["total", "limit", "offset", "items"],
+        "properties": {
+          "total": { "type": "integer", "description": "Count after filters, before paging" },
+          "limit": { "type": "integer" },
+          "offset": { "type": "integer" },
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/CatalogItem" } }
+        }
+      },
+      "UploadRequest": {
+        "type": "object",
+        "required": ["title", "resourceType", "form", "subject", "rightsStatus", "rightsConfirmed"],
+        "properties": {
+          "title": { "type": "string", "minLength": 3, "maxLength": 255 },
+          "resourceType": { "type": "string", "enum": ["textbook", "workbook", "revision_guide", "teacher_guide", "dictionary", "syllabus", "course_material", "other"] },
+          "curriculum": { "type": "string", "default": "Malawi curriculum", "maxLength": 120 },
+          "qualification": { "type": "string", "maxLength": 120 },
+          "form": { "type": "string", "maxLength": 32 },
+          "subject": { "type": "string", "minLength": 2, "maxLength": 120 },
+          "publisher": { "type": "string", "maxLength": 255 },
+          "year": { "type": "integer", "minimum": 1900, "maximum": 2100 },
+          "description": { "type": "string", "maxLength": 5000 },
+          "sourceUrl": { "type": "string", "format": "uri", "maxLength": 1000 },
+          "rightsStatus": { "type": "string", "enum": ["permission_cleared", "user_owned", "public_domain"] },
+          "rightsConfirmed": { "type": "boolean", "const": true, "description": "You confirm you have the right to share this material." },
+          "fileName": { "type": "string", "maxLength": 255 },
+          "mimeType": { "type": "string", "enum": ["application/pdf", "image/jpeg", "image/png"] },
+          "fileBase64": { "type": "string", "maxLength": 45000000, "description": "Base64 file, 30 MB decoded maximum." }
+        }
+      },
+      "UploadAccepted": {
+        "type": "object",
+        "required": ["id", "status", "message"],
+        "properties": {
+          "id": { "type": "integer" },
+          "status": { "type": "string", "const": "pending" },
+          "message": { "type": "string" }
+        }
+      }
+    }
+  }
+}

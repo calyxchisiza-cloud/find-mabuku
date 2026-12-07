@@ -2,6 +2,8 @@ import type { Express, Request, Response } from "express";
 import { getPublishedItemFile, incrementItemCounter, recordLibraryEvent, type LibraryFileItemType } from "../db.js";
 import { storageOpen } from "../storage.js";
 import { getSubscriptionStatus, subscriptionPriceMwk } from "../marketplace.js";
+import { getDownloadPolicy } from "../settings.js";
+import { evaluateDownload, readGuestDownloadKeys, writeGuestDownloadKeys, type DownloadAccess } from "../downloads.js";
 import { sdk } from "./sdk.js";
 import { proxySourceDocument } from "./sourceProxy.js";
 
@@ -44,9 +46,90 @@ function corsPreflight(_req: Request, res: Response) {
   res.status(204).end();
 }
 
+async function resolveViewer(req: Request) {
+  try {
+    return await sdk.authenticateRequest(req as Parameters<typeof sdk.authenticateRequest>[0]);
+  } catch {
+    return null;
+  }
+}
+
+async function resolveDownloadAccess(req: Request, itemType: LibraryFileItemType, id: number, resourceType?: string | null) {
+  const policy = await getDownloadPolicy();
+  const user = await resolveViewer(req);
+  let subscriber = false;
+  if (user && user.role !== "admin") {
+    const subscription = await getSubscriptionStatus(user.id).catch(() => null);
+    subscriber = Boolean(subscription?.active);
+  }
+  const access = await evaluateDownload({ req, policy, itemType, itemId: id, resourceType, user, subscriber });
+  return { user, access, policy };
+}
+
+function accessMessage(access: DownloadAccess, memberLimit: number, priceMwk: number) {
+  if (access.code === "signin_required") {
+    return `You have used your ${access.limit ?? 0} free downloads. Sign in to get ${memberLimit} more, or get Mabuku Plus for unlimited downloads.`;
+  }
+  if (access.code === "subscription_required") {
+    return access.reason === "member_limit"
+      ? `You have used your ${access.limit ?? 0} free downloads. Mabuku Plus unlocks unlimited downloads and removes ads.`
+      : `Downloads of this title need Mabuku Plus — MK ${priceMwk.toLocaleString("en-US")} a month. It also removes ads.`;
+  }
+  return "This download is not available right now.";
+}
+
 export function registerLibraryFileRoutes(app: Express) {
   app.options("/api/library/:itemType/:id/file", corsPreflight);
   app.options("/api/library/:itemType/:id/download", corsPreflight);
+  app.options("/api/library/:itemType/:id/access", corsPreflight);
+
+  app.get("/api/library/download-policy", async (req, res) => {
+    const policy = await getDownloadPolicy().catch(() => null);
+    if (!policy) {
+      res.status(503).json({ error: "The download policy could not be loaded." });
+      return;
+    }
+    res.set("Cache-Control", "no-store, private");
+    res.set("Access-Control-Allow-Origin", "*");
+    res.json({
+      mode: policy.mode,
+      guestLimit: policy.guestLimit,
+      memberLimit: policy.memberLimit,
+      categories: policy.categories,
+      guestUsed: readGuestDownloadKeys(req).length,
+      priceMwk: await subscriptionPriceMwk(),
+    });
+  });
+
+  app.get("/api/library/:itemType/:id/access", async (req, res) => {
+    const target = parseTarget(req);
+    if (!target) {
+      res.status(400).json({ error: "Unknown library item." });
+      return;
+    }
+    const item = await getPublishedItemFile(target.itemType, target.id);
+    if (!item) {
+      res.status(404).json({ error: "This document is not available." });
+      return;
+    }
+    const { access, policy } = await resolveDownloadAccess(req, target.itemType, target.id, item.resourceType);
+    const priceMwk = await subscriptionPriceMwk();
+    res.set("Cache-Control", "no-store, private");
+    res.set("Access-Control-Allow-Origin", "*");
+    res.json({
+      allowed: access.allowed,
+      code: access.code,
+      reason: access.reason,
+      category: access.category,
+      limit: access.limit,
+      used: access.used,
+      guest: access.guest,
+      guestLimit: policy.guestLimit,
+      memberLimit: policy.memberLimit,
+      priceMwk,
+      message: access.allowed ? null : accessMessage(access, policy.memberLimit, priceMwk),
+    });
+  });
 
   app.get("/api/library/:itemType/:id/file", async (req, res) => {
     const target = parseTarget(req);
@@ -99,26 +182,25 @@ export function registerLibraryFileRoutes(app: Express) {
       res.status(404).json({ error: "This document is not available." });
       return;
     }
-    let user = null;
-    try {
-      user = await sdk.authenticateRequest(req as Parameters<typeof sdk.authenticateRequest>[0]);
-    } catch {
-      user = null;
-    }
-    if (!user) {
-      res.status(401).json({ error: "Sign in to download books.", code: "auth_required" });
+    const { user, access, policy } = await resolveDownloadAccess(req, target.itemType, target.id, item.resourceType);
+    if (!access.allowed) {
+      const status = access.code === "subscription_required" ? 402 : 403;
+      const priceMwk = await subscriptionPriceMwk();
+      res.status(status).json({
+        error: accessMessage(access, policy.memberLimit, priceMwk),
+        code: access.code,
+        reason: access.reason,
+        limit: access.limit,
+        used: access.used,
+        priceMwk,
+      });
       return;
     }
-    if (user.role !== "admin") {
-      const subscription = await getSubscriptionStatus(user.id);
-      if (!subscription.active) {
-        res.status(402).json({
-          error: `Downloads need a Find Mabuku subscription — MK ${subscriptionPriceMwk().toLocaleString("en-US")} a month. It also removes ads.`,
-          code: "subscription_required",
-          priceMwk: subscriptionPriceMwk(),
-        });
-        return;
-      }
+    const itemKey = `${target.itemType}:${target.id}`;
+    // Guests are only tracked while limits are on, so switching limits on later
+    // starts everyone with a clean count.
+    if (!user && policy.mode === "limited" && !access.guestKeys.includes(itemKey)) {
+      writeGuestDownloadKeys(res, [...access.guestKeys, itemKey]);
     }
     if (item.mirrorUrl) {
       serveMirror(res, item.mirrorUrl, "private, max-age=0");

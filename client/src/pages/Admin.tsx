@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from "react";
-import { ArrowLeft, Ban, Banknote, Bell, BookOpen, Check, DatabaseBackup, Download, Eye, ExternalLink, FileText, HardDrive, Inbox, LayoutDashboard, Loader2, LogIn, Mail, Pencil, RefreshCw, Send, Settings, ShieldCheck, Store, Trash2, Upload, UserCheck, UserPlus, Users, Wallet, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, Ban, Banknote, Bell, BookOpen, Check, Code2, DatabaseBackup, Download, Eye, ExternalLink, FileText, HardDrive, Inbox, LayoutDashboard, Loader2, LogIn, Mail, Pencil, RefreshCw, Send, Settings, ShieldCheck, Store, TicketPercent, Trash2, Upload, UserCheck, UserPlus, Users, Wallet, X } from "lucide-react";
 import { toast } from "sonner";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,23 @@ import { ModalShell } from "@/components/library/ModalShell";
 import { DashboardShell, AppPageHeader, type ShellNavItem } from "@/components/dashboard/DashboardShell";
 import { ActivityChart, ChartLegend } from "@/components/dashboard/ActivityChart";
 
-type Tab = "overview" | "library" | "submissions" | "money" | "users" | "settings" | "alerts" | "backups" | "uploads";
+type Tab = "overview" | "library" | "submissions" | "money" | "developers" | "users" | "settings" | "alerts" | "backups" | "uploads";
+
+type CategoryAccess = "inherit" | "free" | "plus";
+type DownloadForm = {
+  mode: "free" | "limited" | "plus";
+  guestLimit: number;
+  memberLimit: number;
+  categories: Record<"papers" | "books" | "guides" | "syllabus" | "other", CategoryAccess>;
+};
+
+const downloadCategoryLabels: Array<[keyof DownloadForm["categories"], string]> = [
+  ["papers", "Past papers"],
+  ["books", "Books"],
+  ["guides", "Revision guides"],
+  ["syllabus", "Syllabi"],
+  ["other", "Other resources"],
+];
 
 type PaperItem = {
   id: number; title: string; subject: string; form: string; year: number | null; qualification: string;
@@ -319,6 +335,24 @@ export default function Admin() {
     },
     onError: (error) => toast.error(error.message),
   });
+  const [downloadForm, setDownloadForm] = useState<DownloadForm | null>(null);
+  useEffect(() => {
+    const downloads = settingsQuery.data?.downloads;
+    if (!downloads) return;
+    setDownloadForm({
+      mode: downloads.mode,
+      guestLimit: downloads.guestLimit,
+      memberLimit: downloads.memberLimit,
+      categories: { ...downloads.categories },
+    });
+  }, [settingsQuery.data?.downloads]);
+  const saveDownloads = trpc.admin.settings.setDownloads.useMutation({
+    onSuccess: (result) => {
+      toast.success(result.mode === "free" ? "Downloads are now free for everyone" : result.mode === "limited" ? "Free downloads are now limited" : "Downloads now need Mabuku Plus");
+      void settingsQuery.refetch();
+    },
+    onError: (error) => toast.error(error.message),
+  });
   const removeNews = trpc.admin.news.remove.useMutation({
     onSuccess: () => { toast.success("Subscriber removed"); void newsQuery.refetch(); },
     onError: (error) => toast.error(error.message),
@@ -390,6 +424,7 @@ export default function Admin() {
     { id: "library", label: "Library manager", icon: BookOpen },
     { id: "submissions", label: "Review queue", icon: Inbox, badge: pendingReviews || undefined },
     { id: "money", label: "Money & shop", icon: Banknote },
+    { id: "developers", label: "Developers", icon: Code2 },
     { id: "users", label: "Users & roles", icon: Users },
     { id: "alerts", label: "Alerts & email", icon: Bell },
     { id: "settings", label: "System & ads", icon: Settings },
@@ -789,6 +824,8 @@ export default function Admin() {
                 </table>
                 {!moneyListings.isLoading && (moneyListings.data?.length ?? 0) === 0 && <p className="px-5 py-10 text-center text-sm text-muted">No shop listings yet.</p>}
               </section>
+
+              <div className="mt-4"><AdminDiscountsPanel /></div>
             </>
           )}
         </>
@@ -893,6 +930,18 @@ export default function Admin() {
         </>
       )}
 
+      {tab === "developers" && (
+        <>
+          <AppPageHeader
+            eyebrow="Developer & institution"
+            title="Developer accounts"
+            description="Schools, colleges and systems using the API. Suspending an account blocks its keys and webhooks without touching the person's learner access."
+            actions={<Button asChild variant="outline"><Link href="/developers"><ExternalLink size={15} /> Public API docs</Link></Button>}
+          />
+          <AdminDevelopersPanel />
+        </>
+      )}
+
       {tab === "settings" && (
         <>
           <AppPageHeader eyebrow="System" title="Ads and site settings" description="Choose how much advertising the website shows, plus the email connection that powers library alerts." />
@@ -954,6 +1003,100 @@ export default function Admin() {
           </div>
 
           <section className="app-panel mt-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="app-panel-title">Downloads &amp; free access</p>
+                <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">Choose whether hosted books and past papers download free. Limits count different titles only — re-downloading the same book never uses another slot. Changes take effect immediately on the website and in the app.</p>
+              </div>
+              <span className={`shrink-0 rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider ${settingsQuery.data?.downloads.mode === "plus" ? "bg-red-50 text-red-600" : "bg-green/10 text-green"}`}>
+                {settingsQuery.data?.downloads.mode === "plus" ? "Plus only" : settingsQuery.data?.downloads.mode === "limited" ? `${settingsQuery.data.downloads.guestLimit} + ${settingsQuery.data.downloads.memberLimit} free` : "Free for all"}
+              </span>
+            </div>
+
+            {downloadForm ? (
+              <>
+                <div className="mt-5 grid gap-2 sm:grid-cols-3" role="group" aria-label="Download access">
+                  {([
+                    { mode: "free" as const, title: "Free for everyone", hint: "No payment and no limits. Good for a launch." },
+                    { mode: "limited" as const, title: "Free with limits", hint: "A few free downloads, then sign-in or Plus." },
+                    { mode: "plus" as const, title: "Mabuku Plus only", hint: "Hosted downloads need a subscription." },
+                  ]).map((option) => {
+                    const active = downloadForm.mode === option.mode;
+                    return (
+                      <button
+                        key={option.mode}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setDownloadForm({ ...downloadForm, mode: option.mode })}
+                        className={`rounded-xl border p-3 text-left transition ${active ? "border-green bg-green/10 ring-1 ring-green" : "border-border bg-white hover:border-green/40"}`}
+                      >
+                        <span className="flex items-center gap-2 text-sm font-semibold text-ink">
+                          {option.title}
+                          {active && <span className="rounded-full bg-green px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white">Active</span>}
+                        </span>
+                        <span className="mt-1 block text-xs leading-5 text-muted">{option.hint}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {downloadForm.mode === "limited" && (
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                    <label className="field-label">Free downloads before signing in
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={downloadForm.guestLimit}
+                        onChange={(event) => setDownloadForm({ ...downloadForm, guestLimit: Math.max(0, Math.min(100, Number(event.target.value) || 0)) })}
+                      />
+                    </label>
+                    <label className="field-label">Free downloads after signing in
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={downloadForm.memberLimit}
+                        onChange={(event) => setDownloadForm({ ...downloadForm, memberLimit: Math.max(0, Math.min(100, Number(event.target.value) || 0)) })}
+                      />
+                    </label>
+                  </div>
+                )}
+
+                <div className="mt-5 border-t border-border pt-4">
+                  <p className="text-xs font-bold uppercase tracking-wider text-muted">Per-category override</p>
+                  <p className="mt-1 text-xs leading-5 text-muted">Leave on “Use site setting”, or force a category to always stay free or need Plus — for example past papers free while books need Plus.</p>
+                  <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {downloadCategoryLabels.map(([id, label]) => (
+                      <label key={id} className="field-label">{label}
+                        <select
+                          value={downloadForm.categories[id]}
+                          onChange={(event) => setDownloadForm({ ...downloadForm, categories: { ...downloadForm.categories, [id]: event.target.value as CategoryAccess } })}
+                        >
+                          <option value="inherit">Use site setting</option>
+                          <option value="free">Always free</option>
+                          <option value="plus">Mabuku Plus only</option>
+                        </select>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="mt-5 flex flex-wrap items-center gap-3">
+                  <Button className="bg-green text-white hover:bg-green/90" onClick={() => saveDownloads.mutate(downloadForm)} disabled={saveDownloads.isPending}>
+                    {saveDownloads.isPending ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} Save download settings
+                  </Button>
+                  <p className="text-xs text-muted">Readers always keep free online reading, whatever this is set to.</p>
+                </div>
+              </>
+            ) : <p className="mt-3 text-sm text-muted">Loading download settings…</p>}
+          </section>
+
+          <section className="app-panel mt-4">
+            <PlanPricesPanel />
+          </section>
+
+          <section className="app-panel mt-4">
             <p className="app-panel-title">What admins control</p>
             <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {[
@@ -962,6 +1105,7 @@ export default function Admin() {
                 ["Money", "See sales, commission, subscriptions and deposits; pay or reject withdrawals."],
                 ["People", "Create, promote, disable, hide ads for, or delete accounts."],
                 ["Ads", "Choose no ads, few ads or many, or exempt a single account."],
+                ["Downloads", "Make downloads free, limited or Plus-only, per category."],
                 ["Alerts", "See subscribers, send or clear queued emails."],
               ].map(([title, body]) => (
                 <div key={title} className="rounded-xl bg-paper p-4"><p className="text-sm font-semibold text-ink">{title}</p><p className="mt-1 text-xs leading-5 text-muted">{body}</p></div>
@@ -1077,5 +1221,256 @@ export default function Admin() {
         </ModalShell>
       )}
     </DashboardShell>
+  );
+}
+
+const blankDiscount = {
+  code: "",
+  kind: "percent" as "percent" | "fixed",
+  value: "20",
+  appliesTo: "all" as "all" | "subscription" | "marketplace",
+  minSpendMwk: "0",
+  maxUses: "",
+  maxUsesPerUser: "1",
+  startsAt: "",
+  expiresAt: "",
+  note: "",
+};
+
+function AdminDiscountsPanel() {
+  const list = trpc.admin.discounts.list.useQuery();
+  const [form, setForm] = useState(blankDiscount);
+  const create = trpc.admin.discounts.create.useMutation({
+    onSuccess: () => { toast.success("Discount code created"); setForm(blankDiscount); void list.refetch(); },
+    onError: (error) => toast.error(error.message),
+  });
+  const setActive = trpc.admin.discounts.setActive.useMutation({
+    onSuccess: (_result, variables) => { toast.success(variables.active ? "Code turned on" : "Code turned off"); void list.refetch(); },
+    onError: (error) => toast.error(error.message),
+  });
+  const remove = trpc.admin.discounts.remove.useMutation({
+    onSuccess: () => { toast.success("Code deleted"); void list.refetch(); },
+    onError: (error) => toast.error(error.message),
+  });
+
+  const codes = list.data?.codes ?? [];
+  const redemptions = list.data?.redemptions ?? [];
+
+  return (
+    <section className="app-panel">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="app-panel-title">Discount codes</p>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">Percent or fixed off, on plans, shop purchases or both. Codes can expire, cap total uses, and default to one use per person. Zero-price results activate immediately without a mobile-money charge.</p>
+        </div>
+        <span className="shrink-0 rounded-full bg-green/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-green">{codes.filter((row) => row.active).length} active</span>
+      </div>
+
+      <form
+        className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const value = Number(form.value);
+          if (form.code.trim().length < 3) { toast.error("Codes need at least 3 letters or numbers."); return; }
+          if (!Number.isFinite(value) || value < 1) { toast.error("Enter the discount amount."); return; }
+          create.mutate({
+            code: form.code.trim(),
+            kind: form.kind,
+            value: Math.round(value),
+            appliesTo: form.appliesTo,
+            minSpendMwk: Math.max(0, Number(form.minSpendMwk) || 0),
+            maxUses: form.maxUses.trim() ? Number(form.maxUses) : null,
+            maxUsesPerUser: Math.max(1, Number(form.maxUsesPerUser) || 1),
+            startsAt: form.startsAt ? new Date(form.startsAt).toISOString() : null,
+            expiresAt: form.expiresAt ? new Date(form.expiresAt).toISOString() : null,
+            note: form.note.trim() || null,
+          });
+        }}
+      >
+        <label className="field-label">Code<input value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value.toUpperCase() })} placeholder="TERM3" maxLength={32} /></label>
+        <label className="field-label">Type
+          <select value={form.kind} onChange={(event) => setForm({ ...form, kind: event.target.value as typeof form.kind })}>
+            <option value="percent">Percent off</option>
+            <option value="fixed">Fixed amount off</option>
+          </select>
+        </label>
+        <label className="field-label">{form.kind === "percent" ? "Percent (1–100)" : "Amount (MK)"}<input type="number" min={1} max={form.kind === "percent" ? 100 : undefined} value={form.value} onChange={(event) => setForm({ ...form, value: event.target.value })} /></label>
+        <label className="field-label">Applies to
+          <select value={form.appliesTo} onChange={(event) => setForm({ ...form, appliesTo: event.target.value as typeof form.appliesTo })}>
+            <option value="all">Plans &amp; shop</option>
+            <option value="subscription">Plans only</option>
+            <option value="marketplace">Shop only</option>
+          </select>
+        </label>
+        <label className="field-label">Minimum spend (MK)<input type="number" min={0} value={form.minSpendMwk} onChange={(event) => setForm({ ...form, minSpendMwk: event.target.value.replace(/[^\d]/g, "") })} /></label>
+        <label className="field-label">Total uses <span className="font-normal text-muted">(blank = unlimited)</span><input type="number" min={1} value={form.maxUses} onChange={(event) => setForm({ ...form, maxUses: event.target.value.replace(/[^\d]/g, "") })} /></label>
+        <label className="field-label">Uses per person<input type="number" min={1} max={100} value={form.maxUsesPerUser} onChange={(event) => setForm({ ...form, maxUsesPerUser: event.target.value.replace(/[^\d]/g, "") })} /></label>
+        <label className="field-label">Note <span className="font-normal text-muted">(optional)</span><input value={form.note} onChange={(event) => setForm({ ...form, note: event.target.value })} placeholder="Term 3 campaign" maxLength={255} /></label>
+        <label className="field-label">Starts <span className="font-normal text-muted">(optional)</span><input type="datetime-local" value={form.startsAt} onChange={(event) => setForm({ ...form, startsAt: event.target.value })} /></label>
+        <label className="field-label">Expires <span className="font-normal text-muted">(optional)</span><input type="datetime-local" value={form.expiresAt} onChange={(event) => setForm({ ...form, expiresAt: event.target.value })} /></label>
+        <div className="flex items-end xl:col-span-2">
+          <Button type="submit" className="h-11 w-full bg-green text-white hover:bg-green/90" disabled={create.isPending}>
+            {create.isPending ? <Loader2 size={15} className="animate-spin" /> : <TicketPercent size={15} />} Create code
+          </Button>
+        </div>
+      </form>
+
+      <div className="mt-5 overflow-x-auto">
+        <table className="app-table">
+          <thead><tr><th>Code</th><th>Discount</th><th>Applies to</th><th>Used</th><th>Ends</th><th>Status</th><th className="text-right">Actions</th></tr></thead>
+          <tbody>
+            {codes.map((row) => {
+              const expired = Boolean(row.expiresAt && new Date(row.expiresAt).getTime() < Date.now());
+              const status = expired ? "Expired" : row.active ? "Active" : "Off";
+              const statusStyle = expired ? "bg-red-50 text-red-600" : row.active ? "bg-green/10 text-green" : "bg-paper text-muted";
+              return (
+                <tr key={row.id}>
+                  <td><p className="font-mono font-semibold text-ink">{row.code}</p>{row.note && <p className="text-xs text-muted">{row.note}</p>}</td>
+                  <td className="text-sm text-ink">{row.kind === "percent" ? `${row.value}% off` : `${mwk(row.value)} off`}{row.minSpendMwk > 0 && <span className="block text-xs text-muted">min {mwk(row.minSpendMwk)}</span>}</td>
+                  <td className="text-sm capitalize text-muted">{row.appliesTo === "all" ? "Plans & shop" : row.appliesTo}</td>
+                  <td className="text-sm text-ink">{row.usedCount}{row.maxUses ? ` / ${row.maxUses}` : ""}<span className="block text-xs text-muted">{row.maxUsesPerUser} per person</span></td>
+                  <td className="text-sm text-muted">{row.expiresAt ? formatDate(row.expiresAt) : "No end"}</td>
+                  <td><span className={`rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${statusStyle}`}>{status}</span></td>
+                  <td>
+                    <div className="flex justify-end gap-1">
+                      <Button size="sm" variant="ghost" onClick={() => setActive.mutate({ id: row.id, active: !row.active })} disabled={setActive.isPending}>{row.active ? "Turn off" : "Turn on"}</Button>
+                      <Button size="icon-sm" variant="ghost" aria-label={`Delete ${row.code}`} onClick={() => remove.mutate({ id: row.id })} disabled={remove.isPending}><Trash2 size={14} /></Button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        {list.isLoading && <p className="py-8 text-center text-sm text-muted"><Loader2 className="mx-auto animate-spin" /></p>}
+        {!list.isLoading && codes.length === 0 && <p className="py-8 text-center text-sm text-muted">No discount codes yet.</p>}
+      </div>
+
+      <div className="mt-5 border-t border-border pt-4">
+        <p className="app-panel-title">Recent redemptions</p>
+        <div className="mt-2">
+          {redemptions.length ? redemptions.map((row) => (
+            <div key={row.id} className="flex items-center justify-between gap-3 border-b border-border py-2.5 last:border-0">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-ink">{row.code ?? "Removed code"} <span className="font-normal text-muted">· {row.userName ?? row.userEmail ?? "Learner"}</span></p>
+                <p className="text-xs capitalize text-muted">{row.purpose} · {formatDate(row.createdAt)}</p>
+              </div>
+              <p className="shrink-0 text-sm font-semibold text-green">−{mwk(row.amountOffMwk)}</p>
+            </div>
+          )) : <p className="py-4 text-sm text-muted">No one has redeemed a code yet.</p>}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function AdminDevelopersPanel() {
+  const settings = trpc.admin.settings.get.useQuery();
+  const list = trpc.admin.developers.list.useQuery();
+  const setStatus = trpc.admin.developers.setStatus.useMutation({
+    onSuccess: (_result, variables) => {
+      toast.success(variables.status === "suspended" ? "Developer account suspended" : "Developer account reactivated");
+      void list.refetch();
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const rows = list.data ?? [];
+
+  return (
+    <section className="app-panel overflow-x-auto p-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-4">
+        <div>
+          <p className="app-panel-title">Registered institutions</p>
+          <p className="mt-1 text-xs text-muted">Developer plan is {mwk(settings.data?.plans.developer ?? 15000)} per 30 days. Suspending blocks API keys and webhooks immediately.</p>
+        </div>
+        <Button variant="outline" size="sm" onClick={() => void list.refetch()} disabled={list.isFetching}>{list.isFetching ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} Refresh</Button>
+      </div>
+      <table className="app-table mt-2">
+        <thead><tr><th>Organisation</th><th>Contact</th><th>Plan</th><th>Keys</th><th>API this month</th><th>Status</th><th className="text-right">Action</th></tr></thead>
+        <tbody>
+          {rows.map((row) => {
+            const activePlan = row.plan === "developer" && Boolean(row.currentPeriodEnd && new Date(row.currentPeriodEnd).getTime() > Date.now());
+            return (
+              <tr key={row.account.id}>
+                <td><p className="font-semibold text-ink">{row.account.orgName}</p><p className="text-xs capitalize text-muted">{row.account.orgType}{row.account.website ? ` · ${row.account.website}` : ""}</p></td>
+                <td className="text-sm text-muted"><p className="text-ink">{row.userName ?? "Learner"}</p><p className="text-xs">{row.userEmail ?? "No email"}</p>{row.account.contactPhone && <p className="text-xs">{row.account.contactPhone}</p>}</td>
+                <td>
+                  <span className={`rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${activePlan ? "bg-green/10 text-green" : "bg-paper text-muted"}`}>{activePlan ? "Developer" : "No plan"}</span>
+                  {row.currentPeriodEnd && <p className="mt-1 text-xs text-muted">Ends {formatDate(row.currentPeriodEnd)}</p>}
+                </td>
+                <td className="text-sm font-semibold text-ink">{row.activeKeys}</td>
+                <td className="text-sm font-semibold text-ink">{row.requestsThisMonth.toLocaleString()}</td>
+                <td><span className={`rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${row.account.status === "active" ? "bg-green/10 text-green" : "bg-red-50 text-red-600"}`}>{row.account.status}</span></td>
+                <td>
+                  <div className="flex justify-end">
+                    <Button size="sm" variant="ghost" disabled={setStatus.isPending} onClick={() => setStatus.mutate({ userId: row.account.userId, status: row.account.status === "active" ? "suspended" : "active" })}>
+                      {row.account.status === "active" ? <><Ban size={14} /> Suspend</> : <><UserCheck size={14} /> Activate</>}
+                    </Button>
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {list.isLoading && <p className="px-5 py-10 text-center text-sm text-muted"><Loader2 className="mx-auto animate-spin" /></p>}
+      {!list.isLoading && rows.length === 0 && <p className="px-5 py-10 text-center text-sm text-muted">No developer accounts yet. Learners who save organisation details appear here.</p>}
+    </section>
+  );
+}
+
+function PlanPricesPanel() {
+  const utils = trpc.useUtils();
+  const settings = trpc.admin.settings.get.useQuery();
+  const [plus, setPlus] = useState("");
+  const [developer, setDeveloper] = useState("");
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    if (!settings.data || loaded) return;
+    setPlus(String(settings.data.plans.plus));
+    setDeveloper(String(settings.data.plans.developer));
+    setLoaded(true);
+  }, [settings.data, loaded]);
+  const save = trpc.admin.settings.setPlans.useMutation({
+    onSuccess: (result) => {
+      toast.success(`Plan prices saved: Plus ${mwk(result.plus)}, developer ${mwk(result.developer)}`);
+      void settings.refetch();
+      void utils.subscription.plans.invalidate();
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  return (
+    <>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="app-panel-title">Plan prices</p>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">Both plans renew every 30 days. The developer plan includes API keys, catalog sync, uploads and webhooks. Prices update the landing page, dashboard and API quotes immediately.</p>
+        </div>
+        <span className="shrink-0 rounded-full bg-green/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-green">Live pricing</span>
+      </div>
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_auto]">
+        <label className="field-label">Mabuku Plus (MK)<input type="number" min={500} max={200000} value={plus} onChange={(event) => setPlus(event.target.value.replace(/[^\d]/g, ""))} /></label>
+        <label className="field-label">Developer &amp; institution (MK)<input type="number" min={500} max={200000} value={developer} onChange={(event) => setDeveloper(event.target.value.replace(/[^\d]/g, ""))} /></label>
+        <div className="flex items-end">
+          <Button
+            className="h-11 w-full bg-green text-white hover:bg-green/90"
+            onClick={() => {
+              const plusValue = Number(plus);
+              const developerValue = Number(developer);
+              if (!Number.isFinite(plusValue) || plusValue < 500 || !Number.isFinite(developerValue) || developerValue < 500) {
+                toast.error("Prices must be at least MK 500.");
+                return;
+              }
+              save.mutate({ plus: Math.round(plusValue), developer: Math.round(developerValue) });
+            }}
+            disabled={save.isPending || !plus || !developer}
+          >
+            {save.isPending ? <Loader2 size={15} className="animate-spin" /> : null} Save plan prices
+          </Button>
+        </div>
+      </div>
+      <p className="mt-3 text-[11px] leading-5 text-muted">Prices are clamped between MK 500 and MK 200,000. Changing a price never changes a payment that is already in progress.</p>
+    </>
   );
 }

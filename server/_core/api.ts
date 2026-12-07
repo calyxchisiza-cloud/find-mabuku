@@ -6,6 +6,7 @@ import { publicPlatformScript } from "./publicConfig.js";
 import { registerSeoRoutes } from "./seo.js";
 import { registerCronRoutes } from "./cron.js";
 import { registerLibraryFileRoutes } from "./libraryFiles.js";
+import { registerDeveloperApiRoutes } from "./developerApi.js";
 import { registerMarketplaceFileRoutes } from "./marketplaceFiles.js";
 import { registerPaymentRoutes } from "./payments.js";
 import { registerStorageProxy } from "./storageProxy.js";
@@ -37,6 +38,7 @@ export function createApiApp() {
   registerCronRoutes(app);
   registerStorageProxy(app);
   registerLibraryFileRoutes(app);
+  registerDeveloperApiRoutes(app);
   registerMarketplaceFileRoutes(app);
   registerPaymentRoutes(app);
   // The published catalog is identical for every visitor; let the CDN answer

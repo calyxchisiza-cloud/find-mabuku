@@ -220,7 +220,10 @@ export const payments = mysqlTable("payments", {
   id: int("id").autoincrement().primaryKey(),
   userId: int("userId").notNull(),
   purpose: mysqlEnum("purpose", ["wallet_topup", "subscription"]).notNull(),
+  plan: mysqlEnum("plan", ["plus", "developer"]),
   amountMwk: int("amountMwk").notNull(),
+  discountCodeId: int("discountCodeId"),
+  discountMwk: int("discountMwk").default(0).notNull(),
   chargeId: varchar("chargeId", { length: 64 }).notNull().unique(),
   providerRef: varchar("providerRef", { length: 64 }),
   operatorRef: varchar("operatorRef", { length: 64 }),
@@ -233,10 +236,105 @@ export const payments = mysqlTable("payments", {
 
 export const subscriptions = mysqlTable("subscriptions", {
   userId: int("userId").primaryKey(),
+  plan: mysqlEnum("plan", ["plus", "developer"]).default("plus").notNull(),
   currentPeriodEnd: timestamp("currentPeriodEnd").notNull(),
   lastPaymentId: int("lastPaymentId"),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
+
+export const discountCodes = mysqlTable("discountCodes", {
+  id: int("id").autoincrement().primaryKey(),
+  code: varchar("code", { length: 32 }).notNull().unique(),
+  kind: mysqlEnum("kind", ["percent", "fixed"]).notNull(),
+  value: int("value").notNull(),
+  appliesTo: mysqlEnum("appliesTo", ["subscription", "marketplace", "all"]).default("all").notNull(),
+  minSpendMwk: int("minSpendMwk").default(0).notNull(),
+  maxUses: int("maxUses"),
+  maxUsesPerUser: int("maxUsesPerUser").default(1).notNull(),
+  usedCount: int("usedCount").default(0).notNull(),
+  startsAt: timestamp("startsAt"),
+  expiresAt: timestamp("expiresAt"),
+  active: boolean("active").default(true).notNull(),
+  note: varchar("note", { length: 255 }),
+  createdBy: int("createdBy"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export const discountRedemptions = mysqlTable("discountRedemptions", {
+  id: int("id").autoincrement().primaryKey(),
+  codeId: int("codeId").notNull(),
+  userId: int("userId").notNull(),
+  purpose: mysqlEnum("purpose", ["subscription", "marketplace"]).notNull(),
+  reference: varchar("reference", { length: 128 }).notNull(),
+  amountOffMwk: int("amountOffMwk").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("discountRedemptions_code_reference").on(table.codeId, table.purpose, table.reference),
+  index("discountRedemptions_code_user").on(table.codeId, table.userId),
+]);
+
+export const developerAccounts = mysqlTable("developerAccounts", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull().unique(),
+  orgName: varchar("orgName", { length: 160 }).notNull(),
+  orgType: mysqlEnum("orgType", ["school", "college", "university", "company", "other"]).default("school").notNull(),
+  contactName: varchar("contactName", { length: 120 }),
+  contactPhone: varchar("contactPhone", { length: 32 }),
+  website: varchar("website", { length: 255 }),
+  useCase: text("useCase"),
+  status: mysqlEnum("status", ["active", "suspended"]).default("active").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export const developerKeys = mysqlTable("developerKeys", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  label: varchar("label", { length: 120 }).notNull(),
+  publicId: varchar("publicId", { length: 48 }).notNull().unique(),
+  secretHash: varchar("secretHash", { length: 64 }).notNull(),
+  lastFour: varchar("lastFour", { length: 8 }).notNull(),
+  lastUsedAt: timestamp("lastUsedAt"),
+  revokedAt: timestamp("revokedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [index("developerKeys_user").on(table.userId)]);
+
+export const developerWebhooks = mysqlTable("developerWebhooks", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  url: varchar("url", { length: 500 }).notNull(),
+  secret: varchar("secret", { length: 80 }).notNull(),
+  events: text("events").notNull(),
+  active: boolean("active").default(true).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => [index("developerWebhooks_user").on(table.userId)]);
+
+export const webhookDeliveries = mysqlTable("webhookDeliveries", {
+  id: int("id").autoincrement().primaryKey(),
+  webhookId: int("webhookId").notNull(),
+  userId: int("userId").notNull(),
+  event: varchar("event", { length: 80 }).notNull(),
+  payloadJson: text("payloadJson").notNull(),
+  status: mysqlEnum("status", ["pending", "delivered", "failed"]).default("pending").notNull(),
+  attempts: int("attempts").default(0).notNull(),
+  responseStatus: int("responseStatus"),
+  lastError: varchar("lastError", { length: 500 }),
+  nextAttemptAt: timestamp("nextAttemptAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  deliveredAt: timestamp("deliveredAt"),
+}, (table) => [index("webhookDeliveries_webhook").on(table.webhookId, table.createdAt), index("webhookDeliveries_status").on(table.status, table.nextAttemptAt)]);
+
+export const apiRequests = mysqlTable("apiRequests", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  keyId: int("keyId").notNull(),
+  method: varchar("method", { length: 8 }).notNull(),
+  path: varchar("path", { length: 200 }).notNull(),
+  statusCode: int("statusCode").default(200).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [index("apiRequests_user").on(table.userId, table.createdAt)]);
 
 export const withdrawals = mysqlTable("withdrawals", {
   id: int("id").autoincrement().primaryKey(),
@@ -314,3 +412,11 @@ export type Subscription = typeof subscriptions.$inferSelect;
 export type Withdrawal = typeof withdrawals.$inferSelect;
 export type NewsSubscription = typeof newsSubscriptions.$inferSelect;
 export type EmailOutboxItem = typeof emailOutbox.$inferSelect;
+export type DiscountCode = typeof discountCodes.$inferSelect;
+export type InsertDiscountCode = typeof discountCodes.$inferInsert;
+export type DiscountRedemption = typeof discountRedemptions.$inferSelect;
+export type DeveloperAccount = typeof developerAccounts.$inferSelect;
+export type DeveloperKey = typeof developerKeys.$inferSelect;
+export type DeveloperWebhook = typeof developerWebhooks.$inferSelect;
+export type WebhookDelivery = typeof webhookDeliveries.$inferSelect;
+export type ApiRequest = typeof apiRequests.$inferSelect;

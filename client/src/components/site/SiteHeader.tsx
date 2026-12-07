@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BadgeCheck, ChevronDown, LayoutDashboard, LogIn, Menu, Plus, Search, Sparkles, Wallet, X } from "lucide-react";
+import { BadgeCheck, ChevronDown, Code2, LayoutDashboard, LogIn, Menu, Plus, Search, Sparkles, Wallet, X } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -11,6 +11,15 @@ const navItems = [
   { href: "/shop", label: "Book shop" },
   { href: "/ai-lab", label: "AI study lab" },
   { href: "/how-it-works", label: "How it works" },
+  { href: "/developers", label: "Developers" },
+];
+
+const developerLinks = [
+  { href: "/developers", label: "Overview", copy: "What the package includes and how to start." },
+  { href: "/developers#api", label: "API reference", copy: "Six endpoints, filters, files and uploads." },
+  { href: "/developers#explorer", label: "API explorer", copy: "Try a call from your browser with your key." },
+  { href: "/developers#sdks", label: "SDKs & libraries", copy: "Node, PHP and Python helpers, plus OpenAPI." },
+  { href: "/developers#webhooks", label: "Webhooks", copy: "Signed events with automatic retries." },
 ];
 
 export function SiteHeader() {
@@ -50,7 +59,7 @@ export function SiteHeader() {
             <img src="/brand/find-mabuku-logo.png" alt="Find Mabuku — Read. Learn. Succeed." className="brand-logo" />
           </Link>
 
-          <nav className="hidden items-center justify-center gap-6 lg:flex" aria-label="Primary">
+          <nav className="hidden items-center justify-center gap-4 lg:flex xl:gap-6" aria-label="Primary">
             <Link href="/" className={`nav-item ${location === "/" ? "active" : ""}`}>Home</Link>
             <div className="nav-dropdown group">
               <Link href="/library" className={`nav-item ${isActive("/library") ? "active" : ""}`}>
@@ -71,12 +80,34 @@ export function SiteHeader() {
                     </Link>
                   ))}
                 </div>
+                <div className="mt-1 border-t border-border/70 pt-1">
+                  <Link href="/how-it-works" className="nav-menu-item">
+                    <span className="font-semibold text-ink">How Find Mabuku works</span>
+                    <span className="text-xs text-muted">Rights review, free reading, sharing and AI policy.</span>
+                  </Link>
+                </div>
               </div>
             </div>
             <Link href="/shop" className={`nav-item ${isActive("/shop") ? "active" : ""}`}>Book shop</Link>
             <Link href="/ai-lab" className={`nav-item ${isActive("/ai-lab") ? "active" : ""}`}>AI study lab</Link>
-            <Link href="/how-it-works" className={`nav-item ${isActive("/how-it-works") ? "active" : ""}`}>How it works</Link>
-            {user && <Link href={workspaceHref} className={`nav-item ${isActive(workspaceHref) ? "active" : ""}`}>{workspaceLabel}</Link>}
+            <div className="nav-dropdown group">
+              <Link href="/developers" className={`nav-item ${isActive("/developers") ? "active" : ""}`}>
+                Developers <ChevronDown size={13} className="transition group-hover:rotate-180" />
+              </Link>
+              <div className="nav-menu right-0 left-auto">
+                {developerLinks.map((item) => (
+                  <Link key={item.href} href={item.href} className="nav-menu-item">
+                    <span className="flex items-center gap-1.5 font-semibold text-ink">{item.label}{item.href.includes("#") && <Code2 size={12} className="text-green" />}</span>
+                    <span className="text-xs text-muted">{item.copy}</span>
+                  </Link>
+                ))}
+              </div>
+            </div>
+            {user && (
+              <Link href={workspaceHref} className={`nav-item ${isActive(workspaceHref) ? "active" : ""}`} aria-label={workspaceLabel} title={workspaceLabel}>
+                <LayoutDashboard size={14} /> <span className="hidden xl:inline">{workspaceLabel}</span>
+              </Link>
+            )}
           </nav>
 
           <div className="flex shrink-0 items-center gap-2">
@@ -118,7 +149,7 @@ export function SiteHeader() {
             <Link href="/" onClick={() => setOpen(false)} className={`mobile-link ${location === "/" ? "active" : ""}`}>Home</Link>
             {navItems.map((item) => (
               <Link key={item.href} href={item.href} onClick={() => setOpen(false)} className={`mobile-link ${isActive(item.href) ? "active" : ""}`}>
-                {item.href === "/ai-lab" ? <Sparkles size={16} /> : null}
+                {item.href === "/ai-lab" ? <Sparkles size={16} /> : item.href === "/developers" ? <Code2 size={16} /> : null}
                 {item.label}
               </Link>
             ))}

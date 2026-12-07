@@ -33,6 +33,7 @@ export function SiteFooter() {
               <Link href="/shop" className="footer-link">Book shop</Link>
               <Link href="/ai-lab" className="footer-link">AI study lab</Link>
               <Link href="/how-it-works" className="footer-link">How it works</Link>
+              <Link href="/developers" className="footer-link">Developers &amp; API</Link>
               <Link href="/#plans" className="footer-link">Plans &amp; pricing</Link>
               {!adFree && user?.role !== "admin" ? <Link href={subscribeHref} className="footer-link">Remove ads — Mabuku Plus</Link> : null}
               {user ? <Link href="/account" className="footer-link">Your account</Link> : null}

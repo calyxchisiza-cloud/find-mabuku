@@ -8,7 +8,7 @@ import { BookCard } from "@/components/library/BookCard";
 import { ModalShell } from "@/components/library/ModalShell";
 import { ShareDialog } from "@/components/library/ShareDialog";
 import { downloadUrl, formatCount, hostedIsPdf, itemKey, useLibraryCatalog, type LibraryItem } from "@/components/library/catalog";
-import { showAdMoment } from "@/components/site/AdMoment";
+import { enableForcedAds, showAdMoment } from "@/components/site/AdMoment";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { itemSeo, useSeo } from "@/lib/seo";
@@ -18,6 +18,23 @@ const ScrollPdfViewer = lazy(() => import("@/components/library/ScrollPdfViewer"
 function readerPath(item: Pick<LibraryItem, "itemType" | "id">) {
   return `/read/${item.itemType}/${item.id}`;
 }
+
+type DownloadGate = {
+  code: "signin_required" | "subscription_required";
+  reason: string;
+  limit: number | null;
+  used: number;
+  message: string | null;
+};
+
+type DownloadPolicyInfo = {
+  mode: "free" | "limited" | "plus";
+  guestLimit: number;
+  memberLimit: number;
+  categories: Record<string, "inherit" | "free" | "plus">;
+  guestUsed: number;
+  priceMwk: number;
+};
 
 export default function ReaderPage() {
   const params = useParams();
@@ -39,7 +56,8 @@ export default function ReaderPage() {
 
   const [shareOpen, setShareOpen] = useState(false);
   const [shareItem, setShareItem] = useState<LibraryItem | null>(null);
-  const [paywallOpen, setPaywallOpen] = useState(false);
+  const [downloadGate, setDownloadGate] = useState<DownloadGate | null>(null);
+  const [policyInfo, setPolicyInfo] = useState<DownloadPolicyInfo | null>(null);
   const [openingKey, setOpeningKey] = useState<string | null>(null);
   const counted = useRef<string | null>(null);
   const progressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -49,8 +67,19 @@ export default function ReaderPage() {
     setOpeningKey(null);
     setShareOpen(false);
     setShareItem(null);
-    setPaywallOpen(false);
+    setDownloadGate(null);
   }, [item?.key]);
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/library/download-policy", { credentials: "include", cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: DownloadPolicyInfo | null) => {
+        if (alive && data) setPolicyInfo(data);
+      })
+      .catch(() => undefined);
+    return () => { alive = false; };
+  }, [user?.id]);
 
   const keysQuery = trpc.library.saved.keys.useQuery(undefined, { enabled: Boolean(user), retry: false });
   const savedKeys = useMemo(() => new Set(keysQuery.data ?? []), [keysQuery.data]);
@@ -139,29 +168,62 @@ export default function ReaderPage() {
     setShareOpen(true);
   };
 
-  const handleDownload = async () => {
-    if (!item || !download) return;
-    await showAdMoment();
-    let allowed = subscribed;
-    if (user && !allowed) {
-      try {
-        const fresh = await planStatus.refetch();
-        allowed = Boolean(fresh.data?.active);
-      } catch {
-        allowed = false;
-      }
-    }
-    if (!allowed) {
-      setPaywallOpen(true);
-      return;
-    }
+  const triggerDownload = (href: string) => {
     const link = document.createElement("a");
-    link.href = download;
+    link.href = href;
     link.rel = "noopener";
     document.body.appendChild(link);
     link.click();
     link.remove();
   };
+
+  const handleDownload = async () => {
+    if (!item || !download) return;
+    await showAdMoment();
+    let decision: { allowed?: boolean; code?: string; reason?: string; limit?: number | null; used?: number; message?: string | null } | null = null;
+    try {
+      const response = await fetch(`/api/library/${item.itemType}/${item.id}/access`, { credentials: "include", cache: "no-store" });
+      decision = await response.json().catch(() => null);
+    } catch {
+      decision = null;
+    }
+    if (decision?.allowed) {
+      triggerDownload(download);
+      if (!user) {
+        setPolicyInfo((current) => current ? { ...current, guestUsed: Math.min(current.guestLimit, current.guestUsed + 1) } : current);
+      }
+      return;
+    }
+    if (decision && (decision.code === "signin_required" || decision.code === "subscription_required")) {
+      setDownloadGate({
+        code: decision.code,
+        reason: decision.reason ?? "",
+        limit: decision.limit ?? null,
+        used: decision.used ?? 0,
+        message: decision.message ?? null,
+      });
+      return;
+    }
+    // If the check itself failed, let the download route make the final call.
+    triggerDownload(download);
+  };
+
+  const itemCategory = item && item.category !== "all" ? item.category : "other";
+  const categoryAccess = policyInfo?.categories[itemCategory] ?? "inherit";
+  const requiresPlus = categoryAccess === "plus" || (categoryAccess === "inherit" && (policyInfo?.mode ?? "free") === "plus");
+  const priceMwk = policyInfo?.priceMwk ?? planStatus.data?.priceMwk ?? 5000;
+  const signInHref = item ? `/signin?returnTo=${encodeURIComponent(readerPath(item))}` : "/signin";
+  const downloadNote = !policyInfo
+    ? "Reading is free."
+    : subscribed
+      ? "Mabuku Plus — unlimited downloads and no ads."
+      : requiresPlus
+        ? "Reading is free. Downloads of this title are part of Mabuku Plus."
+        : policyInfo.mode === "free"
+          ? "Downloads are free for everyone during launch."
+          : user
+            ? `Free downloads on this account: ${policyInfo.memberLimit}. Mabuku Plus unlocks unlimited downloads.`
+            : `Free downloads without an account: ${Math.max(0, policyInfo.guestLimit - policyInfo.guestUsed)} of ${policyInfo.guestLimit} left. Sign in for ${policyInfo.memberLimit} more.`;
 
   const handleSaveRelated = async (entry: LibraryItem) => {
     if (!user) {
@@ -227,7 +289,7 @@ export default function ReaderPage() {
             </Button>
             <Button variant="outline" size="sm" onClick={handleShare}><Share2 size={15} /> Share</Button>
             {download && (
-              <Button size="sm" className="bg-green text-white hover:bg-green/90" onClick={handleDownload} disabled={planStatus.isLoading}>
+              <Button size="sm" className="bg-green text-white hover:bg-green/90" onClick={handleDownload}>
                 <Download size={15} /> Download
               </Button>
             )}
@@ -235,7 +297,7 @@ export default function ReaderPage() {
               <Button asChild variant="outline" size="sm"><a href={item.sourceUrl} target="_blank" rel="noreferrer"><ExternalLink size={15} /> Original source</a></Button>
             )}
           </div>
-          <p className="hidden text-xs text-muted sm:block">{subscribed ? "Mabuku Plus — no ads, downloads on" : "Reading is free. Downloads are part of Mabuku Plus."}</p>
+          <p className="hidden text-xs text-muted sm:block">{downloadNote}</p>
         </div>
 
         <section className="mt-5">
@@ -279,18 +341,34 @@ export default function ReaderPage() {
       {shareOpen && <ShareDialog item={item} onClose={() => setShareOpen(false)} />}
       {shareItem && <ShareDialog item={shareItem} onClose={() => setShareItem(null)} />}
 
-      {paywallOpen && (
-        <ModalShell onClose={() => setPaywallOpen(false)} labelledBy="paywall-title" maxWidth="max-w-lg">
+      {downloadGate && (
+        <ModalShell onClose={() => setDownloadGate(null)} labelledBy="download-gate-title" maxWidth="max-w-lg">
           <div className="flex items-start justify-between gap-4">
             <div className="flex size-12 items-center justify-center rounded-full bg-green/10 text-green"><BadgeCheck size={22} /></div>
           </div>
-          <h2 id="paywall-title" className="mt-4 font-display text-2xl font-semibold text-ink">Downloads are part of Mabuku Plus</h2>
-          <p className="mt-3 text-sm leading-6 text-muted">Mabuku Plus costs MK 5,000 for 30 days. It unlocks downloads of hosted books for offline study and removes every ad on the site and in the app.</p>
-          <p className="mt-2 text-sm leading-6 text-muted">Reading this book here stays free — you can keep scrolling without paying.</p>
-          <div className="mt-6 flex flex-col gap-2 sm:flex-row">
-            <Button asChild className="bg-green text-white hover:bg-green/90"><Link href={planHref}>See Mabuku Plus</Link></Button>
-            <Button variant="outline" onClick={() => setPaywallOpen(false)}>Keep reading</Button>
-          </div>
+          {downloadGate.code === "signin_required" ? (
+            <>
+              <h2 id="download-gate-title" className="mt-4 font-display text-2xl font-semibold text-ink">Get more free downloads</h2>
+              <p className="mt-3 text-sm leading-6 text-muted">You have used your {downloadGate.limit ?? policyInfo?.guestLimit ?? 2} free downloads. Create a free account and get {policyInfo?.memberLimit ?? 2} more, or get Mabuku Plus for unlimited downloads.</p>
+              <p className="mt-2 text-sm leading-6 text-muted">If you keep browsing without signing in, we will show a few sponsored messages to keep the library free.</p>
+              <div className="mt-6 flex flex-col gap-2 sm:flex-row">
+                <Button asChild className="bg-green text-white hover:bg-green/90"><Link href={signInHref}>Sign in or create an account</Link></Button>
+                <Button variant="outline" onClick={() => { enableForcedAds(); setDownloadGate(null); void showAdMoment(true); }}>Keep browsing without signing in</Button>
+              </div>
+            </>
+          ) : (
+            <>
+              <h2 id="download-gate-title" className="mt-4 font-display text-2xl font-semibold text-ink">{downloadGate.reason === "member_limit" ? "You have reached your free downloads" : "Downloads are part of Mabuku Plus"}</h2>
+              <p className="mt-3 text-sm leading-6 text-muted">{downloadGate.reason === "member_limit"
+                ? `You have used your ${downloadGate.limit ?? policyInfo?.memberLimit ?? 2} free downloads. Mabuku Plus gives you unlimited downloads and removes every ad for MK ${priceMwk.toLocaleString("en-US")} a month.`
+                : `Mabuku Plus costs MK ${priceMwk.toLocaleString("en-US")} for 30 days. It gives you unlimited downloads of hosted books and removes every ad on the site and in the app.`}</p>
+              <p className="mt-2 text-sm leading-6 text-muted">Reading this book here stays free — you can keep scrolling without paying.</p>
+              <div className="mt-6 flex flex-col gap-2 sm:flex-row">
+                <Button asChild className="bg-green text-white hover:bg-green/90"><Link href={planHref}>See Mabuku Plus</Link></Button>
+                <Button variant="outline" onClick={() => setDownloadGate(null)}>Keep reading</Button>
+              </div>
+            </>
+          )}
         </ModalShell>
       )}
     </div>

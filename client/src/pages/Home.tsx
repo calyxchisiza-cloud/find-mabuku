@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, ArrowUpRight, BadgeCheck, Bookmark, BookmarkCheck, BookOpen, BrainCircuit, Check, Download, Eye, Plus, Search, ShieldCheck, Sparkles, Upload } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, BadgeCheck, Bookmark, BookmarkCheck, BookOpen, BrainCircuit, Check, Code2, Download, Eye, Plus, Search, ShieldCheck, Sparkles, Upload } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -12,6 +12,7 @@ import { useBookActions } from "@/components/library/useBookActions";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { NewsSignup } from "@/components/site/NewsSignup";
+import { trpc } from "@/lib/trpc";
 import { useSeo } from "@/lib/seo";
 
 function compact(value: number) {
@@ -81,6 +82,9 @@ export default function Home() {
   const subscribeHref = user
     ? "/dashboard?tab=money&money=plan"
     : `/signin?returnTo=${encodeURIComponent("/dashboard?tab=money&money=plan")}`;
+  const { data: pricing } = trpc.subscription.plans.useQuery(undefined, { staleTime: 5 * 60_000 });
+  const plusPrice = pricing?.prices.plus ?? 5_000;
+  const developerPrice = pricing?.prices.developer ?? 15_000;
   const { items } = useLibraryCatalog();
   const { savedKeys, handleToggleSave, openItem, shareItem, setShareItem } = useBookActions();
   const [, setLocation] = useLocation();
@@ -340,10 +344,10 @@ export default function Home() {
             <div className="mx-auto max-w-2xl text-center">
               <p className="eyebrow">Plans &amp; pricing</p>
               <h2 className="section-title mt-3">Read free, forever. Upgrade when you want more.</h2>
-              <p className="mt-4 text-sm leading-7 text-ink/60">Every book and past paper is free to read without an account. Mabuku Plus removes ads, unlocks downloads and adds seller tools — for the price of a snack each month.</p>
+              <p className="mt-4 text-sm leading-7 text-ink/60">Every book and past paper is free to read without an account. Mabuku Plus removes ads and lifts download limits. Schools, colleges and companies can join the developer package to connect the catalogue to their own systems.</p>
             </div>
 
-            <div className="mx-auto mt-10 grid max-w-4xl gap-5 lg:grid-cols-2">
+            <div className="mx-auto mt-10 grid max-w-6xl gap-5 lg:grid-cols-3">
               <div className="flex flex-col rounded-3xl border border-border bg-white p-7">
                 <p className="text-[10px] font-bold uppercase tracking-[.18em] text-muted">Student</p>
                 <p className="mt-3 font-display text-2xl font-semibold text-ink">Free</p>
@@ -351,8 +355,9 @@ export default function Home() {
                 <ul className="mt-6 flex-1 space-y-3 text-sm text-ink/80">
                   {[
                     "Read every hosted book and past paper in the site",
+                    "Download hosted books free during launch",
                     "Search by subject, form and qualification",
-                    "Save books to your dashboard and AI study lab",
+                    "Sell your own books and keep 90%",
                     "Browse the library without creating an account",
                   ].map((line) => (
                     <li key={line} className="flex items-start gap-2"><Check size={16} className="mt-0.5 shrink-0 text-green" /> {line}</li>
@@ -364,15 +369,15 @@ export default function Home() {
               <div className="relative flex flex-col overflow-hidden rounded-3xl bg-green p-7 text-white">
                 <span className="absolute right-5 top-5 rounded-full bg-white/15 px-3 py-1 text-[10px] font-bold uppercase tracking-[.14em]">Most popular</span>
                 <p className="text-[10px] font-bold uppercase tracking-[.18em] text-white/55">Mabuku Plus</p>
-                <p className="mt-3 font-display text-2xl font-semibold">MK 5,000<span className="text-base font-normal text-white/60"> / month</span></p>
+                <p className="mt-3 font-display text-2xl font-semibold">MK {plusPrice.toLocaleString("en-US")}<span className="text-base font-normal text-white/60"> / month</span></p>
                 <p className="mt-1 text-sm text-white/60">Pay with Airtel Money or TNM Mpamba</p>
                 <ul className="mt-6 flex-1 space-y-3 text-sm text-white/90">
                   {[
                     "No ads anywhere on the website or in the app",
-                    "Download every free book and paper for offline study",
-                    "Sell your own books, notes and pamphlets",
-                    "Keep 90% of every sale — we only take 10%",
+                    "Unlimited downloads, even when free limits apply",
                     "Email alerts when new material lands for your programme",
+                    "Every past paper, textbook and revision guide",
+                    "Works on the web and in the Android app",
                   ].map((line) => (
                     <li key={line} className="flex items-start gap-2"><Check size={16} className="mt-0.5 shrink-0 text-yellow" /> {line}</li>
                   ))}
@@ -380,9 +385,30 @@ export default function Home() {
                 <Button asChild className="mt-7 h-11 rounded-lg bg-white text-green hover:bg-white/90"><Link href={subscribeHref}><BadgeCheck size={16} /> Go ad-free with Plus</Link></Button>
                 <p className="mt-3 text-center text-[11px] leading-5 text-white/50">Cancel by not renewing. Selling and wallet payouts are free extras at every plan.</p>
               </div>
+
+              <div className="relative flex flex-col overflow-hidden rounded-3xl border border-ink/10 bg-ink p-7 text-white">
+                <p className="text-[10px] font-bold uppercase tracking-[.18em] text-white/55">Developer &amp; institution</p>
+                <p className="mt-3 font-display text-2xl font-semibold">MK {developerPrice.toLocaleString("en-US")}<span className="text-base font-normal text-white/60"> / month</span></p>
+                <p className="mt-1 text-sm text-white/60">For schools, colleges, NGOs and companies</p>
+                <ul className="mt-6 flex-1 space-y-3 text-sm text-white/90">
+                  {[
+                    "Everything in Mabuku Plus",
+                    "Secret API keys and a live catalogue feed",
+                    "Upload books straight into the moderation queue",
+                    "Signed webhooks when the catalogue changes",
+                    "10,000 API calls and 50 uploads a month",
+                  ].map((line) => (
+                    <li key={line} className="flex items-start gap-2"><Check size={16} className="mt-0.5 shrink-0 text-yellow" /> {line}</li>
+                  ))}
+                </ul>
+                <div className="mt-7 grid gap-2">
+                  <Button asChild className="h-11 rounded-lg bg-white text-ink hover:bg-white/90"><Link href="/developers"><Code2 size={16} /> How the developer package works</Link></Button>
+                  <Button asChild variant="ghost" className="h-9 rounded-lg text-white/70 hover:bg-white/10 hover:text-white"><Link href={subscribeHref}>Add it in your dashboard <ArrowRight size={14} /></Link></Button>
+                </div>
+              </div>
             </div>
 
-            <p className="mx-auto mt-8 max-w-2xl text-center text-xs leading-6 text-muted">Reading stays free for every learner. Mabuku Plus is optional and never blocks a book. Files that are rights-restricted stay off the free shelf regardless of plan.</p>
+            <p className="mx-auto mt-8 max-w-2xl text-center text-xs leading-6 text-muted">Reading stays free for every learner. Mabuku Plus and the developer package are optional and never block a book. Files that are rights-restricted stay off the free shelf regardless of plan.</p>
           </div>
         </section>
 

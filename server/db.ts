@@ -342,17 +342,17 @@ export async function getPublishedItemFile(itemType: LibraryFileItemType, id: nu
       .limit(1);
     const item = rows[0];
     return item?.storageKey
-      ? { id: item.id, title: item.title, storageKey: item.storageKey, sourceUrl: item.sourceUrl, mirrorUrl: item.mirrorUrl }
+      ? { id: item.id, title: item.title, storageKey: item.storageKey, sourceUrl: item.sourceUrl, mirrorUrl: item.mirrorUrl, resourceType: null }
       : null;
   }
   const rows = await db
-    .select({ id: educationalResources.id, title: educationalResources.title, storageKey: educationalResources.storageKey, sourceUrl: educationalResources.sourceUrl, mirrorUrl: educationalResources.mirrorUrl })
+    .select({ id: educationalResources.id, title: educationalResources.title, storageKey: educationalResources.storageKey, sourceUrl: educationalResources.sourceUrl, mirrorUrl: educationalResources.mirrorUrl, resourceType: educationalResources.resourceType })
     .from(educationalResources)
     .where(and(eq(educationalResources.id, id), eq(educationalResources.status, "published"), inArray(educationalResources.rightsStatus, [...PUBLIC_RIGHTS_STATUSES]), isNotNull(educationalResources.storageKey)))
     .limit(1);
   const item = rows[0];
   return item?.storageKey
-    ? { id: item.id, title: item.title, storageKey: item.storageKey, sourceUrl: item.sourceUrl, mirrorUrl: item.mirrorUrl }
+    ? { id: item.id, title: item.title, storageKey: item.storageKey, sourceUrl: item.sourceUrl, mirrorUrl: item.mirrorUrl, resourceType: item.resourceType }
     : null;
 }
 
@@ -374,6 +374,27 @@ export async function recordLibraryEvent(input: { userId?: number | null; itemTy
   const db = await getDb();
   if (!db) return;
   await db.insert(libraryEvents).values({ userId: input.userId ?? null, itemType: input.itemType, itemId: input.itemId, kind: input.kind });
+}
+
+export async function getUserDownloadUsage(userId: number, since: Date, itemType: LibraryFileItemType, itemId: number) {
+  const db = await getDb();
+  if (!db) return { used: 0, alreadyDownloaded: false };
+  const [countRow] = await db
+    .select({ total: sql<number>`count(distinct concat(${libraryEvents.itemType}, ':', ${libraryEvents.itemId}))` })
+    .from(libraryEvents)
+    .where(and(eq(libraryEvents.userId, userId), eq(libraryEvents.kind, "download"), gte(libraryEvents.createdAt, since)));
+  const [itemRow] = await db
+    .select({ id: libraryEvents.id })
+    .from(libraryEvents)
+    .where(and(
+      eq(libraryEvents.userId, userId),
+      eq(libraryEvents.kind, "download"),
+      eq(libraryEvents.itemType, itemType),
+      eq(libraryEvents.itemId, itemId),
+      gte(libraryEvents.createdAt, since),
+    ))
+    .limit(1);
+  return { used: Number(countRow?.total ?? 0), alreadyDownloaded: Boolean(itemRow) };
 }
 
 export async function saveReadingProgress(userId: number, itemType: LibraryFileItemType, itemId: number, page: number, totalPages: number) {

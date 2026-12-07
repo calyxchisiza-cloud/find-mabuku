@@ -38,6 +38,137 @@ export async function setAdsMode(mode: AdsMode) {
   return { mode, enabled: mode !== "none" } as const;
 }
 
+export const DOWNLOAD_MODE_KEY = "download_mode";
+export const DOWNLOAD_GUEST_LIMIT_KEY = "download_limit_guest";
+export const DOWNLOAD_MEMBER_LIMIT_KEY = "download_limit_member";
+export const DOWNLOAD_SINCE_KEY = "download_limit_since";
+export const DOWNLOAD_CATEGORY_KEYS = {
+  papers: "download_category_papers",
+  books: "download_category_books",
+  guides: "download_category_guides",
+  syllabus: "download_category_syllabus",
+  other: "download_category_other",
+} as const;
+
+export type DownloadMode = "free" | "limited" | "plus";
+export type DownloadCategory = keyof typeof DOWNLOAD_CATEGORY_KEYS;
+export type DownloadCategoryAccess = "inherit" | "free" | "plus";
+
+export type DownloadPolicy = {
+  mode: DownloadMode;
+  guestLimit: number;
+  memberLimit: number;
+  categories: Record<DownloadCategory, DownloadCategoryAccess>;
+  since: string;
+};
+
+const DOWNLOAD_MODES: DownloadMode[] = ["free", "limited", "plus"];
+const CATEGORY_ACCESS: DownloadCategoryAccess[] = ["inherit", "free", "plus"];
+const DOWNLOAD_CATEGORIES = Object.keys(DOWNLOAD_CATEGORY_KEYS) as DownloadCategory[];
+
+export const DEFAULT_DOWNLOAD_POLICY: DownloadPolicy = {
+  mode: "free",
+  guestLimit: 2,
+  memberLimit: 2,
+  categories: { papers: "inherit", books: "inherit", guides: "inherit", syllabus: "inherit", other: "inherit" },
+  since: new Date(0).toISOString(),
+};
+
+function clampLimit(value: string | undefined, fallback: number) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(100, Math.max(0, Math.round(parsed)));
+}
+
+export async function getDownloadPolicy(): Promise<DownloadPolicy> {
+  const db = await getDb();
+  if (!db) return { ...DEFAULT_DOWNLOAD_POLICY, categories: { ...DEFAULT_DOWNLOAD_POLICY.categories } };
+  const rows = await db.select({ key: appSettings.key, value: appSettings.value }).from(appSettings)
+    .where(inArray(appSettings.key, [DOWNLOAD_MODE_KEY, DOWNLOAD_GUEST_LIMIT_KEY, DOWNLOAD_MEMBER_LIMIT_KEY, DOWNLOAD_SINCE_KEY, ...Object.values(DOWNLOAD_CATEGORY_KEYS)]));
+  const map = new Map(rows.map((row) => [row.key, row.value]));
+  const mode = map.get(DOWNLOAD_MODE_KEY) as DownloadMode | undefined;
+  const categories = {} as Record<DownloadCategory, DownloadCategoryAccess>;
+  for (const category of DOWNLOAD_CATEGORIES) {
+    const value = map.get(DOWNLOAD_CATEGORY_KEYS[category]) as DownloadCategoryAccess | undefined;
+    categories[category] = value && CATEGORY_ACCESS.includes(value) ? value : "inherit";
+  }
+  const since = new Date(map.get(DOWNLOAD_SINCE_KEY) ?? "");
+  return {
+    mode: mode && DOWNLOAD_MODES.includes(mode) ? mode : DEFAULT_DOWNLOAD_POLICY.mode,
+    guestLimit: clampLimit(map.get(DOWNLOAD_GUEST_LIMIT_KEY), DEFAULT_DOWNLOAD_POLICY.guestLimit),
+    memberLimit: clampLimit(map.get(DOWNLOAD_MEMBER_LIMIT_KEY), DEFAULT_DOWNLOAD_POLICY.memberLimit),
+    categories,
+    since: Number.isNaN(since.getTime()) ? DEFAULT_DOWNLOAD_POLICY.since : since.toISOString(),
+  };
+}
+
+export async function setDownloadPolicy(input: {
+  mode: DownloadMode;
+  guestLimit: number;
+  memberLimit: number;
+  categories: Record<DownloadCategory, DownloadCategoryAccess>;
+}) {
+  if (!DOWNLOAD_MODES.includes(input.mode)) throw new Error("Choose a valid download mode.");
+  const previous = await getDownloadPolicy();
+  const guestLimit = clampLimit(String(input.guestLimit), previous.guestLimit);
+  const memberLimit = clampLimit(String(input.memberLimit), previous.memberLimit);
+  const categories = { ...previous.categories };
+  for (const category of DOWNLOAD_CATEGORIES) {
+    const value = input.categories?.[category];
+    categories[category] = value && CATEGORY_ACCESS.includes(value) ? value : "inherit";
+  }
+  await Promise.all([
+    setSetting(DOWNLOAD_MODE_KEY, input.mode),
+    setSetting(DOWNLOAD_GUEST_LIMIT_KEY, String(guestLimit)),
+    setSetting(DOWNLOAD_MEMBER_LIMIT_KEY, String(memberLimit)),
+    ...DOWNLOAD_CATEGORIES.map((category) => setSetting(DOWNLOAD_CATEGORY_KEYS[category], categories[category])),
+  ]);
+  // Count free downloads from the moment a limit starts, so old activity never
+  // blocks a learner the first time the owner switches limits on.
+  if (input.mode === "limited" && previous.mode !== "limited") {
+    await setSetting(DOWNLOAD_SINCE_KEY, new Date().toISOString());
+  }
+  return getDownloadPolicy();
+}
+
+export const PLAN_PLUS_PRICE_KEY = "plan_plus_price_mwk";
+export const PLAN_DEVELOPER_PRICE_KEY = "plan_developer_price_mwk";
+
+export type PlanKey = "plus" | "developer";
+export type PlanPrices = Record<PlanKey, number>;
+
+export const DEFAULT_PLAN_PRICES: PlanPrices = { plus: 5_000, developer: 15_000 };
+
+function clampPrice(value: string | undefined, fallback: number) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(200_000, Math.max(500, Math.round(parsed)));
+}
+
+export async function getPlanPrices(): Promise<PlanPrices> {
+  const db = await getDb();
+  if (!db) return { ...DEFAULT_PLAN_PRICES };
+  const rows = await db.select({ key: appSettings.key, value: appSettings.value }).from(appSettings)
+    .where(inArray(appSettings.key, [PLAN_PLUS_PRICE_KEY, PLAN_DEVELOPER_PRICE_KEY]));
+  const map = new Map(rows.map((row) => [row.key, row.value]));
+  return {
+    plus: clampPrice(map.get(PLAN_PLUS_PRICE_KEY), DEFAULT_PLAN_PRICES.plus),
+    developer: clampPrice(map.get(PLAN_DEVELOPER_PRICE_KEY), DEFAULT_PLAN_PRICES.developer),
+  };
+}
+
+export async function setPlanPrices(input: PlanPrices) {
+  const prices = {
+    plus: clampPrice(String(input.plus), DEFAULT_PLAN_PRICES.plus),
+    developer: clampPrice(String(input.developer), DEFAULT_PLAN_PRICES.developer),
+  };
+  await Promise.all([
+    setSetting(PLAN_PLUS_PRICE_KEY, String(prices.plus)),
+    setSetting(PLAN_DEVELOPER_PRICE_KEY, String(prices.developer)),
+  ]);
+  return prices;
+}
+
 export type NewsLevel = "secondary" | "tertiary" | "all";
 
 function cleanSubjects(input: unknown): string[] {

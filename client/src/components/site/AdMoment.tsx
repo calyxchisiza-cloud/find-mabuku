@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/_core/hooks/useAuth";
 
 const HOLD_SECONDS = 3;
+const FORCED_KEY = "mabuku.ads.forced";
 
 type Moment = { id: number; resolve: () => void };
 
@@ -14,11 +15,29 @@ type AdsMode = "many" | "few" | "none";
 
 let adsModeCache: Promise<AdsMode> | null = null;
 
-function adsAllowedHere() {
+function forcedAds() {
+  try {
+    return localStorage.getItem(FORCED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** A visitor who keeps browsing after the free-download limit gets ads. */
+export function enableForcedAds() {
+  try {
+    localStorage.setItem(FORCED_KEY, "1");
+  } catch {
+    // Private mode can block storage; ads stay governed by the server mode.
+  }
+}
+
+function adsAllowedHere(force = false) {
   if (typeof window === "undefined") return false;
   const path = window.location.pathname;
   if (path.startsWith("/dashboard") || path.startsWith("/admin") || path.startsWith("/shop")) return false;
   if (/(^|;\s*)fm_sub=1(;|$)/.test(document.cookie)) return false;
+  if (force || forcedAds()) return true;
   try {
     return localStorage.getItem("mabuku.cookies.v1") === "all";
   } catch {
@@ -41,8 +60,8 @@ function adsModeByServer(): Promise<AdsMode> {
 }
 
 /** Shows the sponsored moment used on Save, Share and Download. Resolves immediately when ads are off. */
-export async function showAdMoment(): Promise<void> {
-  if (!adsAllowedHere()) return;
+export async function showAdMoment(force = false): Promise<void> {
+  if (!adsAllowedHere(force)) return;
   if ((await adsModeByServer()) === "none") return;
   return new Promise((resolve) => {
     if (!presentMoment) {
@@ -103,9 +122,9 @@ export function AdMomentHost() {
       <div className="modal-card w-full max-w-md" role="dialog" aria-modal="true" aria-labelledby="ad-moment-title">
         <p className="eyebrow">Sponsored moment</p>
         <h2 id="ad-moment-title" className="mt-2 font-display text-2xl font-semibold text-ink">Free reading stays free because of sponsors.</h2>
-        <p className="mt-3 text-sm leading-6 text-muted">Find Mabuku keeps every textbook and past paper free to read. Mabuku Plus removes every ad and unlocks downloads for MK 5,000 a month.</p>
+        <p className="mt-3 text-sm leading-6 text-muted">Find Mabuku keeps every textbook and past paper free to read. Mabuku Plus removes every ad and gives unlimited downloads for MK 5,000 a month.</p>
         <div className="mt-4 flex items-center gap-2 rounded-xl border border-border bg-paper px-3 py-2.5 text-xs font-semibold text-muted">
-          <BadgeCheck size={15} className="shrink-0 text-green" /> Mabuku Plus — offline downloads, no ads, any device.
+          <BadgeCheck size={15} className="shrink-0 text-green" /> Mabuku Plus — unlimited downloads, no ads, any device.
         </div>
         <div className="mt-5 flex flex-col gap-2 sm:flex-row">
           <Button onClick={dismiss} disabled={countdown > 0} className="bg-green text-white hover:bg-green/90">

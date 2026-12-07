@@ -31,7 +31,10 @@ const sections = [
     title: "Free reading and Mabuku Plus",
     body: [
       "Every hosted book and past paper is free to read in the library. Free reading may show advertising.",
-      "Mabuku Plus costs MK 5,000 for 30 days. It removes ads and unlocks downloads of free material for offline study. Each payment covers one 30-day period; we do not keep your mobile money on file and we do not auto-charge you. You renew by paying again when you choose.",
+      "Downloads may be free for everyone, free up to a limit without Mabuku Plus, or require Mabuku Plus, depending on the setting shown in the reader at the time. Where a limit applies, it counts different titles, and re-downloading the same title does not use another slot.",
+      "Mabuku Plus costs MK 5,000 for 30 days unless a different price is shown at checkout. It removes ads and gives unlimited downloads of free material for offline study.",
+      "The Developer & institution package costs MK 15,000 for 30 days unless a different price is shown at checkout. It includes everything in Mabuku Plus plus API access, catalog sync, uploads and signed webhooks, within the usage limits shown in the developer tools.",
+      "Each payment covers one 30-day period; we do not keep your mobile money on file and we do not auto-charge you. You renew by paying again when you choose. If you switch plans, the new plan replaces the old one for the period you pay for.",
       "The price may change. Any change applies to your next payment, never to a period you have already paid for.",
     ],
   },
@@ -53,11 +56,28 @@ const sections = [
     ],
   },
   {
+    title: "Discount codes",
+    body: [
+      "We may publish discount codes for plans or shop purchases. A code is valid only while it is active, within its dates, under its total-use limit and within its per-person limit.",
+      "Only one code can be applied to a payment. Codes have no cash value, cannot be exchanged for money and cannot be combined unless we say so. If a code reduces a payment to zero, the plan or purchase activates without a mobile-money charge.",
+      "We may withdraw or change a code at any time. A withdrawal does not cancel a payment that was already completed.",
+    ],
+  },
+  {
     title: "Uploads to the free library",
     body: [
       "When you contribute a book, paper or link to the free library, you confirm you have the right to share it and you allow us to store, review and publish it for free reading. Every contribution is checked for rights and file safety before it goes live.",
       "We may reject, edit the description of, or remove any contribution. Submitting material does not create a payment obligation, and free contributions do not earn commission.",
       "If you believe something on Find Mabuku infringes your rights, email calyxchisiza@gmail.com with the link and details and we will review it promptly.",
+    ],
+  },
+  {
+    title: "Developer and institution access",
+    body: [
+      "The developer package is for schools, colleges and software systems that need to bring the catalogue into their own tools. API keys are secret: keep them safe, never embed a secret key in a public website or app, and revoke a key immediately if it leaks.",
+      "The API is provided within monthly request and upload limits. Automated access must respect rate limits, must not resell or bulk-redistribute free library files as its own, and must keep our attribution where required.",
+      "Developer uploads enter the same moderation queue as community contributions and must meet the same rights standards. Webhooks are delivered over HTTPS; you are responsible for securing your endpoint and verifying the signature we send.",
+      "We may suspend developer access, keys or webhooks if these terms, the rights rules or security requirements are broken. Suspension does not affect the person's separate learner access unless we say so.",
     ],
   },
   {
@@ -111,7 +131,7 @@ export default function TermsPage() {
   useSeo({
     title: "Terms & Conditions — Find Mabuku",
     description:
-      "The rules for using Find Mabuku: free reading, Mabuku Plus subscriptions, wallet payments, selling with 90% commission, uploads, ads and acceptable use.",
+      "The rules for using Find Mabuku: free reading, Mabuku Plus and developer plans, discount codes, wallet payments, selling with 90% commission, uploads, API access, ads and acceptable use.",
     canonicalPath: "/terms",
   });
   return (
@@ -122,7 +142,7 @@ export default function TermsPage() {
           <div className="container">
             <span className="kicker"><ScrollText size={14} /> The rules, in plain language</span>
             <h1 className="mt-5 max-w-3xl font-display text-4xl font-semibold tracking-tight sm:text-5xl">Terms &amp; conditions</h1>
-            <p className="mt-4 max-w-2xl text-sm leading-7 text-muted">Using Find Mabuku, subscribing, paying with mobile money or selling material means you accept these terms. Last updated 5 December 2026.</p>
+            <p className="mt-4 max-w-2xl text-sm leading-7 text-muted">Using Find Mabuku, subscribing, paying with mobile money, applying a discount code or selling material means you accept these terms. Last updated 6 December 2026.</p>
           </div>
         </section>
 

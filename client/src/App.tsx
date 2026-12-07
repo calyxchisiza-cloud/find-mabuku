@@ -11,6 +11,7 @@ import Home from "./pages/Home";
 import LibraryPage from "./pages/Library";
 import AiLabPage from "./pages/AiLab";
 import HowItWorksPage from "./pages/HowItWorks";
+import DevelopersPage from "./pages/Developers";
 import PrivacyPage from "./pages/Privacy";
 import TermsPage from "./pages/Terms";
 import { CookieConsent } from "./components/site/CookieConsent";
@@ -32,6 +33,7 @@ function Router() {
         <Route path="/read/:kind/:id" component={ReaderPage} />
         <Route path="/ai-lab" component={AiLabPage} />
         <Route path="/how-it-works" component={HowItWorksPage} />
+        <Route path="/developers" component={DevelopersPage} />
         <Route path="/privacy" component={PrivacyPage} />
         <Route path="/terms" component={TermsPage} />
         <Route path="/shop" component={Shop} />

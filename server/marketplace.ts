@@ -22,19 +22,20 @@ import {
   sendWithdrawalRequested,
   sendWithdrawalUpdate,
 } from "./email.js";
+import { getPlanPrices, type PlanKey } from "./settings.js";
+import { quoteDiscount, releaseDiscount, reserveDiscount } from "./discounts.js";
 
 type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 const COMMISSION_PERCENT = Number(process.env.MARKETPLACE_COMMISSION_PERCENT ?? 10);
-const SUBSCRIPTION_PRICE_MWK = Number(process.env.SUBSCRIPTION_PRICE_MWK ?? 5000);
 const SUBSCRIPTION_DAYS = 30;
 const MIN_TOPUP_MWK = 500;
 const MAX_TOPUP_MWK = 500_000;
 const MIN_WITHDRAWAL_MWK = 5_000;
 
-export function subscriptionPriceMwk() {
-  return SUBSCRIPTION_PRICE_MWK;
+export async function subscriptionPriceMwk(plan: PlanKey = "plus") {
+  return (await getPlanPrices())[plan];
 }
 
 export function commissionFor(priceMwk: number) {
@@ -120,11 +121,14 @@ export async function getSubscriptionStatus(userId: number) {
   const [row] = await db.select().from(subscriptions).where(eq(subscriptions.userId, userId));
   const end = row?.currentPeriodEnd ?? null;
   const active = Boolean(end && end.getTime() > Date.now());
+  const plan = row?.plan ?? "plus";
   return {
     active,
+    plan,
+    developerTools: active && plan === "developer",
     currentPeriodEnd: end,
     daysLeft: active && end ? Math.max(1, Math.ceil((end.getTime() - Date.now()) / 86_400_000)) : 0,
-    priceMwk: SUBSCRIPTION_PRICE_MWK,
+    priceMwk: (await getPlanPrices())[plan],
   };
 }
 
@@ -282,7 +286,7 @@ export async function setListingStatus(userId: number, listingId: number, status
   return { ok: true };
 }
 
-export async function purchaseListing(buyerUserId: number, listingId: number) {
+export async function purchaseListing(buyerUserId: number, listingId: number, discountCode?: string) {
   const db = dbOrThrow(await getDb());
   const outcome = await db.transaction(async (tx) => {
     const [listing] = await tx.select().from(marketplaceListings).where(eq(marketplaceListings.id, listingId)).for("update");
@@ -295,17 +299,29 @@ export async function purchaseListing(buyerUserId: number, listingId: number) {
       .where(and(eq(orders.buyerUserId, buyerUserId), eq(orders.listingId, listingId), eq(orders.status, "paid")));
     if (existing) return { orderId: existing.id, alreadyPurchased: true as const };
 
-    const commissionMwk = commissionFor(listing.priceMwk);
-    const sellerNetMwk = listing.priceMwk - commissionMwk;
+    const discount = discountCode?.trim()
+      ? await reserveDiscount(tx, {
+          code: discountCode,
+          userId: buyerUserId,
+          purpose: "marketplace",
+          amountMwk: listing.priceMwk,
+          reference: `order:${listingId}:${buyerUserId}`,
+        })
+      : null;
+    const chargedMwk = discount?.finalMwk ?? listing.priceMwk;
+    const commissionMwk = commissionFor(chargedMwk);
+    const sellerNetMwk = chargedMwk - commissionMwk;
 
-    await debitWallet(tx, buyerUserId, listing.priceMwk, "purchase", `listing:${listingId}`, listing.title);
+    if (chargedMwk > 0) {
+      await debitWallet(tx, buyerUserId, chargedMwk, "purchase", `listing:${listingId}`, listing.title);
+    }
     await creditWallet(tx, listing.sellerUserId, sellerNetMwk, "sale", `listing:${listingId}`, `Sale: ${listing.title}`);
 
     const [result] = await tx.insert(orders).values({
       buyerUserId,
       sellerUserId: listing.sellerUserId,
       listingId,
-      amountMwk: listing.priceMwk,
+      amountMwk: chargedMwk,
       commissionMwk,
       sellerNetMwk,
       status: "paid",
@@ -319,7 +335,8 @@ export async function purchaseListing(buyerUserId: number, listingId: number) {
       orderId: Number(result.insertId),
       alreadyPurchased: false as const,
       title: listing.title,
-      amountMwk: listing.priceMwk,
+      amountMwk: chargedMwk,
+      discountMwk: discount?.discountMwk ?? 0,
       commissionMwk,
       sellerNetMwk,
       sellerUserId: listing.sellerUserId,
@@ -352,7 +369,11 @@ export async function purchaseListing(buyerUserId: number, listingId: number) {
     }
   }
 
-  return { orderId: outcome.orderId, alreadyPurchased: outcome.alreadyPurchased };
+  return {
+    orderId: outcome.orderId,
+    alreadyPurchased: outcome.alreadyPurchased,
+    ...(outcome.alreadyPurchased ? {} : { amountMwk: outcome.amountMwk, discountMwk: outcome.discountMwk }),
+  };
 }
 
 export async function hasPurchasedListing(userId: number, listingId: number) {
@@ -373,10 +394,10 @@ export async function getListingFileAccess(listingId: number, userId: number, is
   return purchased ? listing : null;
 }
 
-async function createPayment(userId: number, purpose: "wallet_topup" | "subscription", amountMwk: number, operator: OperatorKey, phone: string) {
+async function createPayment(userId: number, purpose: "wallet_topup" | "subscription", amountMwk: number, operator: OperatorKey, phone: string, plan?: PlanKey) {
   const db = dbOrThrow(await getDb());
-  const chargeId = newChargeId(purpose === "subscription" ? "FMS" : "FMT", userId);
-  await db.insert(payments).values({ userId, purpose, amountMwk, chargeId, operatorRef: operator, phone, status: "pending" });
+  const chargeId = newChargeId(purpose === "subscription" ? (plan === "developer" ? "FMD" : "FMS") : "FMT", userId);
+  await db.insert(payments).values({ userId, purpose, plan: plan ?? null, amountMwk, chargeId, operatorRef: operator, phone, status: "pending" });
   return chargeId;
 }
 
@@ -393,6 +414,20 @@ async function finishFailedPayment(chargeId: string, message: string) {
     .update(payments)
     .set({ status: "failed", failureReason: message.slice(0, 250) })
     .where(and(eq(payments.chargeId, chargeId), eq(payments.status, "pending")));
+  await releaseDiscount(chargeId, "subscription").catch(() => undefined);
+}
+
+async function extendSubscription(tx: Tx, userId: number, plan: PlanKey, paymentId: number) {
+  const [sub] = await tx.select().from(subscriptions).where(eq(subscriptions.userId, userId)).for("update");
+  const now = new Date();
+  const from = sub && sub.currentPeriodEnd.getTime() > now.getTime() ? sub.currentPeriodEnd : now;
+  const end = new Date(from.getTime() + SUBSCRIPTION_DAYS * 86_400_000);
+  if (sub) {
+    await tx.update(subscriptions).set({ currentPeriodEnd: end, lastPaymentId: paymentId, plan }).where(eq(subscriptions.userId, userId));
+  } else {
+    await tx.insert(subscriptions).values({ userId, currentPeriodEnd: end, lastPaymentId: paymentId, plan });
+  }
+  return end;
 }
 
 export async function settlePayment(chargeId: string, state: ChargeState) {
@@ -421,18 +456,14 @@ export async function settlePayment(chargeId: string, state: ChargeState) {
     if (payment.purpose === "wallet_topup") {
       await creditWallet(tx, payment.userId, payment.amountMwk, "topup", `payment:${payment.id}`, "Wallet top-up");
     } else {
-      const [sub] = await tx.select().from(subscriptions).where(eq(subscriptions.userId, payment.userId)).for("update");
-      const now = new Date();
-      const from = sub && sub.currentPeriodEnd.getTime() > now.getTime() ? sub.currentPeriodEnd : now;
-      const end = new Date(from.getTime() + SUBSCRIPTION_DAYS * 86_400_000);
-      if (sub) {
-        await tx.update(subscriptions).set({ currentPeriodEnd: end, lastPaymentId: payment.id }).where(eq(subscriptions.userId, payment.userId));
-      } else {
-        await tx.insert(subscriptions).values({ userId: payment.userId, currentPeriodEnd: end, lastPaymentId: payment.id });
-      }
+      await extendSubscription(tx, payment.userId, payment.plan === "developer" ? "developer" : "plus", payment.id);
     }
     return { settled: true, purpose: payment.purpose, userId: payment.userId, amountMwk: payment.amountMwk };
   });
+
+  if (!outcome.settled && outcome.reason === "failed") {
+    await releaseDiscount(chargeId, "subscription").catch(() => undefined);
+  }
 
   if (outcome.settled) {
     try {
@@ -492,13 +523,86 @@ export async function startWalletTopup(user: { id: number; email?: string | null
   }
 }
 
-export async function startSubscription(user: { id: number; email?: string | null; name?: string | null }, input: { operator: OperatorKey; phone: string }) {
-  const amountMwk = SUBSCRIPTION_PRICE_MWK;
-  const chargeId = await createPayment(user.id, "subscription", amountMwk, input.operator, input.phone);
+export async function startSubscription(user: { id: number; email?: string | null; name?: string | null }, input: { operator: OperatorKey; phone: string; plan?: PlanKey; code?: string }) {
+  const plan: PlanKey = input.plan === "developer" ? "developer" : "plus";
+  const prices = await getPlanPrices();
+  const listPrice = prices[plan];
+  const code = input.code?.trim() ?? "";
+
+  if (!code) {
+    const chargeId = await createPayment(user.id, "subscription", listPrice, input.operator, input.phone, plan);
+    try {
+      const state = await initiateMobileMoneyCharge({
+        chargeId,
+        amountMwk: listPrice,
+        operator: input.operator,
+        phone: input.phone,
+        email: user.email,
+        name: user.name,
+      });
+      await markPaymentPendingData(chargeId, state);
+      if (state.state === "success") await settlePayment(chargeId, state);
+      if (state.state === "failed") await finishFailedPayment(chargeId, state.message);
+      return { chargeId, state: state.state, message: state.message, amountMwk: listPrice, discountMwk: 0, plan };
+    } catch (error) {
+      await finishFailedPayment(chargeId, error instanceof Error ? error.message : "The payment could not be started.");
+      throw error;
+    }
+  }
+
+  await quoteDiscount({ code, userId: user.id, purpose: "subscription", amountMwk: listPrice });
+  const db = dbOrThrow(await getDb());
+  const chargeId = newChargeId(plan === "developer" ? "FMD" : "FMS", user.id);
+  const prepared = await db.transaction(async (tx) => {
+    const reserved = await reserveDiscount(tx, { code, userId: user.id, purpose: "subscription", amountMwk: listPrice, reference: chargeId });
+    const [result] = await tx.insert(payments).values({
+      userId: user.id,
+      purpose: "subscription",
+      plan,
+      amountMwk: reserved.finalMwk,
+      discountCodeId: reserved.codeId,
+      discountMwk: reserved.discountMwk,
+      chargeId,
+      operatorRef: input.operator,
+      phone: input.phone,
+      status: reserved.finalMwk === 0 ? "success" : "pending",
+    });
+    let endsOn: Date | null = null;
+    if (reserved.finalMwk === 0) {
+      endsOn = await extendSubscription(tx, user.id, plan, Number(result.insertId));
+    }
+    return { reserved, endsOn };
+  });
+
+  if (prepared.reserved.finalMwk === 0) {
+    try {
+      const contact = user.email ? { email: user.email, name: user.name } : await userContact(user.id);
+      if (contact) {
+        await sendSubscriptionReceipt(contact, {
+          amountMwk: 0,
+          endsOn: prepared.endsOn ?? new Date(Date.now() + SUBSCRIPTION_DAYS * 86_400_000),
+          operator: "Discount code",
+          phone: input.phone,
+          reference: chargeId,
+        });
+      }
+    } catch (error) {
+      warnEmail("discount subscription receipt", error);
+    }
+    return {
+      chargeId,
+      state: "success" as const,
+      message: `${prepared.reserved.label} applied — your plan is active.`,
+      amountMwk: 0,
+      discountMwk: prepared.reserved.discountMwk,
+      plan,
+    };
+  }
+
   try {
     const state = await initiateMobileMoneyCharge({
       chargeId,
-      amountMwk,
+      amountMwk: prepared.reserved.finalMwk,
       operator: input.operator,
       phone: input.phone,
       email: user.email,
@@ -507,7 +611,7 @@ export async function startSubscription(user: { id: number; email?: string | nul
     await markPaymentPendingData(chargeId, state);
     if (state.state === "success") await settlePayment(chargeId, state);
     if (state.state === "failed") await finishFailedPayment(chargeId, state.message);
-    return { chargeId, state: state.state, message: state.message, amountMwk };
+    return { chargeId, state: state.state, message: state.message, amountMwk: prepared.reserved.finalMwk, discountMwk: prepared.reserved.discountMwk, plan };
   } catch (error) {
     await finishFailedPayment(chargeId, error instanceof Error ? error.message : "The payment could not be started.");
     throw error;
@@ -683,6 +787,15 @@ export async function adminMoneyOverview() {
     .select({ count: sql<number>`count(*)` })
     .from(subscriptions)
     .where(sql`${subscriptions.currentPeriodEnd} > NOW()`);
+  const subscriptionPlans = await db
+    .select({ plan: payments.plan, total: sql<number>`coalesce(sum(${payments.amountMwk}), 0)`, count: sql<number>`count(*)` })
+    .from(payments)
+    .where(and(eq(payments.purpose, "subscription"), eq(payments.status, "success")))
+    .groupBy(payments.plan);
+  const [discountsGiven] = await db
+    .select({ total: sql<number>`coalesce(sum(${payments.discountMwk}), 0)` })
+    .from(payments)
+    .where(and(eq(payments.purpose, "subscription"), eq(payments.status, "success")));
 
   const recentOrders = await db
     .select({
@@ -719,7 +832,8 @@ export async function adminMoneyOverview() {
       sellerNetMwk: Number(sales?.sellerNet ?? 0),
       orderCount: Number(sales?.count ?? 0),
     },
-    subscriptions: { revenueMwk: Number(subs?.total ?? 0), count: Number(subs?.count ?? 0), active: Number(activeSubs?.count ?? 0) },
+    subscriptions: { revenueMwk: Number(subs?.total ?? 0), count: Number(subs?.count ?? 0), active: Number(activeSubs?.count ?? 0), discountsMwk: Number(discountsGiven?.total ?? 0) },
+    subscriptionPlans: subscriptionPlans.map((row) => ({ plan: row.plan ?? "plus", revenueMwk: Number(row.total), count: Number(row.count) })),
     topups: { totalMwk: Number(topups?.total ?? 0), count: Number(topups?.count ?? 0) },
     withdrawals: { paidMwk: Number(paidOut?.total ?? 0), paidCount: Number(paidOut?.count ?? 0), pendingMwk: Number(pendingOut?.total ?? 0), pendingCount: Number(pendingOut?.count ?? 0) },
     walletLiability: { totalMwk: Number(liability?.total ?? 0), accounts: Number(liability?.count ?? 0) },
