@@ -1,4 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { SESSION_STORAGE_KEY } from "./session";
+
+export { SESSION_STORAGE_KEY };
 
 let client: SupabaseClient | null = null;
 
@@ -24,8 +27,6 @@ export function supabase(): SupabaseClient {
   }
   return client;
 }
-
-export const SESSION_STORAGE_KEY = "find-mabuku-session";
 
 export type SessionExchangeResult = {
   token: string;

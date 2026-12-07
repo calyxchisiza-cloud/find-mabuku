@@ -353,20 +353,20 @@ export function ScrollPdfViewer({ src, title, initialPage, onProgress, sourceUrl
   return (
     <div className="scroll-pdf" aria-label={`${title} document viewer`} aria-busy={loading}>
       <div className="pdf-toolbar">
-        <div className="flex items-center gap-1.5">
+        <div className="flex min-w-0 items-center gap-1">
           <Button variant="ghost" size="icon-sm" onClick={() => goToPage(pageNumber - 1)} disabled={!pdf || pageNumber <= 1} aria-label="Previous page"><ChevronLeft size={16} /></Button>
           <span className="flex items-center gap-1 text-xs font-semibold text-ink">
             <input ref={pageInputRef} value={pageInput} onChange={(event) => setPageInput(event.target.value.replace(/[^0-9]/g, ""))} onBlur={commitPageInput} onKeyDown={(event) => { if (event.key === "Enter") commitPageInput(); }} aria-label="Page number" className="pdf-page-input" inputMode="numeric" />
             <span className="text-muted">of {pdf?.numPages ?? "…"}</span>
           </span>
           <Button variant="ghost" size="icon-sm" onClick={() => goToPage(pageNumber + 1)} disabled={!pdf || pageNumber >= (pdf?.numPages ?? 1)} aria-label="Next page"><ChevronRight size={16} /></Button>
-          <Button variant="ghost" size="sm" onClick={commitPageInput} disabled={!pdf} className="px-2 text-[11px]">Go</Button>
+          <Button variant="ghost" size="sm" onClick={commitPageInput} disabled={!pdf} className="hidden px-2 text-[11px] sm:inline-flex">Go</Button>
           <Button variant="ghost" size="sm" onClick={() => setRailOpen(true)} disabled={!pdf} className="gap-1 px-2 text-[11px] lg:hidden" aria-label="Show every page"><List size={14} /> Pages</Button>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="ml-auto flex items-center gap-1">
           <span className="hidden text-[11px] font-semibold uppercase tracking-[.12em] text-muted sm:inline">{loading ? "Opening…" : rendering > 0 ? "Painting pages…" : "Scroll to read"}</span>
           <Button variant="ghost" size="icon-sm" onClick={() => setZoom((value) => Math.max(0.6, Number((value - 0.15).toFixed(2))))} disabled={!pdf || zoom <= 0.6} aria-label="Zoom out"><ZoomOut size={16} /></Button>
-          <span className="w-11 text-center text-xs font-semibold text-muted">{Math.round(zoom * 100)}%</span>
+          <span className="w-10 text-center text-xs font-semibold text-muted sm:w-11">{Math.round(zoom * 100)}%</span>
           <Button variant="ghost" size="icon-sm" onClick={() => setZoom((value) => Math.min(2.5, Number((value + 0.15).toFixed(2))))} disabled={!pdf || zoom >= 2.5} aria-label="Zoom in"><ZoomIn size={16} /></Button>
         </div>
       </div>

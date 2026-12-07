@@ -69,16 +69,16 @@ export default function LibraryPage() {
             <div>
               <p className="eyebrow">Browse library</p>
               <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight sm:text-5xl">Everything you need to study.</h1>
-              <p className="mt-4 max-w-2xl text-sm leading-7 text-muted">{items.length} catalogue entries for secondary school and tertiary programmes. Search by title or subject, pick a faculty and programme, filter by level, year and form, then read in the site and save to your dashboard.</p>
+              <p className="mt-4 line-clamp-3 max-w-2xl text-sm leading-7 text-muted sm:line-clamp-none">{items.length} catalogue entries for secondary school and tertiary programmes. Search by title or subject, pick a faculty and programme, filter by level, year and form, then read in the site and save to your dashboard.</p>
               <div className="mt-4 flex flex-wrap gap-2">
                 <Link href="/programmes" className="count-chip border-green/40 font-semibold text-green">Browse all programmes →</Link>
               </div>
-              <div className="mt-5 flex flex-wrap gap-2">
+              <div className="mt-5 hidden flex-wrap gap-2 lg:flex">
                 {categories.filter((entry) => entry.id !== "all" && (counts.get(entry.id) ?? 0) > 0).map((entry) => (
                   <span key={entry.id} className="count-chip">{entry.label} <span className="text-green">{counts.get(entry.id) ?? 0}</span></span>
                 ))}
               </div>
-              <div className="mt-2 flex flex-wrap gap-2">
+              <div className="mt-2 hidden flex-wrap gap-2 lg:flex">
                 {formSections.map((section) => (
                   <Link key={section.id} href={`/library?form=${encodeURIComponent(section.id)}`} className={`count-chip ${form === section.id ? "border-green/40 text-green" : ""}`}>
                     {section.label} <span className="text-green">{formCounts.get(section.id) ?? 0}</span>

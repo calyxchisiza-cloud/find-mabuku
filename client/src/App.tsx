@@ -9,17 +9,19 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
 import LibraryPage from "./pages/Library";
-import ProgrammesPage from "./pages/Programmes";
-import AiLabPage from "./pages/AiLab";
-import HowItWorksPage from "./pages/HowItWorks";
-import DevelopersPage from "./pages/Developers";
-import PrivacyPage from "./pages/Privacy";
-import TermsPage from "./pages/Terms";
-import AboutPage from "./pages/About";
 import { CookieConsent } from "./components/site/CookieConsent";
 import { AdMomentHost } from "./components/site/AdMoment";
-import SignInPage from "./pages/SignIn";
 
+// Only the landing page and the library ship in the first bundle; the rest
+// load on demand so a phone on a slow connection gets the shelf sooner.
+const ProgrammesPage = lazy(() => import("./pages/Programmes"));
+const AiLabPage = lazy(() => import("./pages/AiLab"));
+const HowItWorksPage = lazy(() => import("./pages/HowItWorks"));
+const DevelopersPage = lazy(() => import("./pages/Developers"));
+const PrivacyPage = lazy(() => import("./pages/Privacy"));
+const TermsPage = lazy(() => import("./pages/Terms"));
+const AboutPage = lazy(() => import("./pages/About"));
+const SignInPage = lazy(() => import("./pages/SignIn"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Admin = lazy(() => import("./pages/Admin"));
 const Account = lazy(() => import("./pages/Account"));
@@ -35,7 +37,7 @@ function ShopRedirect() {
 
 function Router() {
   return (
-    <Suspense fallback={<div className="flex min-h-screen items-center justify-center bg-paper text-muted"><Loader2 className="animate-spin" /></div>}>
+    <Suspense fallback={<div className="flex min-h-[60vh] items-center justify-center bg-paper text-muted"><Loader2 className="animate-spin" /></div>}>
       <Switch>
         <Route path="/" component={Home} />
         <Route path="/library" component={LibraryPage} />

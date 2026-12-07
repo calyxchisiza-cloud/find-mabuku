@@ -149,7 +149,7 @@ export function searchHaystack(item: LibraryItem) {
 }
 
 export function useLibraryCatalog() {
-  const catalogOptions = { retry: false, staleTime: 5 * 60_000, gcTime: 30 * 60_000 } as const;
+  const catalogOptions = { retry: 1, retryDelay: 800, staleTime: 5 * 60_000, gcTime: 30 * 60_000 } as const;
   const papersQuery = trpc.papers.list.useQuery(undefined, catalogOptions);
   const resourcesQuery = trpc.resources.list.useQuery(undefined, catalogOptions);
 

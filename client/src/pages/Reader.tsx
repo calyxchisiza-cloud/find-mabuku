@@ -88,12 +88,9 @@ export default function ReaderPage() {
   const planStatus = trpc.subscription.status.useQuery(undefined, { enabled: Boolean(user), retry: false });
   const subscribed = Boolean(planStatus.data?.active) || user?.role === "admin";
 
-  const recordView = trpc.library.recordView.useMutation({
-    onSuccess: () => {
-      void utils.papers.list.invalidate();
-      void utils.resources.list.invalidate();
-    },
-  });
+  // A view only bumps a counter. Refetching the whole catalogue afterwards would
+  // re-download every paper and book just to add one to a number, so it stays.
+  const recordView = trpc.library.recordView.useMutation();
   const saveProgress = trpc.library.saveProgress.useMutation({
     onSuccess: () => { void utils.dashboard.summary.invalidate(); },
   });

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, Search, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, Loader2, Search, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -45,6 +45,7 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
   const [sort, setSort] = useState<(typeof sortOptions)[number]["id"]>("newest");
   const [query, setQuery] = useState(initialQuery ?? "");
   const [visible, setVisible] = useState(PAGE_SIZE);
+  const [filtersOpen, setFiltersOpen] = useState(Boolean(initialFaculty || initialProgramme || initialPrice === "sale"));
   const [shareItem, setShareItem] = useState<LibraryItem | null>(null);
   const [buyListingId, setBuyListingId] = useState<number | null>(initialListingId ?? null);
 
@@ -154,6 +155,7 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
   }, [items, category, faculty, programme, level, form, subject, year, query, sort, price]);
 
   const activeFilters = category !== "all" || faculty !== "all" || programme !== "all" || level !== "secondary" || form !== "All forms" || subject !== "All subjects" || year !== "All years" || price !== "all" || query.trim().length > 0;
+  const activeFilterCount = [category !== "all", faculty !== "all", programme !== "all", form !== "All forms", subject !== "All subjects", year !== "All years", price !== "all"].filter(Boolean).length;
 
   const clearFilters = () => {
     setCategory("all");
@@ -233,6 +235,19 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
         ))}
       </div>
 
+      <button
+        type="button"
+        onClick={() => setFiltersOpen((value) => !value)}
+        aria-expanded={filtersOpen}
+        className="mt-3 flex items-center gap-2 rounded-full border border-border bg-white px-4 py-2 text-sm font-semibold text-ink sm:hidden"
+      >
+        <SlidersHorizontal size={15} />
+        {filtersOpen ? "Hide filters" : "More filters"}
+        {activeFilterCount > 0 && <span className="rounded-full bg-green/10 px-2 py-0.5 text-[11px] font-bold text-green">{activeFilterCount}</span>}
+        <ChevronDown size={15} className={`transition ${filtersOpen ? "rotate-180" : ""}`} />
+      </button>
+
+      <div className={filtersOpen ? "block" : "hidden sm:block"}>
       <div className="mt-2 flex items-center gap-2 overflow-x-auto pb-1">
         <span className="shrink-0 text-[11px] font-bold uppercase tracking-[.12em] text-muted">Faculty</span>
         <button onClick={() => { setFaculty("all"); setProgramme("all"); }} className={`filter-chip ${faculty === "all" ? "active" : ""}`}>All faculties</button>
@@ -292,6 +307,7 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
         {["All forms", ...quickForms].map((item) => (
           <button key={item} onClick={() => setForm(item)} className={`filter-chip ${form === item ? "active" : ""}`}>{item === "All forms" ? (level === "tertiary" ? "All years" : "All forms") : item}</button>
         ))}
+      </div>
       </div>
 
       <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">

@@ -29,6 +29,27 @@ export function isStorageGatewayKeyAllowed(rawKey: string, modeRaw: string | und
 }
 
 export function registerStorageProxy(app: Express) {
+  // Every PDF open hits this route. Re-signing on each request costs a function
+  // invocation per range request and gives the browser/CDN a new URL every time,
+  // so a signed URL is minted once and reused until shortly before it expires.
+  const signedUrlCache = new Map<string, { url: string; freshUntil: number }>();
+  const SIGNED_URL_TTL_SECONDS = 1800;
+  const SIGNED_URL_REUSE_MS = 20 * 60_000;
+
+  async function cachedSignedUrl(key: string): Promise<string> {
+    const hit = signedUrlCache.get(key);
+    if (hit && hit.freshUntil > Date.now()) return hit.url;
+    if (signedUrlCache.size >= 500) {
+      const now = Date.now();
+      for (const [cachedKey, entry] of signedUrlCache) {
+        if (entry.freshUntil <= now) signedUrlCache.delete(cachedKey);
+      }
+    }
+    const url = await storageGetSignedUrl(key, SIGNED_URL_TTL_SECONDS);
+    signedUrlCache.set(key, { url, freshUntil: Date.now() + SIGNED_URL_REUSE_MS });
+    return url;
+  }
+
   app.options("/manus-storage/*", (_req: Request, res: Response) => {
     res.set("Access-Control-Allow-Origin", "*");
     res.set("Access-Control-Allow-Headers", "Range");
@@ -57,8 +78,8 @@ export function registerStorageProxy(app: Express) {
     }
 
     try {
-      const url = await storageGetSignedUrl(key, 300);
-      res.set("Cache-Control", "no-store");
+      const url = await cachedSignedUrl(key);
+      res.set("Cache-Control", "public, max-age=120, s-maxage=300, stale-while-revalidate=600");
       res.redirect(307, url);
     } catch (err) {
       console.error("[StorageProxy] failed:", err);

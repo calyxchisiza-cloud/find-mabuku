@@ -1,4 +1,4 @@
-import { ArrowUpRight, Bookmark, BookmarkCheck, Download, Eye, Loader2, Share2, Store } from "lucide-react";
+import { ArrowUpRight, Bookmark, BookmarkCheck, Download, ExternalLink, Eye, Loader2, Share2, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CoverImage } from "./CoverImage";
 import { coverTone, formatCount, initials, type LibraryItem } from "./catalog";
@@ -25,10 +25,10 @@ export function BookCard({ item, saved, busy, onOpen, onToggleSave, onShare }: {
         {paid && <span className="absolute right-2.5 top-2.5 rounded-full bg-[#f4c95d] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-ink shadow-sm">{unlocked ? "Owned" : mwk(item.priceMwk!)}</span>}
         {busy && <span className="book-cover-busy"><Loader2 size={16} className="animate-spin" /> Opening</span>}
       </button>
-      <div className="flex flex-1 flex-col p-3.5">
-        <h3 className="line-clamp-2 font-display text-[15px] font-semibold leading-snug text-ink">{item.title}</h3>
-        <p className="mt-1 text-[11px] font-semibold uppercase tracking-[.1em] text-muted">{meta || item.subject}</p>
-        {(item.publisher || item.curriculum) && <p className="mt-0.5 line-clamp-1 text-[11px] text-muted">{item.publisher ?? item.curriculum}</p>}
+      <div className="flex flex-1 flex-col p-2.5 sm:p-3.5">
+        <h3 className="line-clamp-2 font-display text-[13px] font-semibold leading-snug text-ink sm:text-[15px]">{item.title}</h3>
+        <p className="mt-1 text-[10px] font-semibold uppercase tracking-[.1em] text-muted sm:text-[11px]">{meta || item.subject}</p>
+        {(item.publisher || item.curriculum) && <p className="mt-0.5 hidden line-clamp-1 text-[11px] text-muted sm:block">{item.publisher ?? item.curriculum}</p>}
         {paid ? (
           <div className="book-stats mt-1">
             <span className="inline-flex items-center gap-1"><Store size={11} /> {item.sellerName ?? "Seller"}</span>
@@ -37,7 +37,11 @@ export function BookCard({ item, saved, busy, onOpen, onToggleSave, onShare }: {
         ) : (
           <div className="book-stats mt-1">
             <span className="inline-flex items-center gap-1" title={`${item.viewCount} views`}><Eye size={11} /> {formatCount(item.viewCount)}</span>
-            <span className="inline-flex items-center gap-1" title={`${item.downloadCount} downloads`}><Download size={11} /> {formatCount(item.downloadCount)}</span>
+            {!item.storageKey && item.sourceUrl ? (
+              <span className="inline-flex items-center gap-1" title={`No hosted copy — opens ${item.sourceLabel ?? "the original source"}`}><ExternalLink size={11} /> Source link</span>
+            ) : (
+              <span className="inline-flex items-center gap-1" title={`${item.downloadCount} downloads`}><Download size={11} /> {formatCount(item.downloadCount)}</span>
+            )}
           </div>
         )}
         <div className="mt-auto flex items-center gap-1.5 pt-3">
@@ -49,7 +53,7 @@ export function BookCard({ item, saved, busy, onOpen, onToggleSave, onShare }: {
               <button type="button" onClick={() => onToggleSave(item)} aria-label={saved ? `Remove ${item.title} from saved` : `Save ${item.title}`} title={saved ? "Saved" : "Save to dashboard"} className={`book-action ${saved ? "book-action-saved" : ""}`}>
                 {saved ? <BookmarkCheck size={17} /> : <Bookmark size={17} />}
               </button>
-              <button type="button" onClick={() => onShare(item)} aria-label={`Share ${item.title}`} title="Share" className="book-action">
+              <button type="button" onClick={() => onShare(item)} aria-label={`Share ${item.title}`} title="Share" className="book-action hidden sm:inline-flex">
                 <Share2 size={16} />
               </button>
             </>

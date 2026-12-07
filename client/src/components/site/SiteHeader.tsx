@@ -346,13 +346,13 @@ export function SiteHeader() {
             <div className="!mt-4 grid grid-cols-2 gap-2 border-t border-border pt-3">
               {user ? (
                 <>
-                  <Button asChild size="sm" className="bg-green text-white hover:bg-green/90"><Link href={workspaceHref} onClick={() => setOpen(false)}>{workspaceLabel}</Link></Button>
-                  <Button asChild size="sm" variant="outline"><Link href="/account" onClick={() => setOpen(false)}>My account</Link></Button>
+                  <Button asChild className="h-11 bg-green text-white hover:bg-green/90"><Link href={workspaceHref} onClick={() => setOpen(false)}>{workspaceLabel}</Link></Button>
+                  <Button asChild variant="outline" className="h-11"><Link href="/account" onClick={() => setOpen(false)}>My account</Link></Button>
                 </>
               ) : (
                 <>
-                  <Button size="sm" variant="outline" onClick={signIn}><LogIn size={15} /> Sign in</Button>
-                  <Button asChild size="sm" className="bg-green text-white hover:bg-green/90"><Link href="/signin?type=signup" onClick={() => setOpen(false)}>Get started</Link></Button>
+                  <Button variant="outline" className="h-11" onClick={signIn}><LogIn size={15} /> Sign in</Button>
+                  <Button asChild className="h-11 bg-green text-white hover:bg-green/90"><Link href="/signin?type=signup" onClick={() => setOpen(false)}>Get started</Link></Button>
                 </>
               )}
             </div>

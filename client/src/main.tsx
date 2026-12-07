@@ -5,7 +5,7 @@ import { httpBatchLink, TRPCClientError } from "@trpc/client";
 import { createRoot } from "react-dom/client";
 import superjson from "superjson";
 import App from "./App";
-import { SESSION_STORAGE_KEY } from "./lib/supabase";
+import { SESSION_STORAGE_KEY } from "./lib/session";
 import "./index.css";
 
 const queryClient = new QueryClient();

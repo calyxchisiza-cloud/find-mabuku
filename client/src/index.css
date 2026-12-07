@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&display=swap');
 @import "tailwindcss";
 @import "tw-animate-css";
 
@@ -76,6 +75,11 @@
 
   /* Chrome — modelled on the PayChangu bar: fixed height, pill menu, two CTAs */
   .site-header { @apply sticky top-0 z-40 border-b border-border/60 bg-[#fdfbf6]/90 backdrop-blur-xl transition-[box-shadow,background-color] duration-200; }
+  /* Blur is one of the most expensive effects on budget Android phones, so
+     phones get the same bar with a solid background instead. */
+  @media (max-width: 640px) {
+    .site-header { background-color: #fdfbf6 !important; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  }
   .site-header.scrolled { background-color: rgba(253, 251, 246, .98) !important; box-shadow: 0 12px 34px rgba(28, 42, 33, .08) !important; }
   .header-inner { @apply flex h-[72px] items-center justify-between gap-4; }
   .brand-logo { @apply h-[50px] w-auto; }
@@ -95,14 +99,14 @@
   .mega-link strong { @apply text-sm font-semibold text-ink; }
   .mega-link span { @apply text-xs leading-5 text-muted; }
   .search-panel { @apply fixed left-0 right-0 top-[72px] z-30 border-b border-border bg-[#fffdf8]; box-shadow: 0 24px 50px rgba(28, 42, 33, .14); animation: mega-in .18s ease-out; }
-  .icon-btn { @apply inline-flex size-9 items-center justify-center rounded-full border border-border bg-white text-ink transition hover:border-green/40 hover:text-green; }
+  .icon-btn { @apply inline-flex size-10 items-center justify-center rounded-full border border-border bg-white text-ink transition hover:border-green/40 hover:text-green; }
   .nav-avatar { @apply flex size-9 items-center justify-center rounded-full bg-green font-display text-sm font-semibold text-white transition hover:bg-ink; }
   .adfree-pill { @apply hidden h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold text-muted transition hover:text-green xl:inline-flex; }
-  .nav-burger { @apply inline-flex size-9 items-center justify-center rounded-full border border-border bg-white text-ink transition hover:border-green/40; }
-  .mobile-menu { @apply fixed inset-x-0 top-[72px] z-30 h-[calc(100dvh-72px)] overflow-y-auto border-t border-border bg-paper; }
+  .nav-burger { @apply inline-flex size-10 items-center justify-center rounded-full border border-border bg-white text-ink transition hover:border-green/40; }
+  .mobile-menu { @apply fixed inset-x-0 top-[72px] z-30 h-[calc(100dvh-72px)] overflow-y-auto border-t border-border bg-paper; overscroll-behavior: contain; }
   .mobile-link { @apply flex items-center gap-3 rounded-xl px-3 py-3 text-[15px] font-semibold text-muted transition hover:bg-white hover:text-ink; }
   .mobile-link.active { @apply bg-white text-ink; }
-  .mobile-chip { @apply rounded-lg border border-border bg-white px-2.5 py-2 text-center text-xs font-semibold text-muted transition hover:border-green/40 hover:text-green; }
+  .mobile-chip { @apply rounded-lg border border-border bg-white px-2.5 py-2.5 text-center text-xs font-semibold text-muted transition hover:border-green/40 hover:text-green; }
 
   /* Shared text */
   .eyebrow { @apply text-[10px] font-bold uppercase tracking-[.24em] text-green; }
@@ -117,6 +121,10 @@
       url("/images/hero-library.jpg");
     background-size: cover, cover;
     background-position: center, center 42%;
+  }
+  /* Phones get a 900px-wide copy (about half the bytes) instead of the desktop image. */
+  @media (max-width: 640px) {
+    .hero-shell { background-image: radial-gradient(ellipse 62% 74% at 50% 44%, rgba(250, 247, 240, .92) 0%, rgba(250, 247, 240, .78) 52%, rgba(250, 247, 240, .38) 100%), url("/images/hero-library-900.jpg"); }
   }
   .hero-shell::before { content: ""; position: absolute; inset: 0; background-image: radial-gradient(circle at 18% 20%, rgba(255,255,255,.5), transparent 32%), radial-gradient(circle at 82% 78%, rgba(35,72,58,.08), transparent 36%); pointer-events: none; }
   .hero-frame { @apply relative mx-auto flex max-w-2xl flex-col items-center px-5 py-16 text-center sm:py-20 lg:py-24; }
@@ -162,7 +170,7 @@
   .shelf-meta { @apply mt-1 text-[10px] font-bold uppercase tracking-[.14em] text-muted; }
   .shelf-foot { @apply mt-2 flex items-center justify-between gap-2; }
   .shelf-open { @apply text-[11px] font-bold uppercase tracking-[.12em] text-green underline-offset-4 hover:underline; }
-  .shelf-save { @apply inline-flex size-7 items-center justify-center rounded-full text-muted transition hover:bg-green/10 hover:text-green; }
+  .shelf-save { @apply inline-flex size-8 items-center justify-center rounded-full text-muted transition hover:bg-green/10 hover:text-green; }
   .shelf-save.active { @apply bg-green/10 text-green; }
   .shelf-stats { @apply mt-1.5 flex items-center gap-3 text-[10px] font-semibold text-muted/80; }
   .rail-group { @apply mt-9; }
@@ -189,7 +197,7 @@
 
   /* Cards and filters */
   .search-wrap { @apply flex h-12 items-center gap-3 rounded-full border border-border bg-white px-5 shadow-sm transition focus-within:border-green/50 focus-within:ring-4 focus-within:ring-green/10; } .search-wrap input { @apply w-full bg-transparent text-sm text-ink outline-none placeholder:text-muted/70; }
-  .filter-select { @apply h-12 min-w-[150px] rounded-full border border-border bg-white px-4 text-sm font-semibold text-ink outline-none transition hover:border-green/40 focus:border-green focus:ring-4 focus:ring-green/10; }
+  .filter-select { @apply h-12 w-full min-w-0 rounded-full border border-border bg-white px-4 text-sm font-semibold text-ink outline-none transition hover:border-green/40 focus:border-green focus:ring-4 focus:ring-green/10 sm:min-w-[150px]; }
   .filter-chip { @apply whitespace-nowrap rounded-full border border-transparent px-4 py-2 text-sm font-semibold text-muted transition hover:bg-white hover:text-ink; }
   .filter-chip.active { @apply bg-green text-white shadow-sm hover:bg-green hover:text-white; }
   .tab-pill { @apply whitespace-nowrap rounded-full border border-transparent px-4 py-2 text-sm font-semibold text-muted transition hover:bg-white hover:text-ink; } .tab-pill.active { @apply bg-green text-white shadow-sm hover:bg-green hover:text-white; }
@@ -210,9 +218,9 @@
 
   /* Library */
   .library-toolbar { @apply flex flex-col gap-3 xl:flex-row xl:items-center; }
-  .book-grid { @apply grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:gap-5; }
+  .book-grid { @apply grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4 2xl:gap-5; }
   .book-card { @apply flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-white transition duration-200 hover:-translate-y-1 hover:border-green/30 hover:shadow-[0_18px_45px_rgba(28,42,33,.1)]; }
-  .book-cover { @apply relative flex aspect-[3/4] flex-col justify-between overflow-hidden p-4 text-left text-white; }
+  .book-cover { @apply relative flex aspect-[3/4] flex-col justify-between overflow-hidden p-3 text-left text-white sm:p-4; }
   .book-cover::after { content: ""; position: absolute; inset: 0; background-image: radial-gradient(circle at 88% 6%, rgba(255,255,255,.16), transparent 42%); pointer-events: none; }
   .cover-ink { background: linear-gradient(150deg, #1c2a21 0%, #2a3a30 60%, #23483a 100%); }
   .cover-green { background: linear-gradient(150deg, #23483a, #3c6d58); }
@@ -221,13 +229,13 @@
   .cover-slate { background: linear-gradient(150deg, #2c3a45, #51636f); }
   .cover-clay { background: linear-gradient(150deg, #6f3b2b, #a3543c); }
   .cover-art { position: absolute; inset: 0; z-index: 20; height: 100%; width: 100%; object-fit: cover; border-radius: inherit; }
-  .book-monogram { @apply absolute -bottom-5 -right-2 select-none font-display text-[5.5rem] font-bold leading-none text-white/10; }
+  .book-monogram { @apply absolute -bottom-4 -right-2 select-none font-display text-[3.5rem] font-bold leading-none text-white/10 sm:-bottom-5 sm:text-[5.5rem]; }
   .book-cover-top { @apply relative z-10 flex items-center justify-between gap-2; }
   .book-kind { @apply rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[.12em] backdrop-blur; }
-  .book-cover-sector { @apply text-[10px] font-bold uppercase tracking-[.12em] text-white/60; }
-  .book-cover-title { @apply relative z-10 line-clamp-3 font-display text-lg font-semibold leading-snug; }
-  .book-cover-meta { @apply relative z-10 mt-2 text-[11px] font-semibold uppercase tracking-[.12em] text-white/65; }
-  .book-action { @apply inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-border text-muted transition hover:border-green/40 hover:bg-green/5 hover:text-green; }
+  .book-cover-sector { @apply hidden text-[10px] font-bold uppercase tracking-[.12em] text-white/60 sm:inline; }
+  .book-cover-title { @apply relative z-10 line-clamp-3 font-display text-[13px] font-semibold leading-snug sm:text-lg; }
+  .book-cover-meta { @apply relative z-10 mt-2 hidden text-[11px] font-semibold uppercase tracking-[.12em] text-white/65 sm:block; }
+  .book-action { @apply inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-border text-muted transition hover:border-green/40 hover:bg-green/5 hover:text-green sm:size-9; }
   .book-action-saved { @apply border-green/30 bg-green/10 text-green; }
 
   /* Dashboard and admin */
@@ -275,11 +283,11 @@
   .app-table tbody tr:hover { @apply bg-paper/50; }
 
   /* Modals */
-  .modal-card { @apply rounded-t-3xl bg-white p-6 shadow-2xl sm:rounded-3xl sm:p-8; }
+  .modal-card { @apply rounded-t-3xl bg-white p-6 shadow-2xl sm:rounded-3xl sm:p-8; overscroll-behavior: contain; }
   .reader-modal { @apply rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-7; }
 
   /* Reader */
-  .pdf-toolbar { @apply flex items-center justify-between gap-2 rounded-t-2xl border-b border-border bg-paper px-2.5 py-1.5; }
+  .pdf-toolbar { @apply flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-t-2xl border-b border-border bg-paper px-2.5 py-1.5; }
   .pdf-stage { @apply flex h-full flex-col items-center justify-center p-6; }
   .pdf-page-input { @apply w-12 rounded-lg border border-border bg-white px-2 py-1 text-center text-xs font-semibold text-ink outline-none transition focus:border-green; }
   .reader-image { @apply flex max-h-[80vh] items-center justify-center overflow-auto rounded-2xl border border-border bg-[#eef0eb] p-4; }
@@ -311,7 +319,7 @@
   .pdf-sheet .pdf-rail-thumb { width: 100%; }
   .page-enter { animation: page-enter .26s ease-out; }
   .book-cover-busy { @apply absolute inset-0 z-20 flex items-center justify-center gap-2 rounded-[inherit] bg-ink/60 text-[11px] font-bold uppercase tracking-[.12em] text-white backdrop-blur-[2px]; }
-  .book-stats { @apply flex items-center gap-3 text-[11px] font-semibold text-muted; }
+  .book-stats { @apply flex items-center gap-2 text-[11px] font-semibold text-muted sm:gap-3; }
   .field-label { @apply block text-xs font-bold uppercase tracking-[.12em] text-ink; }
   .field-label input, .field-label select, .field-label textarea { @apply mt-2 w-full rounded-xl border border-border bg-white px-3 py-2.5 text-sm font-normal tracking-normal text-ink outline-none transition placeholder:text-muted/60 focus:border-green focus:ring-4 focus:ring-green/10; }
   .field-label textarea { resize: vertical; }
@@ -353,4 +361,13 @@
 @keyframes page-enter {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -1,6 +1,5 @@
 import { trpc } from "@/lib/trpc";
 import { TRPCClientError } from "@trpc/client";
-import { signOutEverywhere } from "@/lib/supabase";
 import { useCallback, useEffect, useMemo } from "react";
 
 type UseAuthOptions = {
@@ -35,7 +34,9 @@ export function useAuth(options?: UseAuthOptions) {
       }
       throw error;
     } finally {
-      await signOutEverywhere();
+      // supabase-js only loads when someone actually signs out.
+      const { signOutEverywhere } = await import("@/lib/supabase").catch(() => ({ signOutEverywhere: async () => undefined }));
+      await signOutEverywhere().catch(() => undefined);
       utils.auth.me.setData(undefined, null);
       await utils.auth.me.invalidate();
     }
