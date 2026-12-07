@@ -85,29 +85,42 @@ export default function AboutPage() {
             <p className="mt-3 text-sm leading-7 text-muted">Find Mabuku is independently built and maintained in Malawi. The platform, catalogue and design are developed by Calyx Chisiza, with development support from Data Factory Tech Hub.</p>
           </div>
           <div className="mt-6 grid gap-4 md:grid-cols-2">
-            <article className="rounded-3xl border border-border bg-white p-6 shadow-[0_14px_36px_rgba(23,32,29,.05)]">
-              <div className="flex items-center gap-3">
-                <span className="flex size-12 items-center justify-center rounded-full bg-ink font-display text-lg font-semibold text-[#f4c95d]">CC</span>
-                <div>
-                  <h3 className="font-display text-xl font-semibold text-ink">Calyx Chisiza</h3>
-                  <p className="text-[11px] font-bold uppercase tracking-[.14em] text-green">Founder, owner &amp; developer</p>
-                </div>
+            <article className="overflow-hidden rounded-3xl border border-border bg-white shadow-[0_14px_36px_rgba(23,32,29,.05)]">
+              <div className="relative h-[320px] w-full overflow-hidden bg-[#e8ebe4]">
+                <img
+                  src="/team/calyx-chisiza.jpg"
+                  alt="Calyx Chisiza, founder, owner and developer of Find Mabuku"
+                  className="h-full w-full object-cover object-[50%_16%]"
+                  loading="eager"
+                  decoding="async"
+                />
+                <span className="absolute left-4 top-4 rounded-full bg-white/90 px-3 py-1 text-[10px] font-bold uppercase tracking-[.14em] text-green backdrop-blur">Founder &amp; developer</span>
               </div>
-              <p className="mt-4 text-sm leading-7 text-muted">
-                Calyx founded Find Mabuku and leads its product, engineering and catalogue work: the web platform, the mobile app, the programme-based organisation and the rights-review process that keeps the library legal.
-              </p>
+              <div className="p-6">
+                <h3 className="font-display text-xl font-semibold text-ink">Calyx Chisiza</h3>
+                <p className="mt-1 text-[11px] font-bold uppercase tracking-[.14em] text-green">Founder, owner &amp; developer</p>
+                <p className="mt-3 text-sm leading-7 text-muted">
+                  Calyx founded Find Mabuku and leads its product, engineering and catalogue work: the web platform, the mobile app, the programme-based organisation and the rights-review process that keeps the library legal.
+                </p>
+              </div>
             </article>
-            <article className="rounded-3xl border border-border bg-white p-6 shadow-[0_14px_36px_rgba(23,32,29,.05)]">
-              <div className="flex items-center gap-3">
-                <span className="flex size-12 items-center justify-center rounded-full bg-green font-display text-lg font-semibold text-white">DF</span>
-                <div>
-                  <h3 className="font-display text-xl font-semibold text-ink">Data Factory Tech Hub</h3>
-                  <p className="text-[11px] font-bold uppercase tracking-[.14em] text-green">Development contributor</p>
-                </div>
+            <article className="flex flex-col overflow-hidden rounded-3xl border border-border bg-white shadow-[0_14px_36px_rgba(23,32,29,.05)]">
+              <div className="flex h-[320px] w-full items-center justify-center bg-[#f4f0e4] px-10">
+                <img
+                  src="/brand/datafactory-tech-hub.png"
+                  alt="Data Factory Tech Hub"
+                  className="max-h-[104px] w-auto max-w-full"
+                  loading="eager"
+                  decoding="async"
+                />
               </div>
-              <p className="mt-4 text-sm leading-7 text-muted">
-                Data Factory Tech Hub supports the development of Find Mabuku as part of the team building and improving the system behind the library.
-              </p>
+              <div className="p-6">
+                <h3 className="font-display text-xl font-semibold text-ink">Data Factory Tech Hub</h3>
+                <p className="mt-1 text-[11px] font-bold uppercase tracking-[.14em] text-green">Development contributor</p>
+                <p className="mt-3 text-sm leading-7 text-muted">
+                  Data Factory Tech Hub supports the development of Find Mabuku as part of the team building and improving the system behind the library.
+                </p>
+              </div>
             </article>
           </div>
         </section>

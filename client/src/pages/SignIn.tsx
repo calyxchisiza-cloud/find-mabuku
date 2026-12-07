@@ -90,7 +90,10 @@ export default function SignInPage() {
   const returnTo = requested.startsWith("/") && !requested.startsWith("//") ? requested : "/dashboard";
 
   const configured = authConfigured();
-  const [mode, setMode] = useState<Mode>(() => (new URLSearchParams(search).get("type") === "recovery" ? "newPassword" : "signin"));
+  const [mode, setMode] = useState<Mode>(() => {
+    const type = new URLSearchParams(search).get("type");
+    return type === "recovery" ? "newPassword" : type === "signup" ? "signup" : "signin";
+  });
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
