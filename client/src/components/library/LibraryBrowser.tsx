@@ -7,7 +7,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { BookCard } from "./BookCard";
 import { categories, formMatches, levels, levelMatches, searchHaystack, useLibraryCatalog, type CategoryId, type LevelId, type LibraryItem } from "./catalog";
-import { departments, type DepartmentId } from "./departments";
+import { faculties, programmeFaculty, programmes, type FacultyId, type ProgrammeId } from "./programmes";
 import { ShareDialog } from "./ShareDialog";
 import { readerPath } from "./useBookActions";
 
@@ -18,15 +18,16 @@ const sortOptions = [
   { id: "title", label: "Title A–Z" },
 ] as const;
 
-export function LibraryBrowser({ initialQuery, initialCategory, initialForm, initialLevel, initialDepartment }: { initialQuery?: string; initialCategory?: CategoryId; initialForm?: string; initialLevel?: LevelId; initialDepartment?: DepartmentId }) {
+export function LibraryBrowser({ initialQuery, initialCategory, initialForm, initialLevel, initialFaculty, initialProgramme }: { initialQuery?: string; initialCategory?: CategoryId; initialForm?: string; initialLevel?: LevelId; initialFaculty?: FacultyId; initialProgramme?: ProgrammeId }) {
   const { user } = useAuth();
   const utils = trpc.useUtils();
   const [, navigate] = useLocation();
   const { items, isLoading, error } = useLibraryCatalog();
 
   const [category, setCategory] = useState<CategoryId>(initialCategory ?? "all");
-  const [department, setDepartment] = useState<DepartmentId>(initialDepartment ?? "all");
-  const [level, setLevel] = useState<LevelId>(initialLevel ?? (initialDepartment && initialDepartment !== "all" ? "all" : "secondary"));
+  const [faculty, setFaculty] = useState<FacultyId | "all">(initialFaculty ?? (initialProgramme ? programmeFaculty(initialProgramme) : "all"));
+  const [programme, setProgramme] = useState<ProgrammeId | "all">(initialProgramme ?? "all");
+  const [level, setLevel] = useState<LevelId>(initialLevel ?? (initialProgramme || initialFaculty ? "all" : "secondary"));
   const [form, setForm] = useState(initialForm ?? "All forms");
   const [subject, setSubject] = useState("All subjects");
   const [year, setYear] = useState("All years");
@@ -52,12 +53,13 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
   }, [initialCategory]);
 
   useEffect(() => {
-    setDepartment(initialDepartment ?? "all");
-  }, [initialDepartment]);
+    setFaculty(initialFaculty ?? (initialProgramme ? programmeFaculty(initialProgramme) : "all"));
+    setProgramme(initialProgramme ?? "all");
+  }, [initialFaculty, initialProgramme]);
 
   useEffect(() => {
-    setLevel(initialLevel ?? (initialDepartment && initialDepartment !== "all" ? "all" : "secondary"));
-  }, [initialLevel, initialDepartment]);
+    setLevel(initialLevel ?? (initialProgramme || initialFaculty ? "all" : "secondary"));
+  }, [initialLevel, initialFaculty, initialProgramme]);
 
   useEffect(() => {
     setForm(initialForm ?? "All forms");
@@ -70,7 +72,7 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
 
   useEffect(() => {
     setVisible(PAGE_SIZE);
-  }, [category, department, level, form, subject, year, query, sort]);
+  }, [category, faculty, programme, level, form, subject, year, query, sort]);
 
   const formOptions = useMemo(() => {
     const secondary = ["Form 1", "Form 2", "Form 3", "Form 4"];
@@ -82,18 +84,28 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
     return Array.from(new Set([...base, ...yearForms, ...fromData]));
   }, [items, level]);
   const quickForms = level === "tertiary" ? ["Year 1", "Year 2", "Year 3", "Year 4"] : ["Form 1", "Form 2", "Form 3", "Form 4"];
-  const subjectOptions = useMemo(
-    () =>
-      Array.from(new Set(items.filter((item) => department === "all" || item.department === department).map((item) => item.subject).filter(Boolean))).sort(),
-    [items, department],
-  );
-  const departmentOptions = useMemo(() => {
-    const counts = new Map<DepartmentId, number>();
-    for (const item of items) counts.set(item.department, (counts.get(item.department) ?? 0) + 1);
-    return departments
-      .filter((entry) => entry.id === "all" || (counts.get(entry.id) ?? 0) > 0)
-      .map((entry) => ({ ...entry, count: entry.id === "all" ? items.length : counts.get(entry.id) ?? 0 }));
+  const subjectOptions = useMemo(() => {
+    const pool = items.filter((item) => {
+      if (programme !== "all") return item.programme === programme;
+      return faculty === "all" || item.faculty === faculty;
+    });
+    return Array.from(new Set(pool.map((item) => item.subject).filter(Boolean))).sort();
+  }, [items, faculty, programme]);
+  const facultyOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of items) counts.set(item.faculty, (counts.get(item.faculty) ?? 0) + 1);
+    return faculties
+      .filter((entry) => (counts.get(entry.id) ?? 0) > 0)
+      .map((entry) => ({ ...entry, count: counts.get(entry.id) ?? 0 }));
   }, [items]);
+  const programmeOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of items) counts.set(item.programme, (counts.get(item.programme) ?? 0) + 1);
+    return programmes
+      .filter((entry) => faculty === "all" || entry.faculty === faculty)
+      .filter((entry) => (counts.get(entry.id) ?? 0) > 0)
+      .map((entry) => ({ ...entry, count: counts.get(entry.id) ?? 0 }));
+  }, [items, faculty]);
 
   useEffect(() => {
     if (subject !== "All subjects" && !subjectOptions.includes(subject)) setSubject("All subjects");
@@ -110,7 +122,9 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
     const needle = query.trim().toLowerCase();
     const rows = items.filter((item) => {
       if (category !== "all" && item.category !== category) return false;
-      if (department !== "all" && item.department !== department) return false;
+      if (programme !== "all") {
+        if (item.programme !== programme) return false;
+      } else if (faculty !== "all" && item.faculty !== faculty) return false;
       if (!levelMatches(item, level)) return false;
       if (form !== "All forms" && !formMatches(item.form, form)) return false;
       if (subject !== "All subjects" && item.subject !== subject) return false;
@@ -123,13 +137,14 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
       if (sort === "year") return (b.year ?? 0) - (a.year ?? 0);
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     });
-  }, [items, category, department, level, form, subject, year, query, sort]);
+  }, [items, category, faculty, programme, level, form, subject, year, query, sort]);
 
-  const activeFilters = category !== "all" || department !== "all" || level !== "secondary" || form !== "All forms" || subject !== "All subjects" || year !== "All years" || query.trim().length > 0;
+  const activeFilters = category !== "all" || faculty !== "all" || programme !== "all" || level !== "secondary" || form !== "All forms" || subject !== "All subjects" || year !== "All years" || query.trim().length > 0;
 
   const clearFilters = () => {
     setCategory("all");
-    setDepartment("all");
+    setFaculty("all");
+    setProgramme("all");
     setLevel("secondary");
     setForm("All forms");
     setSubject("All subjects");
@@ -180,18 +195,36 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
       </div>
 
       <div className="mt-2 flex items-center gap-2 overflow-x-auto pb-1">
-        <span className="shrink-0 text-[11px] font-bold uppercase tracking-[.12em] text-muted">Department</span>
-        {departmentOptions.map((item) => (
+        <span className="shrink-0 text-[11px] font-bold uppercase tracking-[.12em] text-muted">Faculty</span>
+        <button onClick={() => { setFaculty("all"); setProgramme("all"); }} className={`filter-chip ${faculty === "all" ? "active" : ""}`}>All faculties</button>
+        {facultyOptions.map((item) => (
           <button
             key={item.id}
-            onClick={() => { setDepartment(item.id); setLevel("all"); setForm("All forms"); }}
-            className={`filter-chip ${department === item.id ? "active" : ""}`}
+            onClick={() => { setFaculty(item.id); setProgramme("all"); setLevel("all"); setForm("All forms"); }}
+            className={`filter-chip ${faculty === item.id ? "active" : ""}`}
             title={item.blurb}
           >
             {item.label} <span className="ml-1 text-[10px] opacity-60">{item.count}</span>
           </button>
         ))}
       </div>
+
+      {(faculty !== "all" || programme !== "all") && (
+        <div className="mt-2 flex items-center gap-2 overflow-x-auto pb-1">
+          <span className="shrink-0 text-[11px] font-bold uppercase tracking-[.12em] text-muted">Programme</span>
+          <button onClick={() => setProgramme("all")} className={`filter-chip ${programme === "all" ? "active" : ""}`}>All programmes</button>
+          {programmeOptions.map((item) => (
+            <button
+              key={item.id}
+              onClick={() => { setProgramme(item.id); setLevel("all"); setForm("All forms"); }}
+              className={`filter-chip ${programme === item.id ? "active" : ""}`}
+              title={item.blurb}
+            >
+              {item.label} <span className="ml-1 text-[10px] opacity-60">{item.count}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="mt-2 flex items-center gap-2 overflow-x-auto pb-1">
         {visibleCategories.map((item) => (

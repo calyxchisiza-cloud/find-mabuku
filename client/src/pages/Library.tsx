@@ -4,7 +4,7 @@ import { Link, useLocation, useSearch } from "wouter";
 import { Button } from "@/components/ui/button";
 import { categories, formMatches, formSections, useLibraryCatalog, type CategoryId, type LevelId } from "@/components/library/catalog";
 import { LibraryBrowser } from "@/components/library/LibraryBrowser";
-import { departments, type DepartmentId } from "@/components/library/departments";
+import { faculties, programmeFaculty, programmes, type FacultyId, type ProgrammeId } from "@/components/library/programmes";
 import { SubmitBookModal } from "@/components/library/SubmitBookModal";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { SiteHeader } from "@/components/site/SiteHeader";
@@ -20,8 +20,12 @@ export default function LibraryPage() {
   const form = ["Form 1", "Form 2", "Form 3", "Form 4", "Year 1", "Year 2", "Year 3", "Year 4"].includes(rawForm) ? rawForm : "";
   const rawLevel = params.get("level");
   const level: LevelId | undefined = rawLevel === "secondary" || rawLevel === "tertiary" ? rawLevel : undefined;
-  const rawDepartment = params.get("department");
-  const department = departments.some((item) => item.id === rawDepartment && item.id !== "all") ? (rawDepartment as DepartmentId) : undefined;
+  const rawProgramme = params.get("programme");
+  const programme: ProgrammeId | undefined = programmes.some((item) => item.id === rawProgramme) ? (rawProgramme as ProgrammeId) : undefined;
+  const rawFaculty = params.get("faculty");
+  const faculty: FacultyId | undefined =
+    (faculties.some((item) => item.id === rawFaculty && item.id !== "general") ? (rawFaculty as FacultyId) : undefined) ??
+    (programme ? programmeFaculty(programme) : undefined);
   const legacyItem = params.get("item");
   const { items } = useLibraryCatalog();
   const [showBook, setShowBook] = useState(false);
@@ -61,7 +65,10 @@ export default function LibraryPage() {
             <div>
               <p className="eyebrow">Browse library</p>
               <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight sm:text-5xl">Everything you need to study.</h1>
-              <p className="mt-4 max-w-2xl text-sm leading-7 text-muted">{items.length} catalogue entries for secondary school and tertiary programmes. Search by title or subject, browse by department, filter by level, year and form, then read in the site and save to your dashboard.</p>
+              <p className="mt-4 max-w-2xl text-sm leading-7 text-muted">{items.length} catalogue entries for secondary school and tertiary programmes. Search by title or subject, pick a faculty and programme, filter by level, year and form, then read in the site and save to your dashboard.</p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Link href="/programmes" className="count-chip border-green/40 font-semibold text-green">Browse all programmes →</Link>
+              </div>
               <div className="mt-5 flex flex-wrap gap-2">
                 {categories.filter((entry) => entry.id !== "all" && (counts.get(entry.id) ?? 0) > 0).map((entry) => (
                   <span key={entry.id} className="count-chip">{entry.label} <span className="text-green">{counts.get(entry.id) ?? 0}</span></span>
@@ -86,7 +93,7 @@ export default function LibraryPage() {
             <p className="text-sm text-muted">Every listed item is hosted or source-linked after a rights review. <span className="font-semibold text-ink">No dead placeholder links.</span></p>
           </div>
           <div className="mt-8">
-            <LibraryBrowser key={`${category}-${department ?? "all"}-${level ?? "all"}-${form}-${query}`} initialQuery={query} initialCategory={category} initialDepartment={department} initialForm={form || "All forms"} initialLevel={level} />
+            <LibraryBrowser key={`${category}-${faculty ?? "all"}-${programme ?? "all"}-${level ?? "all"}-${form}-${query}`} initialQuery={query} initialCategory={category} initialFaculty={faculty} initialProgramme={programme} initialForm={form || "All forms"} initialLevel={level} />
           </div>
         </section>
       </main>

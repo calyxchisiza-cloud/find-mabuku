@@ -1,0 +1,698 @@
+[
+  {
+    "programme": "history",
+    "title": "World History: Cultures, States, and Societies to 1500",
+    "publisher": "University of North Georgia Press",
+    "pdfUrl": "https://web.ung.edu/media/university-press/World%20History%20Textbook-082817.pdf",
+    "sourcePage": "https://ung.edu/university-press/books/world-history-cultures-states-societies-to-1500.php",
+    "licence": "CC BY-SA 4.0"
+  },
+  {
+    "programme": "philosophy-religion",
+    "title": "Introduction to Philosophy: Ethics",
+    "publisher": "Rebus Community",
+    "pdfUrl": "https://press.rebus.community/intro-to-phil-ethics/open/download?type=pdf",
+    "sourcePage": "https://press.rebus.community/intro-to-phil-ethics/",
+    "licence": "CC BY 4.0"
+  },
+  {
+    "programme": "linguistics",
+    "title": "Essentials of Linguistics",
+    "publisher": "McMaster University / eCampusOntario",
+    "pdfUrl": "https://ecampusontario.pressbooks.pub/essentialsoflinguistics/open/download?type=pdf",
+    "sourcePage": "https://ecampusontario.pressbooks.pub/essentialsoflinguistics/",
+    "licence": "CC BY-SA 4.0"
+  },
+  {
+    "programme": "english-literature",
+    "title": "English Literature: Victorians and Moderns",
+    "publisher": "BCcampus Open Education",
+    "pdfUrl": "https://opentextbc.ca/englishliterature/open/download?type=pdf",
+    "sourcePage": "https://opentextbc.ca/englishliterature/",
+    "licence": "CC BY 4.0"
+  },
+  {
+    "programme": "geography",
+    "title": "Introduction to Human Geography (2nd Edition)",
+    "publisher": "University of North Georgia Press",
+    "pdfUrl": "https://oer.galileo.usg.edu/cgi/viewcontent.cgi?article=1002&context=geo-textbooks",
+    "sourcePage": "https://oer.galileo.usg.edu/geo-textbooks/2/",
+    "licence": "CC BY 4.0"
+  },
+  {
+    "programme": "fine-art",
+    "title": "Introduction to Art: Design, Context, and Meaning",
+    "publisher": "University of North Georgia Press",
+    "pdfUrl": "https://oer.galileo.usg.edu/cgi/viewcontent.cgi?article=1002&context=arts-textbooks",
+    "sourcePage": "https://oer.galileo.usg.edu/arts-textbooks/3/",
+    "licence": "CC BY-SA 4.0"
+  },
+  {
+    "programme": "music",
+    "title": "Understanding Music: Past and Present",
+    "publisher": "University of North Georgia Press",
+    "pdfUrl": "https://oer.galileo.usg.edu/cgi/viewcontent.cgi?article=1000&context=arts-textbooks",
+    "sourcePage": "https://oer.galileo.usg.edu/arts-textbooks/1",
+    "licence": "CC BY-SA 4.0"
+  },
+  {
+    "programme": "media-journalism",
+    "title": "Media, Society, Culture and You",
+    "publisher": "Rebus Community / eCampusOntario",
+    "pdfUrl": "https://openlibrary-repo.ecampusontario.ca/jspui/bitstream/123456789/691/5/Media-Society-Culture-and-You-1539701786._print.pdf",
+    "sourcePage": "https://press.rebus.community/mscy/",
+    "licence": "CC BY 4.0"
+  },
+  {
+    "programme": "design",
+    "title": "Graphic Design and Print Production Fundamentals",
+    "publisher": "BCcampus Open Education",
+    "pdfUrl": "https://opentextbc.ca/graphicdesign/open/download?type=pdf",
+    "sourcePage": "https://opentextbc.ca/graphicdesign/",
+    "licence": "CC BY 4.0"
+  },
+  {
+    "programme": "clinical-medicine",
+    "title": "Microbiology, Pharmacology, and Immunology for Pre-Clinical Students",
+    "publisher": "Virginia Tech Publishing",
+    "pdfUrl": "https://pressbooks.lib.vt.edu/micropharmimmuno/open/download?type=pdf",
+    "sourcePage": "https://pressbooks.lib.vt.edu/micropharmimmuno/",
+    "licence": "CC BY 4.0"
+  },
+  {
+    "programme": "nursing",
+    "title": "Vital Sign Measurement Across the Lifespan (3rd Edition)",
+    "publisher": "BCcampus Open Education",
+    "pdfUrl": "https://opentextbc.ca/vitalsignmeasurement/open/download?type=pdf",
+    "sourcePage": "https://opentextbc.ca/vitalsignmeasurement/",
+    "licence": "CC BY 4.0"
+  },
+  {
+    "programme": "medical-laboratory",
+    "title": "Building a Medical Terminology Foundation",
+    "publisher": "eCampusOntario",
+    "pdfUrl": "https://openlibrary-repo.ecampusontario.ca/jspui/bitstream/123456789/694/9/Building-a-Medical-Terminology-Foundation-1621000505._print.pdf",
+    "sourcePage": "https://ecampusontario.pressbooks.pub/medicalterminology/",
+    "licence": "CC BY 4.0"
+  },
+  {
+    "programme": "public-health",
+    "title": "Principles of Epidemiology: A Primer",
+    "publisher": "University of Illinois Open Publishing Network",
+    "pdfUrl": "https://iopn.library.illinois.edu/pressbooks/epidemiologyaprimer/open/download?type=pdf",
+    "sourcePage": "https://iopn.library.illinois.edu/pressbooks/epidemiologyaprimer/",
+    "licence": "CC BY 4.0"
+  },
+  {
+    "programme": "dentistry",
+    "title": "Oral Health in America: Advances and Challenges",
+    "publisher": "National Institute of Dental and Craniofacial Research (US NIH)",
+    "pdfUrl": "https://www.nidcr.nih.gov/sites/default/files/2021-12/Oral-Health-in-America-Advances-and-Challenges.pdf",
+    "sourcePage": "https://www.nidcr.nih.gov/research/oralhealthinamerica",
+    "licence": "Public domain (US Government work)"
+  },
+  {
+    "programme": "education-mathematics",
+    "title": "Mathematics for Elementary Teachers",
+    "publisher": "University of Hawaii OER",
+    "pdfUrl": "https://pressbooks.oer.hawaii.edu/mathforelementaryteachers/open/download?type=pdf",
+    "sourcePage": "https://pressbooks.oer.hawaii.edu/mathforelementaryteachers/",
+    "licence": "CC BY-SA 4.0"
+  },
+  {
+    "programme": "education-languages",
+    "title": "An Introduction to the Chichewa Language",
+    "publisher": "Peace Corps Malawi (US Government)",
+    "pdfUrl": "https://files.peacecorps.gov/multimedia/audio/languagelessons/malawi/MW_Chichewa_Language_Lessons.pdf",
+    "sourcePage": "https://www.peacecorps.gov/malawi/prepare/language/",
+    "licence": "Public domain (US Government work)"
+  },
+  {
+    "programme": "early-childhood",
+    "title": "Introduction to Early Childhood Education",
+    "publisher": "OpenWA (Washington State Board for Community and Technical Colleges)",
+    "pdfUrl": "https://openwa.pressbooks.pub/earlychildedu1/open/download?type=pdf",
+    "sourcePage": "https://openwa.pressbooks.pub/earlychildedu1/",
+    "licence": "CC BY 4.0"
+  },
+  {
+    "programme": "computer-science",
+    "title": "Mathematics for Computer Science",
+    "publisher": "MIT OpenCourseWare",
+    "pdfUrl": "https://courses.csail.mit.edu/6.042/spring18/mcs.pdf",
+    "sourcePage": "https://courses.csail.mit.edu/6.042/spring18/",
+    "licence": "CC BY-SA 3.0",
+    "description": "Discrete mathematics for computing: logic, proofs, sets, graph theory, counting and probability, written for MIT 6.042."
+  },
+  {
+    "programme": "computer-science",
+    "title": "Open Data Structures (in Python)",
+    "publisher": "Athabasca University Press",
+    "pdfUrl": "https://opendatastructures.org/versions/edition-0.1g/ods-python.pdf",
+    "sourcePage": "https://opendatastructures.org/",
+    "licence": "CC BY 2.5 Canada",
+    "description": "Data structures and algorithms with Python implementations: arrays, lists, trees, heaps, hash tables and graphs."
+  },
+  {
+    "programme": "information-systems",
+    "title": "Database Design (2nd Edition)",
+    "publisher": "BCcampus Open Education",
+    "pdfUrl": "https://opentextbc.ca/dbdesign01/open/download?type=pdf",
+    "sourcePage": "https://opentextbc.ca/dbdesign01/",
+    "licence": "CC BY 4.0",
+    "description": "Relational database design: modelling, normalisation, SQL, and the database development life cycle."
+  },
+  {
+    "programme": "software-engineering",
+    "title": "Deep into Pharo",
+    "publisher": "Square Bracket Associates",
+    "pdfUrl": "http://files.pharo.org/books-pdfs/deep-into-pharo/2013-DeepIntoPharo-EN.pdf",
+    "sourcePage": "https://open.umn.edu/opentextbooks/textbooks/deep-into-pharo",
+    "licence": "CC BY-SA 3.0",
+    "year": 2013,
+    "description": "Object-oriented software design and development in Pharo Smalltalk: collections, streams, testing, reflection and code quality.",
+    "form": "Year 2"
+  },
+  {
+    "programme": "data-science",
+    "title": "Dive into Deep Learning",
+    "publisher": "D2L.ai",
+    "pdfUrl": "https://d2l.ai/d2l-en.pdf",
+    "sourcePage": "https://d2l.ai/",
+    "licence": "CC BY-SA 4.0",
+    "description": "Interactive deep learning textbook covering linear models, multilayer networks, convolutional and recurrent networks, attention and optimisation."
+  },
+  {
+    "programme": "computer-engineering",
+    "title": "Structured Electronics Design (3rd Edition)",
+    "publisher": "TU Delft Open Textbooks",
+    "pdfUrl": "https://books.open.tudelft.nl/home/catalog/download/162/279/525?inline=1",
+    "sourcePage": "https://books.open.tudelft.nl/home/catalog/book/162",
+    "licence": "CC BY 4.0",
+    "description": "Analog and digital electronics design for computer engineering: devices, amplifiers, feedback, logic and system design."
+  },
+  {
+    "programme": "electrical-engineering",
+    "title": "Fundamentals of Electrical Engineering I",
+    "publisher": "Rice University (OpenStax CNX)",
+    "pdfUrl": "https://www.ece.rice.edu/~dhj/courses/elec241/col10040.pdf",
+    "sourcePage": "https://open.umn.edu/opentextbooks/textbooks/fundamentals-of-electrical-engineering-1",
+    "licence": "CC BY 4.0",
+    "description": "Circuits, signals, and systems: Kirchhoff's laws, phasors, frequency response, Fourier methods and digital signal processing."
+  },
+  {
+    "programme": "electrical-engineering",
+    "title": "BSc Optics (2nd Edition)",
+    "publisher": "TU Delft Open Textbooks",
+    "pdfUrl": "https://books.open.tudelft.nl/home/catalog/download/174/320/560?inline=1",
+    "sourcePage": "https://books.open.tudelft.nl/home/catalog/book/174",
+    "licence": "CC BY 4.0",
+    "description": "Geometrical and physical optics: lenses, polarisation, interference, diffraction and optical instruments.",
+    "form": "Year 2"
+  },
+  {
+    "programme": "mechanical-engineering",
+    "title": "Introductory Dynamics (Edition 1.1)",
+    "publisher": "TU Delft Open Textbooks",
+    "pdfUrl": "https://books.open.tudelft.nl/home/catalog/download/170/302/547?inline=1",
+    "sourcePage": "https://books.open.tudelft.nl/home/catalog/book/170",
+    "licence": "CC BY 4.0",
+    "description": "Particle and rigid-body dynamics: kinematics, Newton's laws, work and energy, impulse and momentum."
+  },
+  {
+    "programme": "mechanical-engineering",
+    "title": "Fracture Mechanics: An Engineering Primer (2nd Edition)",
+    "publisher": "TU Delft Open Textbooks",
+    "pdfUrl": "https://books.open.tudelft.nl/home/catalog/download/173/317/558?inline=1",
+    "sourcePage": "https://books.open.tudelft.nl/home/catalog/book/173",
+    "licence": "CC BY 4.0",
+    "description": "Stress intensity, energy release and fatigue in engineering materials, with practical design examples.",
+    "form": "Year 3"
+  },
+  {
+    "programme": "civil-engineering",
+    "title": "Computational Methods in Structural Engineering",
+    "publisher": "MDPI Books",
+    "pdfUrl": "https://mdpi-res.com/bookfiles/book/11652/Computational_Methods_in_Structural_Engineering.pdf",
+    "sourcePage": "https://www.mdpi.com/books/reprint/11652",
+    "licence": "CC BY 4.0",
+    "description": "Finite element and numerical methods applied to structural analysis, edited from open-access engineering research."
+  },
+  {
+    "programme": "biomedical-engineering",
+    "title": "Biomedical Engineering for Africa",
+    "publisher": "University of Cape Town Open Books",
+    "pdfUrl": "https://openbooks.uct.ac.za/uct/catalog/download/24/30/2309?inline=1",
+    "sourcePage": "https://openbooks.uct.ac.za/uct/catalog/book/24",
+    "licence": "CC BY 4.0",
+    "description": "Medical devices, instrumentation and healthcare technology design for African health systems."
+  },
+  {
+    "programme": "soil-science",
+    "title": "Soils Laboratory Manual (K-State Edition)",
+    "publisher": "Kansas State University Libraries",
+    "pdfUrl": "https://kstatelibraries.pressbooks.pub/soilslabmanual/open/download?type=pdf",
+    "sourcePage": "https://kstatelibraries.pressbooks.pub/soilslabmanual/",
+    "licence": "CC BY 4.0",
+    "description": "Practical soil science: sampling, texture, structure, pH, organic matter, nutrients and soil health exercises."
+  },
+  {
+    "programme": "forestry",
+    "title": "Forest Measurements: An Applied Approach",
+    "publisher": "Open Oregon Educational Resources",
+    "pdfUrl": "https://openoregon.pressbooks.pub/forestmeasurements/open/download?type=pdf",
+    "sourcePage": "https://openoregon.pressbooks.pub/forestmeasurements/",
+    "licence": "CC BY 4.0",
+    "description": "Measuring trees and stands: diameter, height, volume, growth, sampling and inventory methods."
+  },
+  {
+    "programme": "forestry",
+    "title": "Wildlife Habitat Management: Concepts and Applications in Forestry",
+    "publisher": "Oregon State University Open Educational Resources",
+    "pdfUrl": "https://open.oregonstate.education/app/uploads/sites/218/2022/10/Wildlife-Habitat-Management.pdf",
+    "sourcePage": "https://open.oregonstate.education/wildlifehabitat/",
+    "licence": "CC BY 4.0",
+    "description": "Habitat ecology and forest management for wildlife, with planning and assessment methods.",
+    "form": "Year 3"
+  },
+  {
+    "programme": "fisheries",
+    "title": "Fish, Fishing, and Conservation",
+    "publisher": "Virginia Tech Publishing",
+    "pdfUrl": "https://vtechworks.lib.vt.edu/server/api/core/bitstreams/65a7fae6-cdc3-4ae7-b7ad-694cd8b52857/content",
+    "sourcePage": "https://vtechworks.lib.vt.edu/handle/10919/112741",
+    "licence": "CC BY 4.0",
+    "description": "Fish biology, fisheries management and aquatic conservation, with case studies in sustainable fishing."
+  },
+  {
+    "programme": "horticulture",
+    "title": "Red Seal Landscape Horticulturist: Identify Plants and Plant Requirements",
+    "publisher": "Kwantlen Polytechnic University",
+    "pdfUrl": "https://kpu.pressbooks.pub/plant-identification/open/download?type=pdf",
+    "sourcePage": "https://kpu.pressbooks.pub/plant-identification/",
+    "licence": "CC BY 4.0",
+    "description": "Plant identification, classification, growth requirements and landscape horticulture practice."
+  },
+  {
+    "programme": "environmental-science",
+    "title": "Environmental Biology",
+    "publisher": "Open Oregon Educational Resources",
+    "pdfUrl": "https://openoregon.pressbooks.pub/envirobiology/open/download?type=pdf",
+    "sourcePage": "https://openoregon.pressbooks.pub/envirobiology/",
+    "licence": "CC BY 4.0",
+    "description": "Ecosystems, biodiversity, population ecology, pollution and conservation biology."
+  },
+  {
+    "programme": "food-science",
+    "title": "Human Nutrition (2nd Edition)",
+    "publisher": "University of Hawai'i at Manoa",
+    "pdfUrl": "https://pressbooks.oer.hawaii.edu/humannutrition2/open/download?type=pdf",
+    "sourcePage": "https://pressbooks.oer.hawaii.edu/humannutrition2/",
+    "licence": "CC BY 4.0",
+    "description": "Nutrients, digestion, energy balance, food safety and nutrition across the life cycle."
+  },
+  {
+    "programme": "accountancy",
+    "title": "Accounting Principles: A Business Perspective",
+    "publisher": "Global Text Project / eCampusOntario",
+    "pdfUrl": "https://openlibrary-repo.ecampusontario.ca/jspui/bitstream/123456789/425/1/Accounting%20Principles%20A%20Business%20Perspective.pdf",
+    "sourcePage": "https://openlibrary-repo.ecampusontario.ca/jspui/handle/123456789/425",
+    "licence": "CC BY-SA 2.0",
+    "description": "Financial accounting from transactions and journals to statements, analysis and managerial accounting."
+  },
+  {
+    "programme": "business-administration",
+    "title": "Project Management",
+    "publisher": "BCcampus Open Education",
+    "pdfUrl": "https://opentextbc.ca/projectmanagement/open/download?type=pdf",
+    "sourcePage": "https://opentextbc.ca/projectmanagement/",
+    "licence": "CC BY 3.0",
+    "description": "Project initiation, planning, scheduling, cost, risk, quality and project closure."
+  },
+  {
+    "programme": "marketing",
+    "title": "Electronic Commerce: The Strategic Perspective",
+    "publisher": "BCcampus Open Education",
+    "pdfUrl": "https://opentextbc.ca/electroniccommerce/open/download?type=pdf",
+    "sourcePage": "https://opentextbc.ca/electroniccommerce/",
+    "licence": "CC BY 3.0",
+    "description": "E-commerce strategy, online business models, pricing, marketing and electronic payment systems."
+  },
+  {
+    "programme": "banking-finance",
+    "title": "Liquidity, Markets and Trading in Action",
+    "publisher": "Springer Open",
+    "pdfUrl": "https://link.springer.com/content/pdf/10.1007/978-3-030-74817-3.pdf",
+    "sourcePage": "https://link.springer.com/book/10.1007/978-3-030-74817-3",
+    "licence": "CC BY 4.0",
+    "year": 2021,
+    "description": "Financial markets, liquidity, trading mechanisms and market microstructure."
+  },
+  {
+    "programme": "agribusiness",
+    "title": "Business Plan Development Guide",
+    "publisher": "University of Saskatchewan",
+    "pdfUrl": "https://mountainscholar.org/bitstreams/0237f382-6420-4912-88f5-7d52dde9ee5f/download",
+    "sourcePage": "https://mountainscholar.org/items/6207c869-cf76-4829-9e67-6a93dca1ae9d",
+    "licence": "CC BY-SA 4.0",
+    "description": "Preparing a business plan for an agricultural or rural enterprise: market analysis, operations, finance and risk."
+  },
+  {
+    "programme": "computer-science",
+    "title": "Java, Java, Java: Object-Oriented Problem Solving (3rd Edition)",
+    "publisher": "Trinity College",
+    "pdfUrl": "https://www.cs.trincoll.edu/~ram/jjj/jjj-os-20170625.pdf",
+    "sourcePage": "https://open.umn.edu/opentextbooks/textbooks/java-java-java-object-oriented-problem-solving",
+    "licence": "CC BY 4.0",
+    "year": 2016,
+    "description": "Object-oriented programming and data structures taught through Java, with worked examples and exercises."
+  },
+  {
+    "programme": "information-technology",
+    "title": "Computer Networking: Principles, Protocols and Practice (2021 Release)",
+    "publisher": "Universite catholique de Louvain",
+    "pdfUrl": "https://github.com/cnp3/ebook/releases/download/draft-3rd/CNP3-2021.pdf",
+    "sourcePage": "https://open.umn.edu/opentextbooks/textbooks/computer-networking-principles-protocols-and-practice",
+    "licence": "CC BY 3.0",
+    "year": 2021,
+    "description": "Networking for IT infrastructure: TCP/IP, routing, Ethernet, Wi-Fi, security and hands-on protocol exercises.",
+    "form": "Year 2"
+  },
+  {
+    "programme": "software-engineering",
+    "title": "Object-Oriented Reengineering Patterns",
+    "publisher": "Square Bracket Associates",
+    "pdfUrl": "http://scg.unibe.ch/download/oorp/OORP.pdf",
+    "sourcePage": "http://scg.unibe.ch/download/oorp/",
+    "licence": "CC BY-SA 4.0",
+    "year": 2013,
+    "description": "Patterns for reverse engineering, refactoring and re-engineering large object-oriented software systems.",
+    "form": "Year 3"
+  },
+  {
+    "programme": "cybersecurity",
+    "title": "Palo Alto Firewall: Practical Guidance and Hands-On Labs",
+    "publisher": "BCcampus Open Education",
+    "pdfUrl": "https://pressbooks.bccampus.ca/paloalto/open/download?type=pdf",
+    "sourcePage": "https://pressbooks.bccampus.ca/paloalto/",
+    "licence": "CC BY 4.0",
+    "year": 2022,
+    "description": "Network security practice: firewall policy, NAT, VPNs, threat prevention and hands-on lab exercises."
+  },
+  {
+    "programme": "data-science",
+    "title": "Learning Statistics with R",
+    "publisher": "Danielle Navarro (open access)",
+    "pdfUrl": "https://learningstatisticswithr.com/Learning-Statistics-with-R.pdf",
+    "sourcePage": "https://learningstatisticswithr.com/",
+    "licence": "CC BY-SA 4.0",
+    "description": "Introduction to statistics and data analysis in R: descriptive statistics, probability, hypothesis testing, regression and ANOVA."
+  },
+  {
+    "programme": "computer-engineering",
+    "title": "Digital Circuit Projects: An Overview of Digital Circuits Through Implementing Integrated Circuits (2nd Edition)",
+    "publisher": "Gettysburg College",
+    "pdfUrl": "https://cupola.gettysburg.edu/cgi/viewcontent.cgi?article=1000&context=oer",
+    "sourcePage": "https://cupola.gettysburg.edu/oer/1/",
+    "licence": "CC BY 4.0",
+    "year": 2014,
+    "description": "Digital electronics built on real integrated circuits: Boolean algebra, adders, decoders, flip-flops and state machines."
+  },
+  {
+    "programme": "civil-engineering",
+    "title": "Integrated Infrastructure Design Guide",
+    "publisher": "TU Delft Open Textbooks",
+    "pdfUrl": "https://books.open.tudelft.nl/home/catalog/download/259/531/999",
+    "sourcePage": "https://books.open.tudelft.nl/home/catalog/book/259",
+    "licence": "CC BY 4.0",
+    "description": "Transport and water infrastructure design linked to spatial planning, economics and sustainability.",
+    "form": "Year 3"
+  },
+  {
+    "programme": "electrical-engineering",
+    "title": "Electromagnetics, Volume 1",
+    "publisher": "Virginia Tech Publishing",
+    "pdfUrl": "https://vtechworks.lib.vt.edu/server/api/core/bitstreams/9c823491-b65b-4884-a6cb-8221febf270f/content",
+    "sourcePage": "https://vtechworks.lib.vt.edu/handle/10919/84164",
+    "licence": "CC BY-SA 4.0",
+    "year": 2018,
+    "description": "Transmission lines, electrostatics, magnetostatics and Maxwell's equations with worked problems.",
+    "form": "Year 2"
+  },
+  {
+    "programme": "telecom-engineering",
+    "title": "Wireless Networking in the Developing World (3rd Edition)",
+    "publisher": "WNDW Project",
+    "pdfUrl": "https://wndw.net/pdf/wndw3-en/wndw3-ebook.pdf",
+    "sourcePage": "https://wndw.net/license.html",
+    "licence": "CC BY-SA 3.0",
+    "year": 2013,
+    "description": "Designing and operating low-cost wireless and community networks: radio physics, antennas, link planning and network operations."
+  },
+  {
+    "programme": "mechanical-engineering",
+    "title": "Manufacturing Processes 4-5",
+    "publisher": "Open Oregon Educational Resources",
+    "pdfUrl": "https://openoregon.pressbooks.pub/manufacturingprocesses45/open/download?type=pdf",
+    "sourcePage": "https://openoregon.pressbooks.pub/manufacturingprocesses45/",
+    "licence": "CC BY 4.0",
+    "year": 2019,
+    "description": "Workshop and manufacturing practice: measurement, bench work, drilling, turning, milling, grinding and CNC basics."
+  },
+  {
+    "programme": "renewable-energy",
+    "title": "The Fluid Dynamic Basis for Actuator Disc and Rotor Theories (Revised 2nd Edition)",
+    "publisher": "TU Delft Open Textbooks",
+    "pdfUrl": "https://books.open.tudelft.nl/home/catalog/download/49/59/131",
+    "sourcePage": "https://books.open.tudelft.nl/home/catalog/book/49",
+    "licence": "CC BY 4.0",
+    "year": 2022,
+    "description": "Momentum theory and aerodynamics behind wind-turbine and propeller rotor design.",
+    "form": "Year 3"
+  },
+  {
+    "programme": "soil-science",
+    "title": "Rain or Shine: An Introduction to Soil Science",
+    "publisher": "Oklahoma State University Libraries",
+    "pdfUrl": "https://open.library.okstate.edu/rainorshine/open/download?type=pdf",
+    "sourcePage": "https://open.library.okstate.edu/rainorshine/",
+    "licence": "CC BY 4.0",
+    "year": 2019,
+    "description": "Soil formation, physical and chemical properties, soil water and soil management for agriculture."
+  },
+  {
+    "programme": "agribusiness",
+    "title": "Introduction to Agricultural Economics",
+    "publisher": "West Hills Community College District Open Press",
+    "pdfUrl": "https://pressbooks.whccd.edu/ag-econ/open/download?type=pdf",
+    "sourcePage": "https://pressbooks.whccd.edu/ag-econ/",
+    "licence": "CC BY 4.0",
+    "description": "Farm production, costs, markets, prices and agricultural policy for agribusiness students.",
+    "form": "Year 2"
+  },
+  {
+    "programme": "accountancy",
+    "title": "Principles of Financial Accounting",
+    "publisher": "University of North Georgia Press",
+    "pdfUrl": "https://web.ung.edu/media/university-press/Principles-of-Financial-Accounting.pdf",
+    "sourcePage": "https://oer.galileo.usg.edu/business-textbooks/7/",
+    "licence": "CC BY-SA 4.0",
+    "year": 2017,
+    "description": "The accounting cycle, financial statements, receivables, inventory, liabilities and partnerships."
+  },
+  {
+    "programme": "business-administration",
+    "title": "Introduction to Business",
+    "publisher": "OpenStax (Rice University)",
+    "pdfUrl": "https://assets.openstax.org/oscms-prodcms/media/documents/IntroductionToBusiness-OP_8D04gAa.pdf",
+    "sourcePage": "https://openstax.org/details/books/introduction-business",
+    "licence": "CC BY 4.0",
+    "year": 2018,
+    "description": "Business functions for first-year students: management, marketing, finance, operations, human resources and ethics."
+  },
+  {
+    "programme": "earth-science",
+    "title": "Laboratory Manual for Introductory Geology",
+    "publisher": "University of North Georgia Press",
+    "pdfUrl": "https://web.ung.edu/media/university-press/Laboratory%20Manual%20for%20Introductory%20Geology%20Updated%20061620.pdf",
+    "sourcePage": "https://oer.galileo.usg.edu/geo-textbooks/1/",
+    "licence": "CC BY-SA 4.0",
+    "year": 2015,
+    "description": "Minerals, rocks, plate tectonics, structures, maps, climate and Earth history with lab exercises."
+  },
+  {
+    "programme": "development-studies",
+    "title": "Introduction to the Sustainable Development Goals",
+    "publisher": "eCampusOntario",
+    "pdfUrl": "https://ecampusontario.pressbooks.pub/sdgintro/open/download?type=pdf",
+    "sourcePage": "https://ecampusontario.pressbooks.pub/sdgintro/",
+    "licence": "CC BY 4.0",
+    "description": "The 17 Sustainable Development Goals, development policy and sustainability challenges with case studies."
+  },
+  {
+    "programme": "law",
+    "title": "Fundamentals of Public Law",
+    "publisher": "Atlantic OER (REL Atlantique)",
+    "pdfUrl": "https://pressbooks.atlanticoer-relatlantique.ca/fundamentalspubliclaw/open/download?type=pdf",
+    "sourcePage": "https://pressbooks.atlanticoer-relatlantique.ca/fundamentalspubliclaw/",
+    "licence": "CC BY 4.0",
+    "description": "Sources of law, constitutional principles, institutions, rights and administrative law in a common-law system."
+  },
+  {
+    "programme": "marketing",
+    "title": "Foundations in Digital Marketing",
+    "publisher": "BCcampus Open Education",
+    "pdfUrl": "https://opentextbc.ca/foundationsdigitalmarketing/open/download?type=pdf",
+    "sourcePage": "https://opentextbc.ca/foundationsdigitalmarketing/",
+    "licence": "CC BY 4.0",
+    "year": 2023,
+    "description": "Marketing strategy, branding, content, social media, analytics, SEO and campaign measurement."
+  },
+  {
+    "programme": "food-science",
+    "title": "Introduction to Food Production and Service",
+    "publisher": "Penn State University",
+    "pdfUrl": "https://psu.pb.unizin.org/hmd329/open/download?type=pdf",
+    "sourcePage": "https://psu.pb.unizin.org/hmd329/",
+    "licence": "CC BY 4.0",
+    "description": "Food production systems, food safety and HACCP, menu engineering, purchasing and service operations."
+  },
+  {
+    "programme": "social-work",
+    "title": "Exploring Human Services",
+    "publisher": "College of DuPage Pressbooks",
+    "pdfUrl": "https://cod.pressbooks.pub/exploringhumanservices/open/download?type=pdf",
+    "sourcePage": "https://cod.pressbooks.pub/exploringhumanservices/",
+    "licence": "CC BY 4.0",
+    "description": "The helping professions, ethics, case management, counselling skills and social policy."
+  },
+  {
+    "programme": "midwifery",
+    "title": "Midwifery and Sexuality",
+    "publisher": "Springer Open",
+    "pdfUrl": "https://link.springer.com/content/pdf/10.1007/978-3-031-18432-1.pdf",
+    "sourcePage": "https://link.springer.com/book/10.1007/978-3-031-18432-1",
+    "licence": "CC BY 4.0",
+    "year": 2023,
+    "description": "Sexual health, counselling and care across pregnancy, birth and the postpartum period for midwives and obstetric teams.",
+    "form": "Year 2"
+  },
+  {
+    "programme": "physiotherapy",
+    "title": "Manipulating Practices: A Critical Physiotherapy Reader",
+    "publisher": "Cappelen Damm Akademisk (Nordic Open Access)",
+    "pdfUrl": "https://press.nordicopenaccess.no/index.php/noasp/catalog/download/29/119/956",
+    "sourcePage": "https://press.nordicopenaccess.no/index.php/noasp/catalog/book/29",
+    "licence": "CC BY 4.0",
+    "year": 2018,
+    "description": "Physiotherapy practice, clinical reasoning, movement science and rehabilitation theory.",
+    "form": "Year 2"
+  },
+  {
+    "programme": "medical-imaging",
+    "title": "Medical Imaging Systems: An Introductory Guide",
+    "publisher": "Springer (LNCS)",
+    "pdfUrl": "https://link.springer.com/content/pdf/10.1007/978-3-319-96520-8.pdf",
+    "sourcePage": "https://link.springer.com/book/10.1007/978-3-319-96520-8",
+    "licence": "CC BY 4.0",
+    "year": 2018,
+    "description": "X-ray, CT, MRI, ultrasound and nuclear imaging physics, reconstruction and clinical applications.",
+    "form": "Year 2"
+  },
+  {
+    "programme": "medicine",
+    "title": "Clinical Procedures for Safer Patient Care",
+    "publisher": "BCcampus Open Education",
+    "pdfUrl": "https://opentextbc.ca/clinicalskills/open/download?type=pdf",
+    "sourcePage": "https://opentextbc.ca/clinicalskills/",
+    "licence": "CC BY 4.0",
+    "year": 2015,
+    "description": "Clinical assessment, infection control, medication administration and bedside procedures for health professionals."
+  },
+  {
+    "programme": "pharmacy",
+    "title": "Public Health in Pharmacy Practice: A Casebook (2nd Edition)",
+    "publisher": "Milne Open Textbooks (SUNY)",
+    "pdfUrl": "https://milnepublishing.geneseo.edu/publichealthforpharmacy/open/download?type=pdf",
+    "sourcePage": "https://milnepublishing.geneseo.edu/publichealthforpharmacy/",
+    "licence": "CC BY 4.0",
+    "year": 2021,
+    "description": "Pharmacy casebook on pharmacotherapy, medication safety, infectious disease, health policy and pharmaceutical public health.",
+    "form": "Year 2"
+  },
+  {
+    "programme": "public-health",
+    "title": "Evidence Use in Health Policy Making",
+    "publisher": "Palgrave Macmillan (Springer)",
+    "pdfUrl": "https://link.springer.com/content/pdf/10.1007/978-3-319-93467-9.pdf",
+    "sourcePage": "https://link.springer.com/book/10.1007/978-3-319-93467-9",
+    "licence": "CC BY 4.0",
+    "year": 2018,
+    "description": "How evidence is used in health policy formulation, governance and health system decision-making.",
+    "form": "Year 3"
+  },
+  {
+    "programme": "education-humanities",
+    "title": "Educational Psychology",
+    "publisher": "University of Manitoba",
+    "pdfUrl": "https://home.cc.umanitoba.ca/~seifert/EdPsy2009.pdf",
+    "sourcePage": "https://open.umn.edu/opentextbooks/textbooks/educational-psychology",
+    "licence": "CC BY 4.0",
+    "year": 2009,
+    "description": "Learning, development, motivation, classroom management and assessment for teachers."
+  },
+  {
+    "programme": "education-humanities",
+    "title": "Bridging Educational Leadership, Curriculum Theory and Didaktik",
+    "publisher": "Springer Open",
+    "pdfUrl": "https://link.springer.com/content/pdf/10.1007/978-3-319-58650-2.pdf",
+    "sourcePage": "https://link.springer.com/book/10.1007/978-3-319-58650-2",
+    "licence": "CC BY 4.0",
+    "year": 2017,
+    "description": "Curriculum theory, Didaktik and educational leadership for teacher education.",
+    "form": "Year 2"
+  },
+  {
+    "programme": "education-sciences",
+    "title": "Reimagining Science Education in the Anthropocene",
+    "publisher": "Palgrave Macmillan (Springer)",
+    "pdfUrl": "https://link.springer.com/content/pdf/10.1007/978-3-030-79622-8.pdf",
+    "sourcePage": "https://link.springer.com/book/10.1007/978-3-030-79622-8",
+    "licence": "CC BY 4.0",
+    "year": 2022,
+    "description": "Science curriculum, pedagogy and teaching practice for science educators.",
+    "form": "Year 3"
+  },
+  {
+    "programme": "education-agriculture",
+    "title": "Strengthening Agricultural Extension and Advisory Systems",
+    "publisher": "World Bank",
+    "pdfUrl": "https://documents1.worldbank.org/curated/en/873411468159312382/pdf/565870NWP0ARD0110Stren1combined1web.pdf",
+    "sourcePage": "https://openknowledge.worldbank.org/entities/publication/2f1b1b47-9ff7-57ea-a6ac-ecf6bd78bd4a",
+    "licence": "CC BY 3.0 IGO",
+    "year": 2010,
+    "description": "Assessing, transforming and evaluating agricultural extension and advisory systems for smallholder farmers.",
+    "form": "Year 2"
+  },
+  {
+    "programme": "law",
+    "title": "Government Powers and Limitations",
+    "publisher": "Oregon State University Open Textbooks",
+    "pdfUrl": "https://open.oregonstate.education/governmentpowers/open/download?type=pdf",
+    "sourcePage": "https://open.oregonstate.education/governmentpowers/",
+    "licence": "CC BY 4.0",
+    "year": 2024,
+    "description": "Constitutional law casebook on separation of powers, federalism and limits on government authority."
+  },
+  {
+    "programme": "law",
+    "title": "Rights of the Accused",
+    "publisher": "Oregon State University Open Textbooks",
+    "pdfUrl": "https://open.oregonstate.education/rightsoftheaccused/open/download?type=pdf",
+    "sourcePage": "https://open.oregonstate.education/rightsoftheaccused/",
+    "licence": "CC BY 4.0",
+    "year": 2025,
+    "description": "Criminal procedure casebook on arrest, search, counsel, trial rights and due process.",
+    "form": "Year 2"
+  }
+]

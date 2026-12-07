@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { trpc } from "@/lib/trpc";
-import { departmentForSubject, departmentLabel, type DepartmentId } from "./departments";
+import { programmeParams, type FacultyId, type ProgrammeId } from "./programmes";
 
 export type ItemType = "paper" | "resource";
 export type CategoryId = "all" | "papers" | "books" | "guides" | "syllabus" | "other";
@@ -88,8 +88,10 @@ export type LibraryItem = {
   category: CategoryId;
   form: string;
   subject: string;
-  department: DepartmentId;
-  departmentLabel: string;
+  programme: ProgrammeId;
+  programmeLabel: string;
+  faculty: FacultyId;
+  facultyLabel: string;
   year: number | null;
   qualification: string | null;
   publisher: string | null;
@@ -135,7 +137,7 @@ export function coverUrl(item: LibraryItem) {
 }
 
 export function searchHaystack(item: LibraryItem) {
-  return [item.title, item.subject, item.departmentLabel, item.form, item.year ?? "", item.kindLabel, item.qualification ?? "", item.publisher ?? "", item.curriculum ?? "", item.sourceLabel ?? ""]
+  return [item.title, item.subject, item.programmeLabel, item.facultyLabel, item.form, item.year ?? "", item.kindLabel, item.qualification ?? "", item.publisher ?? "", item.curriculum ?? "", item.sourceLabel ?? ""]
     .join(" ")
     .toLowerCase();
 }
@@ -225,8 +227,7 @@ export function paperToItem(paper: PaperRow): LibraryItem {
     category: "papers",
     form: paper.form,
     subject: paper.subject,
-    department: departmentForSubject(paper.subject),
-    departmentLabel: departmentLabel(departmentForSubject(paper.subject)),
+    ...programmeParams(paper),
     year: paper.year,
     qualification: paper.qualification,
     publisher: null,
@@ -252,8 +253,7 @@ export function resourceToItem(resource: ResourceRow): LibraryItem {
     category: categoryForResource(resource.resourceType),
     form: resource.form,
     subject: resource.subject,
-    department: departmentForSubject(resource.subject),
-    departmentLabel: departmentLabel(departmentForSubject(resource.subject)),
+    ...programmeParams(resource),
     year: resource.year,
     qualification: resource.qualification,
     publisher: resource.publisher,

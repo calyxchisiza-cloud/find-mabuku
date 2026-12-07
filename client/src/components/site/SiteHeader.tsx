@@ -8,6 +8,7 @@ import { SubmitBookModal } from "@/components/library/SubmitBookModal";
 
 const navItems = [
   { href: "/library", label: "Browse library" },
+  { href: "/programmes", label: "Programmes" },
   { href: "/shop", label: "Book shop" },
   { href: "/ai-lab", label: "AI study lab" },
   { href: "/how-it-works", label: "How it works" },
@@ -61,11 +62,16 @@ export function SiteHeader() {
 
           <nav className="hidden items-center justify-center gap-4 lg:flex xl:gap-6" aria-label="Primary">
             <Link href="/" className={`nav-item ${location === "/" ? "active" : ""}`}>Home</Link>
+            <Link href="/programmes" className={`nav-item ${isActive("/programmes") ? "active" : ""}`}>Programmes</Link>
             <div className="nav-dropdown group">
               <Link href="/library" className={`nav-item ${isActive("/library") ? "active" : ""}`}>
                 Browse library <ChevronDown size={13} className="transition group-hover:rotate-180" />
               </Link>
               <div className="nav-menu">
+                <Link href="/programmes" className="nav-menu-item">
+                  <span className="font-semibold text-ink">Programmes &amp; courses</span>
+                  <span className="text-xs text-muted">Books grouped by the course you study.</span>
+                </Link>
                 {categories.map((item) => (
                   <Link key={item.id} href={item.id === "all" ? "/library" : `/library?category=${item.id}`} className="nav-menu-item">
                     <span className="font-semibold text-ink">{item.label}</span>

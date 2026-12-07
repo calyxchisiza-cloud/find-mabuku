@@ -9,6 +9,7 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
 import LibraryPage from "./pages/Library";
+import ProgrammesPage from "./pages/Programmes";
 import AiLabPage from "./pages/AiLab";
 import HowItWorksPage from "./pages/HowItWorks";
 import DevelopersPage from "./pages/Developers";
@@ -30,6 +31,7 @@ function Router() {
       <Switch>
         <Route path="/" component={Home} />
         <Route path="/library" component={LibraryPage} />
+        <Route path="/programmes" component={ProgrammesPage} />
         <Route path="/read/:kind/:id" component={ReaderPage} />
         <Route path="/ai-lab" component={AiLabPage} />
         <Route path="/how-it-works" component={HowItWorksPage} />

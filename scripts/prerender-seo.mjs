@@ -20,6 +20,12 @@ const pages = [
       "Browse free Malawi resources for Form 1–4: past papers, textbooks, revision guides and syllabi. Filter by form and subject, then read in the site.",
   },
   {
+    path: "/programmes",
+    title: "Programmes & Courses in Malawi — Books by Course | Find Mabuku",
+    description:
+      "Browse free textbooks by university and college programme in Malawi: Education, Computing, Engineering, Health, Law, Business, Agriculture, Sciences and more. Pick your course and read the books set for it.",
+  },
+  {
     path: "/ai-lab",
     title: "AI Study Lab — Practice Questions from Your Books | Find Mabuku",
     description:
