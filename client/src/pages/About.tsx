@@ -85,18 +85,17 @@ export default function AboutPage() {
             <p className="mt-3 text-sm leading-7 text-muted">Find Mabuku is independently built and maintained in Malawi. The platform, catalogue and design are developed by Calyx Chisiza, with development support from Data Factory Tech Hub.</p>
           </div>
           <div className="mt-6 grid gap-4 md:grid-cols-2">
-            <article className="overflow-hidden rounded-3xl border border-border bg-white shadow-[0_14px_36px_rgba(23,32,29,.05)]">
-              <div className="relative h-[320px] w-full overflow-hidden bg-[#e8ebe4]">
+            <article className="flex gap-5 rounded-3xl border border-border bg-white p-5 shadow-[0_14px_36px_rgba(23,32,29,.05)] sm:p-6">
+              <div className="aspect-[853/1280] w-[112px] shrink-0 overflow-hidden rounded-2xl bg-[#e8ebe4] sm:w-[132px]">
                 <img
                   src="/team/calyx-chisiza.jpg"
                   alt="Calyx Chisiza, founder, owner and developer of Find Mabuku"
-                  className="h-full w-full object-cover object-[50%_16%]"
+                  className="h-full w-full object-cover"
                   loading="eager"
                   decoding="async"
                 />
-                <span className="absolute left-4 top-4 rounded-full bg-white/90 px-3 py-1 text-[10px] font-bold uppercase tracking-[.14em] text-green backdrop-blur">Founder &amp; developer</span>
               </div>
-              <div className="p-6">
+              <div className="min-w-0">
                 <h3 className="font-display text-xl font-semibold text-ink">Calyx Chisiza</h3>
                 <p className="mt-1 text-[11px] font-bold uppercase tracking-[.14em] text-green">Founder, owner &amp; developer</p>
                 <p className="mt-3 text-sm leading-7 text-muted">
@@ -104,17 +103,17 @@ export default function AboutPage() {
                 </p>
               </div>
             </article>
-            <article className="flex flex-col overflow-hidden rounded-3xl border border-border bg-white shadow-[0_14px_36px_rgba(23,32,29,.05)]">
-              <div className="flex h-[320px] w-full items-center justify-center bg-[#f4f0e4] px-10">
+            <article className="flex gap-5 rounded-3xl border border-border bg-white p-5 shadow-[0_14px_36px_rgba(23,32,29,.05)] sm:p-6">
+              <div className="flex size-[112px] shrink-0 items-center justify-center rounded-2xl bg-[#f4f0e4] p-3 sm:size-[132px]">
                 <img
                   src="/brand/datafactory-tech-hub.png"
                   alt="Data Factory Tech Hub"
-                  className="max-h-[104px] w-auto max-w-full"
+                  className="max-h-[46px] w-auto max-w-full"
                   loading="eager"
                   decoding="async"
                 />
               </div>
-              <div className="p-6">
+              <div className="min-w-0">
                 <h3 className="font-display text-xl font-semibold text-ink">Data Factory Tech Hub</h3>
                 <p className="mt-1 text-[11px] font-bold uppercase tracking-[.14em] text-green">Development contributor</p>
                 <p className="mt-3 text-sm leading-7 text-muted">
