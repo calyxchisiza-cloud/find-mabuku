@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { CoverImage } from "@/components/library/CoverImage";
 import { coverTone, formMatches, formSections, initials, useLibraryCatalog, type LibraryItem } from "@/components/library/catalog";
+import { departments, type DepartmentId } from "@/components/library/departments";
 import { ShareDialog } from "@/components/library/ShareDialog";
 import { SubmitBookModal } from "@/components/library/SubmitBookModal";
 import { SubmitPaperModal } from "@/components/library/SubmitPaperModal";
@@ -91,7 +92,7 @@ export default function Home() {
   const [query, setQuery] = useState("");
   const [showBook, setShowBook] = useState(false);
   const [showPaper, setShowPaper] = useState(false);
-  const subjectRail = useRef<HTMLDivElement>(null);
+  const departmentRail = useRef<HTMLDivElement>(null);
   const viewedRail = useRef<HTMLDivElement>(null);
   const downloadRail = useRef<HTMLDivElement>(null);
   const newRail = useRef<HTMLDivElement>(null);
@@ -108,10 +109,13 @@ export default function Home() {
     return byForm;
   }, [items]);
 
-  const subjects = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const item of items) map.set(item.subject, (map.get(item.subject) ?? 0) + 1);
-    return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
+  const departmentCards = useMemo(() => {
+    const map = new Map<DepartmentId, number>();
+    for (const item of items) map.set(item.department, (map.get(item.department) ?? 0) + 1);
+    return departments
+      .filter((entry) => entry.id !== "all" && (map.get(entry.id) ?? 0) > 0)
+      .map((entry) => ({ ...entry, count: map.get(entry.id) ?? 0 }))
+      .sort((a, b) => b.count - a.count);
   }, [items]);
 
   const bookPool = useMemo(() => items.filter((item) => item.category === "books"), [items]);
@@ -300,25 +304,26 @@ export default function Home() {
           </div>
         </section>
 
-        <section className="shelf-section bg-cream/70">
+        <section id="departments" className="shelf-section bg-cream/70">
           <div className="container">
             <div className="shelf-head">
               <div>
-                <p className="eyebrow">Subjects</p>
-                <h2 className="section-title mt-2">Pick your favourite.</h2>
+                <p className="eyebrow">Departments</p>
+                <h2 className="section-title mt-2">Study by department.</h2>
               </div>
               <div className="shelf-tools">
-                <button type="button" className="rail-arrow" onClick={() => scrollRail(subjectRail, -1)} aria-label="Scroll subjects left"><ArrowLeft size={17} /></button>
-                <button type="button" className="rail-arrow" onClick={() => scrollRail(subjectRail, 1)} aria-label="Scroll subjects right"><ArrowRight size={17} /></button>
+                <button type="button" className="rail-arrow" onClick={() => scrollRail(departmentRail, -1)} aria-label="Scroll departments left"><ArrowLeft size={17} /></button>
+                <button type="button" className="rail-arrow" onClick={() => scrollRail(departmentRail, 1)} aria-label="Scroll departments right"><ArrowRight size={17} /></button>
               </div>
             </div>
-            <div className="subject-rail" ref={subjectRail}>
-              {subjects.map(([subject, count]) => (
-                <Link key={subject} href={`/library?q=${encodeURIComponent(subject)}`} className="subject-card group">
-                  <span className="subject-letter">{subject.slice(0, 1)}</span>
+            <p className="-mt-2 max-w-2xl text-sm leading-6 text-muted">Every field in one place — from secondary subjects to university programmes, grouped the way faculties and departments organise them.</p>
+            <div className="subject-rail" ref={departmentRail}>
+              {departmentCards.map((entry) => (
+                <Link key={entry.id} href={`/library?department=${entry.id}`} className="subject-card group">
+                  <span className="subject-letter">{entry.label.slice(0, 1)}</span>
                   <span>
-                    <span className="block font-display text-lg font-semibold leading-snug text-ink">{subject}</span>
-                    <span className="mt-1 block text-[10px] font-bold uppercase tracking-[.16em] text-muted">{count} {count === 1 ? "resource" : "resources"}</span>
+                    <span className="block font-display text-lg font-semibold leading-snug text-ink">{entry.label}</span>
+                    <span className="mt-1 block text-[10px] font-bold uppercase tracking-[.16em] text-muted">{entry.count} {entry.count === 1 ? "resource" : "resources"}</span>
                     <span className="mt-3 inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-[.12em] text-green">Browse <ArrowRight size={12} /></span>
                   </span>
                 </Link>
