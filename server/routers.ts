@@ -8,7 +8,7 @@ import { getSessionCookieOptions } from "./_core/cookies.js";
 import { assertStorageHeadroom, getStorageUsage, storageLimitBytes } from "./_core/storageUsage.js";
 import { systemRouter } from "./_core/systemRouter.js";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc.js";
-import { createEducationalResource, createPaper, createResourceSubmission, createSubmission, deletePaperRecord, deleteResourceRecord, deleteSavedAiWork, getAdminAnalytics, getPaperSubmission, getPublishedItemFile, getResourceSubmission, getUserById, getUserDashboard, incrementItemCounter, listAllPapers, listAllResources, listBackups, listMyUploads, listPublishedPapers, listPublishedResources, listResourceSubmissions, listSavedAiWork, listSavedItemKeys, listSavedLibrary, listSubmissions, listUsersWithStats, moderateResourceSubmission, moderateSubmission, recordAiRun, recordLibraryEvent, saveAiWorkToLibrary, saveReadingProgress, setPaperStatus, setResourceStatus, setUserAdsDisabled, setUserDisabled, setUserRole, toggleSavedItem, updatePaperRecord, updateResourceRecord, updateUserProfile } from "./db.js";
+import { approveStagingRecord, createEducationalResource, createPaper, createResourceSubmission, createSubmission, deletePaperRecord, deleteResourceRecord, deleteSavedAiWork, getAdminAnalytics, getPaperSubmission, getPublishedItemFile, getResourceSubmission, getStagingRecord, getUserById, getUserDashboard, incrementItemCounter, listAllPapers, listAllResources, listBackups, listMyUploads, listPublishedPapers, listPublishedResources, listResourceSubmissions, listSavedAiWork, listSavedItemKeys, listSavedLibrary, listStaging, listSubmissions, listUsersWithStats, moderateResourceSubmission, moderateSubmission, recordAiRun, recordLibraryEvent, rejectStagingRecord, saveAiWorkToLibrary, saveReadingProgress, setPaperStatus, setResourceStatus, setUserAdsDisabled, setUserDisabled, setUserRole, stagingCounts, toggleSavedItem, updatePaperRecord, updateResourceRecord, updateUserProfile } from "./db.js";
 import { storageGetSignedUrl, storagePutPrivate, storagePutPublic } from "./storage.js";
 import { adminListAllListings, adminMoneyOverview, adminRemoveListing, approveWithdrawal, checkPayment, createListing, getListingDetail, getSellerProfile, getSubscriptionStatus, getWalletSummary, listMyListings, listMyWithdrawals, listPublicListings, listWalletTransactions, purchaseListing, rejectWithdrawal, requestWithdrawal, saveSellerProfile, setListingStatus, startSubscription, startWalletTopup } from "./marketplace.js";
 import { adsMode, clearEmailOutbox, getAdsDecision, getDownloadPolicy, getEmailStatus, getNewsSubscriptionForUser, getPlanPrices, listEmailOutbox, listNewsSubscriptions, queueItemAlertById, removeNewsSubscription, saveNewsSubscription, sendPendingEmails, setAdsMode, setDownloadPolicy, setPlanPrices, unsubscribeNews } from "./settings.js";
@@ -734,6 +734,29 @@ export const appRouter = router({
         await notifyCatalog("item.published", "paper", id, input.title);
         return id;
       }),
+    }),
+    staging: router({
+      // Private rights-verification holding area. Files stay under `private/`
+      // keys and are unreachable from every public route until an admin
+      // approves them here.
+      list: adminProcedure.input(z.object({ status: z.enum(["staged", "approved", "rejected"]).optional(), limit: z.number().int().min(1).max(1000).default(200) }).optional()).query(async ({ input }) => {
+        const [counts, rows] = await Promise.all([stagingCounts(), listStaging(input?.status ?? "staged")]);
+        return { counts, items: rows.slice(0, input?.limit ?? 200), total: rows.length };
+      }),
+      fileUrl: adminProcedure.input(z.object({ id: z.number().int().positive() })).query(async ({ input }) => {
+        const item = await getStagingRecord(input.id);
+        if (!item) throw new TRPCError({ code: "NOT_FOUND", message: "Staged file not found." });
+        return storageGetSignedUrl(item.storageKey, 600);
+      }),
+      approve: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ input, ctx }) => {
+        const result = await approveStagingRecord(input.id, ctx.user.id);
+        if (result.paperId) {
+          await queueItemAlertById("paper", result.paperId).catch((error) => console.warn("[Alerts] staged paper", error instanceof Error ? error.message : error));
+          await notifyCatalog("item.published", "paper", result.paperId, result.title);
+        }
+        return result;
+      }),
+      reject: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ input, ctx }) => rejectStagingRecord(input.id, ctx.user.id)),
     }),
     resources: router({
       create: adminProcedure.input(z.object({ title: z.string().min(3).max(255), resourceType: z.enum(["textbook", "workbook", "revision_guide", "teacher_guide", "dictionary", "syllabus", "course_material", "other"]), curriculum: z.string().max(120).default("Malawi curriculum"), qualification: qualificationSchema.nullable().optional(), form: z.string().min(1).max(32), subject: z.string().min(2).max(120), publisher: z.string().max(255).optional(), year: z.number().int().min(1900).max(2100).nullable().optional(), sourceUrl: z.string().url().max(1000).optional().or(z.literal("")), sourceLabel: z.string().max(255).optional(), description: z.string().max(5000).optional(), rightsStatus: z.enum(["link_only", "permission_cleared", "user_owned", "public_domain"]), storageKey: z.string().max(512).optional() })).mutation(async ({ input, ctx }) => {

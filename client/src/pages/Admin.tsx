@@ -121,6 +121,23 @@ function statusBadge(status: string) {
   return <span className={`rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${style}`}>{status}</span>;
 }
 
+function StagingPreview({ id }: { id: number }) {
+  const utils = trpc.useUtils();
+  const [busy, setBusy] = useState(false);
+  const openFile = async () => {
+    setBusy(true);
+    try {
+      const url = await utils.client.admin.staging.fileUrl.query({ id });
+      window.open(url, "_blank", "noopener,noreferrer");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not open the staged file.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <Button size="sm" variant="outline" onClick={openFile} disabled={busy}>{busy ? <Loader2 size={14} className="animate-spin" /> : <Eye size={14} />} Preview</Button>;
+}
+
 function AdminFileLink({ kind, id }: { kind: "paper" | "resource"; id: number }) {
   const utils = trpc.useUtils();
   const [busy, setBusy] = useState(false);
@@ -301,6 +318,26 @@ export default function Admin() {
   });
   const moderateBook = trpc.admin.resourceSubmissions.moderate.useMutation({
     onSuccess: () => { toast.success("Book decision saved"); void bookSubmissions.refetch(); void utils.admin.analytics.invalidate(); },
+    onError: (error) => toast.error(error.message),
+  });
+
+  const [stagingStatus, setStagingStatus] = useState<"staged" | "approved" | "rejected">("staged");
+  const stagingQuery = trpc.admin.staging.list.useQuery({ status: stagingStatus }, { enabled: isAdmin && tab === "library", retry: false });
+  const approveStaged = trpc.admin.staging.approve.useMutation({
+    onSuccess: () => {
+      toast.success("Document published from staging");
+      void stagingQuery.refetch();
+      void papersQuery.refetch();
+      void utils.admin.analytics.invalidate();
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const rejectStaged = trpc.admin.staging.reject.useMutation({
+    onSuccess: () => {
+      toast.success("Document rejected — the private copy is kept for the record");
+      void stagingQuery.refetch();
+      void utils.admin.analytics.invalidate();
+    },
     onError: (error) => toast.error(error.message),
   });
 
@@ -647,7 +684,51 @@ export default function Admin() {
       {tab === "library" && (
         <>
           <AppPageHeader eyebrow="Library manager" title="Books & papers" description="View, edit, publish or remove any record in the catalogue." actions={<Button className="bg-green text-white hover:bg-green/90" onClick={() => setTab("uploads")}><Upload size={15} /> Upload material</Button>} />
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+
+          <section className="app-panel mt-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="app-panel-title">Rights staging — pending permission</p>
+                <p className="mt-1 max-w-2xl text-xs leading-5 text-muted">Private copies are held here while redistribution rights are unconfirmed. They are not reachable from the library, search or any public link. Approve a document only after written permission is confirmed; approval copies it to public storage and publishes the record.</p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                {(["staged", "approved", "rejected"] as const).map((value) => (
+                  <button key={value} type="button" onClick={() => setStagingStatus(value)} className={`rounded-lg px-3 py-1.5 text-xs font-bold capitalize transition ${stagingStatus === value ? "bg-green text-white" : "bg-paper text-muted hover:text-ink"}`}>
+                    {value === "staged" ? "Pending permission" : value} {stagingStatus === value ? `· ${stagingQuery.data?.total ?? 0}` : ""}
+                  </button>
+                ))}
+                <span className="text-xs font-semibold text-muted">{stagingQuery.data?.counts ? `${stagingQuery.data.counts.staged} pending · ${stagingQuery.data.counts.approved} approved · ${formatBytes(stagingQuery.data.counts.bytesStaged)}` : ""}</span>
+              </div>
+            </div>
+            <div className="mt-3 divide-y divide-border">
+              {stagingQuery.data?.items.map((item) => (
+                <div key={item.id} className="flex flex-col gap-2 py-3 lg:flex-row lg:items-center lg:justify-between">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-ink">{item.title}</span>
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${item.status === "approved" ? "bg-green/10 text-green" : item.status === "rejected" ? "bg-red-50 text-red-600" : "bg-yellow/20 text-[#8b641c]"}`}>{item.status === "staged" ? "Pending permission" : item.status}</span>
+                    </div>
+                    <p className="mt-0.5 text-xs text-muted">{item.qualification} · {item.form} · {item.subject}{item.year ? ` · ${item.year}` : ""} · {formatBytes(item.bytes ?? 0)}{item.paperId ? ` · record #${item.paperId}` : ""}</p>
+                    {item.sourceUrl && <a href={item.sourceUrl} target="_blank" rel="noreferrer" className="mt-1 inline-block text-xs font-semibold text-green underline underline-offset-4">Open original source</a>}
+                  </div>
+                  <div className="flex shrink-0 flex-wrap gap-2">
+                    <StagingPreview id={item.id} />
+                    {item.status === "staged" && (
+                      <>
+                        <Button size="sm" disabled={approveStaged.isPending || rejectStaged.isPending} onClick={() => approveStaged.mutate({ id: item.id })} className="bg-green text-white hover:bg-green/90"><Check size={14} /> Approve & publish</Button>
+                        <Button size="sm" variant="outline" disabled={approveStaged.isPending || rejectStaged.isPending} onClick={() => rejectStaged.mutate({ id: item.id })}><X size={14} /> Reject</Button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))}
+              {stagingQuery.isLoading && <p className="py-4 text-sm text-muted">Loading staged documents…</p>}
+              {!stagingQuery.isLoading && (stagingQuery.data?.items.length ?? 0) === 0 && <p className="py-4 text-sm text-muted">{stagingStatus === "staged" ? "No documents are waiting for permission." : `No ${stagingStatus} documents.`}</p>}
+              {stagingQuery.data && stagingQuery.data.total > stagingQuery.data.items.length && <p className="py-2 text-xs text-muted">Showing the first {stagingQuery.data.items.length} of {stagingQuery.data.total}.</p>}
+            </div>
+          </section>
+
+          <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
             <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search title, subject, form or year…" className="w-full rounded-xl border border-border bg-white px-3 py-2.5 text-sm text-ink outline-none focus:border-green sm:max-w-sm" />
             <div className="flex gap-1 rounded-xl bg-white p-1">
               {(["all", "paper", "resource"] as const).map((value) => (

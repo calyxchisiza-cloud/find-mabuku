@@ -275,6 +275,17 @@ function isNotFoundError(error: unknown): boolean {
   );
 }
 
+// Backblaze answers reads with 403 "cap exceeded" (not 404) once the free daily
+// Class B allowance is spent, including for objects that exist. Surface that as
+// a plain message instead of a raw SDK error.
+export const STORAGE_CAP_MESSAGE =
+  "Overflow storage has reached its free daily download cap. It resets automatically — try again later.";
+
+function isCapExceededError(error: unknown): boolean {
+  const err = error as { message?: string; $metadata?: { httpStatusCode?: number } };
+  return err?.$metadata?.httpStatusCode === 403 && /cap exceeded/i.test(err?.message ?? "");
+}
+
 export type StorageDriver = "local" | "s3" | "r2" | "manus";
 
 export function storageDriver(): StorageDriver {
@@ -478,6 +489,7 @@ export async function storageGetSignedUrl(
         });
       } catch (error) {
         if (isNotFoundError(error)) continue;
+        if (isCapExceededError(error)) throw new Error(STORAGE_CAP_MESSAGE);
         throw error;
       }
     }
@@ -525,6 +537,7 @@ export async function storageRead(relKey: string): Promise<Buffer> {
         return Buffer.from(await (object.Body as { transformToByteArray(): Promise<Uint8Array> }).transformToByteArray());
       } catch (error) {
         if (isNotFoundError(error)) continue;
+        if (isCapExceededError(error)) throw new Error(STORAGE_CAP_MESSAGE);
         throw error;
       }
     }
@@ -584,6 +597,7 @@ export async function storageOpen(relKey: string, range?: string): Promise<Opene
           lastError = error;
           continue;
         }
+        if (isCapExceededError(error)) throw new Error(STORAGE_CAP_MESSAGE);
         throw error;
       }
     }

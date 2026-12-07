@@ -14,8 +14,7 @@ export const users = mysqlTable("users", {
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
 });
 
-export const papers = mysqlTable("papers", {
-  id: int("id").autoincrement().primaryKey(),
+export const papers = mysqlTable("papers", {  id: int("id").autoincrement().primaryKey(),
   title: varchar("title", { length: 255 }).notNull(),
   qualification: varchar("qualification", { length: 120 }).notNull(),
   form: varchar("form", { length: 32 }).notNull(),
@@ -35,6 +34,34 @@ export const papers = mysqlTable("papers", {
   uploaderUserId: int("uploaderUserId"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+// Private holding area for documents whose redistribution rights are not yet
+// confirmed. Files live under storage keys starting "private/" and are never
+// served by any public route; only an explicit admin approval publishes a
+// hosted copy. Existing catalogue rows are left untouched while staged.
+export const paperStaging = mysqlTable("paperStaging", {
+  id: int("id").autoincrement().primaryKey(),
+  externalId: varchar("externalId", { length: 64 }).notNull().unique(),
+  title: varchar("title", { length: 255 }).notNull(),
+  qualification: varchar("qualification", { length: 120 }).notNull(),
+  form: varchar("form", { length: 32 }).notNull(),
+  subject: varchar("subject", { length: 120 }).notNull(),
+  year: int("year"),
+  paperType: mysqlEnum("paperType", ["question_paper", "answer_key", "marking_scheme", "mock_paper", "study_notes"]).notNull(),
+  description: text("description"),
+  sourceUrl: varchar("sourceUrl", { length: 1000 }),
+  sourceLabel: varchar("sourceLabel", { length: 255 }),
+  storageKey: varchar("storageKey", { length: 512 }).notNull(),
+  sha256: varchar("sha256", { length: 64 }),
+  bytes: int("bytes"),
+  pages: int("pages"),
+  originalPath: varchar("originalPath", { length: 512 }),
+  status: mysqlEnum("status", ["staged", "approved", "rejected"]).default("staged").notNull(),
+  paperId: int("paperId"),
+  reviewedBy: int("reviewedBy"),
+  reviewedAt: timestamp("reviewedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
 export const educationalResources = mysqlTable("educationalResources", {
@@ -388,6 +415,8 @@ export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Paper = typeof papers.$inferSelect;
 export type InsertPaper = typeof papers.$inferInsert;
+export type PaperStaging = typeof paperStaging.$inferSelect;
+export type InsertPaperStaging = typeof paperStaging.$inferInsert;
 export type EducationalResource = typeof educationalResources.$inferSelect;
 export type InsertEducationalResource = typeof educationalResources.$inferInsert;
 export type PaperSubmission = typeof paperSubmissions.$inferSelect;

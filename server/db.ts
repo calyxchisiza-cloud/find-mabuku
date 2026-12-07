@@ -1,7 +1,7 @@
-import { and, desc, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
-import { InsertAiRun, InsertEducationalResource, InsertPaper, InsertPaperSubmission, InsertResourceSubmission, InsertUser, aiRuns, educationalResources, libraryEvents, marketplaceListings, newsSubscriptions, paperSubmissions, papers, readingProgress, resourceSubmissions, savedAiWork, savedItems, subscriptions, users } from "../drizzle/schema.js";
+import { InsertAiRun, InsertEducationalResource, InsertPaper, InsertPaperStaging, InsertPaperSubmission, InsertResourceSubmission, InsertUser, aiRuns, educationalResources, libraryEvents, marketplaceListings, newsSubscriptions, paperStaging, paperSubmissions, papers, readingProgress, resourceSubmissions, savedAiWork, savedItems, subscriptions, users } from "../drizzle/schema.js";
 import { ENV } from './_core/env.js';
 import { storagePutPublic, storageRead, storageDelete, storageList } from "./storage.js";
 
@@ -79,7 +79,19 @@ const PUBLIC_RIGHTS_STATUSES = ["permission_cleared", "user_owned", "public_doma
 export async function listPublishedPapers() {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(papers).where(and(eq(papers.status, "published"), inArray(papers.rightsStatus, [...PUBLIC_RIGHTS_STATUSES]), isNotNull(papers.storageKey))).orderBy(desc(papers.year), papers.qualification, papers.form, papers.subject);
+  // Papers are public either as a file we host under cleared rights, or as a
+  // catalogue record that links to the original source when we hold no rights.
+  return db
+    .select()
+    .from(papers)
+    .where(and(
+      eq(papers.status, "published"),
+      or(
+        and(inArray(papers.rightsStatus, [...PUBLIC_RIGHTS_STATUSES]), isNotNull(papers.storageKey)),
+        and(eq(papers.rightsStatus, "link_only"), isNotNull(papers.sourceUrl), isNull(papers.storageKey)),
+      ),
+    ))
+    .orderBy(desc(papers.year), papers.qualification, papers.form, papers.subject);
 }
 
 export async function listPublishedResources() {
@@ -136,7 +148,7 @@ export async function setPaperStatus(id: number, status: "draft" | "published") 
   const rows = await db.select().from(papers).where(eq(papers.id, id)).limit(1);
   const item = rows[0];
   if (!item) throw new Error("Paper not found");
-  if (status === "published" && !item.storageKey) throw new Error("Add a hosted file before publishing this paper.");
+  if (status === "published" && !item.storageKey && !item.sourceUrl) throw new Error("Add a hosted file or a source link before publishing this paper.");
   await db.update(papers).set({ status }).where(eq(papers.id, id));
   return { ...item, status, previousStatus: item.status };
 }
@@ -321,6 +333,142 @@ export async function moderateResourceSubmission(id: number, status: "approved" 
   });
   await db.update(resourceSubmissions).set({ status, moderationNote, reviewedBy: reviewerId, reviewedAt: new Date() }).where(eq(resourceSubmissions.id, id));
   return { ...item, createdResourceId };
+}
+
+// --- Private rights staging -------------------------------------------------
+// Documents whose redistribution rights are unconfirmed live under storage keys
+// starting "private/". Nothing here is reachable from a public route: staging
+// rows are a separate table, and only `approveStagingRecord` promotes a file to
+// a public key after an admin confirms permission.
+
+export async function getStagedExternalIds(): Promise<Set<string>> {
+  const db = await getDb();
+  if (!db) return new Set();
+  const rows = await db.select({ externalId: paperStaging.externalId }).from(paperStaging);
+  return new Set(rows.map((row) => row.externalId));
+}
+
+export async function createStagingRecord(input: InsertPaperStaging) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const result = await db.insert(paperStaging).values(input);
+  return Number(result[0].insertId);
+}
+
+export async function stagingCounts() {
+  const db = await getDb();
+  if (!db) return { staged: 0, approved: 0, rejected: 0, bytesStaged: 0 };
+  const rows = await db
+    .select({ status: paperStaging.status, total: sql<number>`count(*)`, bytes: sql<number>`coalesce(sum(${paperStaging.bytes}), 0)` })
+    .from(paperStaging)
+    .groupBy(paperStaging.status);
+  const counts = { staged: 0, approved: 0, rejected: 0, bytesStaged: 0 };
+  for (const row of rows) {
+    if (row.status === "staged") counts.staged = Number(row.total);
+    if (row.status === "approved") counts.approved = Number(row.total);
+    if (row.status === "rejected") counts.rejected = Number(row.total);
+    counts.bytesStaged += Number(row.bytes);
+  }
+  return counts;
+}
+
+export async function listStaging(status?: "staged" | "approved" | "rejected") {
+  const db = await getDb();
+  if (!db) return [];
+  const query = db.select().from(paperStaging);
+  const rows = status ? await query.where(eq(paperStaging.status, status)).orderBy(desc(paperStaging.createdAt)) : await query.orderBy(desc(paperStaging.createdAt));
+  return rows;
+}
+
+export async function getStagingRecord(id: number) {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db.select().from(paperStaging).where(eq(paperStaging.id, id)).limit(1);
+  return rows[0] ?? null;
+}
+
+export async function findPaperBySourceUrl(sourceUrl: string) {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db.select().from(papers).where(eq(papers.sourceUrl, sourceUrl)).limit(1);
+  return rows[0] ?? null;
+}
+
+const MIME_BY_EXTENSION: Record<string, string> = {
+  pdf: "application/pdf",
+  doc: "application/msword",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+};
+
+function fileExtension(key: string): string {
+  return key.toLowerCase().split(".").pop() ?? "pdf";
+}
+
+function slugify(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 70) || "paper";
+}
+
+/**
+ * Promote a staged file to public storage and attach it to its catalogue record.
+ * Only call after an admin has confirmed the redistribution right.
+ */
+export async function approveStagingRecord(id: number, reviewerId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const item = await getStagingRecord(id);
+  if (!item) throw new Error("Staged file not found");
+  if (item.status === "approved") throw new Error("This file is already approved");
+  if (!item.storageKey.startsWith("private/")) throw new Error("Staged file is not in private storage");
+
+  const file = await storageRead(item.storageKey);
+  const extension = fileExtension(item.storageKey);
+  const stored = await storagePutPublic(
+    `papers/msce-library/${slugify(item.title)}-${item.id}.${extension}`,
+    file,
+    MIME_BY_EXTENSION[extension] ?? "application/octet-stream",
+  );
+
+  let paperId = item.paperId ?? null;
+  const existing = item.sourceUrl ? await findPaperBySourceUrl(item.sourceUrl) : null;
+  if (existing) {
+    await db.update(papers).set({
+      storageKey: stored.key,
+      rightsStatus: "permission_cleared",
+      status: "published",
+      pageCount: item.pages ?? existing.pageCount,
+    }).where(eq(papers.id, existing.id));
+    paperId = existing.id;
+  } else if (!paperId) {
+    paperId = await createPaper({
+      title: item.title,
+      qualification: item.qualification,
+      form: item.form,
+      subject: item.subject,
+      year: item.year,
+      paperType: item.paperType,
+      description: item.description,
+      sourceUrl: item.sourceUrl,
+      sourceLabel: item.sourceLabel,
+      storageKey: stored.key,
+      rightsStatus: "permission_cleared",
+      status: "published",
+      pageCount: item.pages,
+    });
+  }
+
+  await db.update(paperStaging).set({ status: "approved", paperId, reviewedBy: reviewerId, reviewedAt: new Date() }).where(eq(paperStaging.id, id));
+  return { paperId, storageKey: stored.key, title: item.title };
+}
+
+export async function rejectStagingRecord(id: number, reviewerId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const item = await getStagingRecord(id);
+  if (!item) throw new Error("Staged file not found");
+  // The private copy is kept: it documents what was reviewed and can be deleted
+  // later without touching any public record.
+  await db.update(paperStaging).set({ status: "rejected", reviewedBy: reviewerId, reviewedAt: new Date() }).where(eq(paperStaging.id, id));
+  return item;
 }
 
 export async function recordAiRun(input: InsertAiRun) {
