@@ -94,6 +94,7 @@ export default function Home() {
   const subjectRail = useRef<HTMLDivElement>(null);
   const viewedRail = useRef<HTMLDivElement>(null);
   const downloadRail = useRef<HTMLDivElement>(null);
+  const newRail = useRef<HTMLDivElement>(null);
 
   const counts = useMemo(() => {
     const byCategory: Record<string, number> = { papers: 0, books: 0, guides: 0, syllabus: 0, other: 0 };
@@ -121,6 +122,9 @@ export default function Home() {
   const mostDownloaded = useMemo(() => {
     const newest = (a: LibraryItem, b: LibraryItem) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     return [...bookPool].sort((a, b) => b.downloadCount - a.downloadCount || b.viewCount - a.viewCount || newest(a, b)).slice(0, 10);
+  }, [bookPool]);
+  const newArrivals = useMemo(() => {
+    return [...bookPool].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 10);
   }, [bookPool]);
   const papers = useMemo(() => items.filter((item) => item.category === "papers"), [items]);
   const heroCovers = useMemo(() => mostViewed.slice(0, 4), [mostViewed]);
@@ -219,6 +223,28 @@ export default function Home() {
                   <ShelfCard key={item.key} item={item} saved={savedKeys.has(item.key)} onOpen={openItem} onToggleSave={handleToggleSave} />
                 ))}
                 {mostDownloaded.length === 0 && <p className="py-10 text-sm text-muted">The shelf is loading…</p>}
+              </div>
+            </div>
+
+            <div className="rail-group">
+              <div className="rail-group-head">
+                <div className="flex items-center gap-3">
+                  <span className="rail-icon"><Sparkles size={16} /></span>
+                  <div>
+                    <h3 className="rail-group-title">New arrivals</h3>
+                    <p className="rail-group-note">The latest uploads, straight onto the shelf</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button type="button" className="rail-arrow" onClick={() => scrollRail(newRail, -1)} aria-label="Scroll new arrivals left"><ArrowLeft size={17} /></button>
+                  <button type="button" className="rail-arrow" onClick={() => scrollRail(newRail, 1)} aria-label="Scroll new arrivals right"><ArrowRight size={17} /></button>
+                </div>
+              </div>
+              <div className="shelf-rail" ref={newRail}>
+                {newArrivals.map((item) => (
+                  <ShelfCard key={item.key} item={item} saved={savedKeys.has(item.key)} onOpen={openItem} onToggleSave={handleToggleSave} />
+                ))}
+                {newArrivals.length === 0 && <p className="py-10 text-sm text-muted">The shelf is loading…</p>}
               </div>
             </div>
 

@@ -30,12 +30,12 @@ const downloadCategoryLabels: Array<[keyof DownloadForm["categories"], string]> 
 type PaperItem = {
   id: number; title: string; subject: string; form: string; year: number | null; qualification: string;
   description: string | null; sourceUrl: string | null; rightsStatus: string; status: string; paperType: string;
-  viewCount: number; downloadCount: number;
+  storageKey: string | null; createdAt: Date | string; viewCount: number; downloadCount: number;
 };
 type ResourceItem = {
   id: number; title: string; subject: string; form: string; year: number | null; qualification: string | null;
   description: string | null; sourceUrl: string | null; rightsStatus: string; status: string; resourceType: string; publisher: string | null;
-  viewCount: number; downloadCount: number;
+  storageKey: string | null; createdAt: Date | string; viewCount: number; downloadCount: number;
 };
 type Row = { kind: "paper"; item: PaperItem } | { kind: "resource"; item: ResourceItem };
 
@@ -253,8 +253,8 @@ export default function Admin() {
   const storage = trpc.admin.storage.useQuery(undefined, { enabled: isAdmin, retry: false });
   const usersQuery = trpc.admin.users.list.useQuery(undefined, { enabled: isAdmin && tab === "users", retry: false });
   const backups = trpc.admin.backups.list.useQuery(undefined, { enabled: isAdmin && tab === "backups", retry: false });
-  const papersQuery = trpc.admin.papers.list.useQuery(undefined, { enabled: isAdmin && (tab === "library" || tab === "uploads"), retry: false });
-  const resourcesQuery = trpc.admin.resources.list.useQuery(undefined, { enabled: isAdmin && (tab === "library" || tab === "uploads"), retry: false });
+  const papersQuery = trpc.admin.papers.list.useQuery(undefined, { enabled: isAdmin && (tab === "library" || tab === "uploads" || tab === "overview"), retry: false });
+  const resourcesQuery = trpc.admin.resources.list.useQuery(undefined, { enabled: isAdmin && (tab === "library" || tab === "uploads" || tab === "overview"), retry: false });
   const submissions = trpc.admin.submissions.list.useQuery(undefined, { enabled: isAdmin, retry: false });
   const bookSubmissions = trpc.admin.resourceSubmissions.list.useQuery(undefined, { enabled: isAdmin, retry: false });
   const money = trpc.admin.money.useQuery(undefined, { enabled: isAdmin && (tab === "money" || tab === "overview"), retry: false });
@@ -406,8 +406,12 @@ export default function Admin() {
   const rows = useMemo<Row[]>(() => {
     const papers = (papersQuery.data ?? []).map((item) => ({ kind: "paper" as const, item }));
     const resources = (resourcesQuery.data ?? []).map((item) => ({ kind: "resource" as const, item }));
-    return [...papers, ...resources];
+    return [...papers, ...resources].sort((a, b) => new Date(b.item.createdAt).getTime() - new Date(a.item.createdAt).getTime());
   }, [papersQuery.data, resourcesQuery.data]);
+
+  const recentUploads = useMemo(() => rows.slice(0, 8), [rows]);
+  const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const isNewUpload = (value: Date | string) => new Date(value).getTime() >= weekAgo;
 
   const filteredRows = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -599,17 +603,42 @@ export default function Admin() {
                 </section>
               </div>
 
-              <section className="app-panel mt-4">
-                <div className="flex items-center justify-between gap-2"><p className="app-panel-title">Newest accounts</p><span className="text-xs text-muted">{analytics.data.users.admins} admins · {analytics.data.users.total} total</span></div>
-                <div className="mt-3 divide-y divide-border">
-                  {analytics.data.recentUsers.map((person) => (
-                    <div key={person.id} className="flex items-center justify-between gap-3 py-2.5">
-                      <div className="flex items-center gap-3"><span className="flex size-8 items-center justify-center rounded-full bg-green/10 text-xs font-bold text-green">{(person.name ?? person.email ?? "M").slice(0, 1).toUpperCase()}</span><div><p className="text-sm font-semibold text-ink">{person.name ?? "Unnamed learner"}</p><p className="text-xs text-muted">{person.email ?? "No email"} · joined {formatDate(person.createdAt)}</p></div></div>
-                      {statusBadge(person.role)}
-                    </div>
-                  ))}
-                </div>
-              </section>
+              <div className="mt-4 grid gap-4 xl:grid-cols-2">
+                <section className="app-panel">
+                  <div className="flex items-center justify-between gap-2">
+                    <div><p className="app-panel-title">Newest uploads</p><p className="mt-1 text-xs text-muted">Books and papers added most recently</p></div>
+                    <Button variant="ghost" size="sm" className="px-0" onClick={() => setTab("library")}>Library manager</Button>
+                  </div>
+                  <div className="mt-3 divide-y divide-border">
+                    {recentUploads.map((row) => (
+                      <div key={`${row.kind}-${row.item.id}`} className="flex items-center justify-between gap-3 py-2.5">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-ink">{row.item.title}</p>
+                          <p className="text-xs text-muted">{row.kind === "paper" ? "Paper" : "Book"} · {row.item.subject} · added {formatDate(row.item.createdAt)}</p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          {isNewUpload(row.item.createdAt) && <span className="rounded-full bg-green/10 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-green">New</span>}
+                          {statusBadge(row.item.status)}
+                        </div>
+                      </div>
+                    ))}
+                    {(papersQuery.isLoading || resourcesQuery.isLoading) && <p className="py-4 text-sm text-muted">Loading uploads…</p>}
+                    {!papersQuery.isLoading && !resourcesQuery.isLoading && recentUploads.length === 0 && <p className="py-4 text-sm text-muted">No uploads yet.</p>}
+                  </div>
+                </section>
+
+                <section className="app-panel">
+                  <div className="flex items-center justify-between gap-2"><p className="app-panel-title">Newest accounts</p><span className="text-xs text-muted">{analytics.data.users.admins} admins · {analytics.data.users.total} total</span></div>
+                  <div className="mt-3 divide-y divide-border">
+                    {analytics.data.recentUsers.map((person) => (
+                      <div key={person.id} className="flex items-center justify-between gap-3 py-2.5">
+                        <div className="flex items-center gap-3"><span className="flex size-8 items-center justify-center rounded-full bg-green/10 text-xs font-bold text-green">{(person.name ?? person.email ?? "M").slice(0, 1).toUpperCase()}</span><div><p className="text-sm font-semibold text-ink">{person.name ?? "Unnamed learner"}</p><p className="text-xs text-muted">{person.email ?? "No email"} · joined {formatDate(person.createdAt)}</p></div></div>
+                        {statusBadge(person.role)}
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              </div>
             </>
           )}
         </>
@@ -630,7 +659,7 @@ export default function Admin() {
 
           <div className="app-panel mt-4 overflow-x-auto p-0">
             <table className="app-table">
-              <thead><tr><th>Title</th><th>Type</th><th>Status</th><th>Views</th><th>Downloads</th><th className="text-right">Actions</th></tr></thead>
+              <thead><tr><th>Title</th><th>Type</th><th>Status</th><th>Added</th><th>Views</th><th>Downloads</th><th className="text-right">Actions</th></tr></thead>
               <tbody>
                 {filteredRows.map((row) => (
                   <tr key={`${row.kind}-${row.item.id}`}>
@@ -640,6 +669,10 @@ export default function Admin() {
                     </td>
                     <td><span className="text-xs font-semibold capitalize text-muted">{row.kind === "paper" ? "Paper" : "Book"}</span></td>
                     <td>{statusBadge(row.item.status)}</td>
+                    <td>
+                      <p className="whitespace-nowrap text-xs font-semibold text-ink">{formatDate(row.item.createdAt)}</p>
+                      {isNewUpload(row.item.createdAt) && <span className="rounded-full bg-green/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-green">New</span>}
+                    </td>
                     <td className="text-sm font-semibold text-ink">{row.item.viewCount}</td>
                     <td className="text-sm font-semibold text-ink">{row.item.downloadCount}</td>
                     <td>
