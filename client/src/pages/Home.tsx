@@ -133,8 +133,8 @@ export default function Home() {
     return [...bookPool].sort((a, b) => b.downloadCount - a.downloadCount || b.viewCount - a.viewCount || newest(a, b)).slice(0, 10);
   }, [bookPool]);
   const newArrivals = useMemo(() => {
-    return [...bookPool].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 10);
-  }, [bookPool]);
+    return [...items].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 10);
+  }, [items]);
   const papers = useMemo(() => items.filter((item) => item.category === "papers"), [items]);
   const heroCovers = useMemo(() => mostViewed.slice(0, 4), [mostViewed]);
   const paperStacks = useMemo(() => papers.slice(0, 3), [papers]);
