@@ -96,14 +96,14 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
     const base = level === "tertiary" ? [] : secondary;
     return Array.from(new Set([...base, ...yearForms, ...fromData]));
   }, [items, level]);
-  const quickForms = level === "tertiary" ? ["Year 1", "Year 2", "Year 3", "Year 4"] : ["Form 1", "Form 2", "Form 3", "Form 4"];
   const subjectOptions = useMemo(() => {
     const pool = items.filter((item) => {
+      if (!levelMatches(item, level)) return false;
       if (programme !== "all") return item.programme === programme;
       return faculty === "all" || item.faculty === faculty;
     });
     return Array.from(new Set(pool.map((item) => item.subject).filter(Boolean))).sort();
-  }, [items, faculty, programme]);
+  }, [items, faculty, programme, level]);
   const facultyOptions = useMemo(() => {
     const counts = new Map<string, number>();
     for (const item of items) counts.set(item.faculty, (counts.get(item.faculty) ?? 0) + 1);
@@ -124,12 +124,35 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
     if (subject !== "All subjects" && !subjectOptions.includes(subject)) setSubject("All subjects");
   }, [subject, subjectOptions]);
 
+  const programmeGroups = useMemo(() => {
+    const grouped = new Map<string, typeof programmeOptions>();
+    for (const entry of programmeOptions) {
+      const list = grouped.get(entry.faculty) ?? [];
+      list.push(entry);
+      grouped.set(entry.faculty, list);
+    }
+    return faculties
+      .map((facultyEntry) => ({ id: facultyEntry.id, label: facultyEntry.label, options: grouped.get(facultyEntry.id) ?? [] }))
+      .filter((group) => group.options.length > 0);
+  }, [programmeOptions]);
+
   const yearOptions = useMemo(() => Array.from(new Set(items.map((item) => item.year).filter((value): value is number => Number.isInteger(value) && Number(value) > 0))).sort((a, b) => b - a), [items]);
-  const visibleCategories = useMemo(() => {
+  const categoryCounts = useMemo(() => {
     const counts = new Map<CategoryId, number>();
-    for (const item of items) counts.set(item.category, (counts.get(item.category) ?? 0) + 1);
-    return categories.filter((item) => item.id === "all" || item.id === category || (counts.get(item.id) ?? 0) > 0);
-  }, [items, category]);
+    for (const item of items) {
+      if (!levelMatches(item, level)) continue;
+      counts.set(item.category, (counts.get(item.category) ?? 0) + 1);
+    }
+    return counts;
+  }, [items, level]);
+  const levelTotal = useMemo(() => items.filter((item) => levelMatches(item, level)).length, [items, level]);
+  const visibleCategories = useMemo(
+    () =>
+      categories
+        .filter((item) => item.id === "all" || item.id === category || (categoryCounts.get(item.id) ?? 0) > 0)
+        .map((item) => ({ ...item, count: item.id === "all" ? levelTotal : categoryCounts.get(item.id) ?? 0 })),
+    [category, categoryCounts, levelTotal],
+  );
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -213,104 +236,120 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
           <Search size={18} className="text-muted" />
           <input aria-label="Search the library" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by title, subject, form, publisher or year..." />
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:flex xl:flex-wrap">
-          <select value={form} onChange={(event) => setForm(event.target.value)} aria-label="Filter by form" className="filter-select">{["All forms", ...formOptions].map((item) => <option key={item}>{item}</option>)}</select>
-          <select value={subject} onChange={(event) => setSubject(event.target.value)} aria-label="Filter by subject" className="filter-select">{["All subjects", ...subjectOptions].map((item) => <option key={item}>{item}</option>)}</select>
-          <select value={year} onChange={(event) => setYear(event.target.value)} aria-label="Filter by year" className="filter-select">{["All years", ...yearOptions.map(String)].map((item) => <option key={item}>{item}</option>)}</select>
-          <select value={sort} onChange={(event) => setSort(event.target.value as typeof sort)} aria-label="Sort results" className="filter-select">{sortOptions.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select>
-        </div>
+        <button
+          type="button"
+          onClick={() => setFiltersOpen((value) => !value)}
+          aria-expanded={filtersOpen}
+          className={`filter-toggle ${filtersOpen ? "active" : ""}`}
+        >
+          <SlidersHorizontal size={16} />
+          Filters
+          {activeFilterCount > 0 && <span className="filter-toggle-count">{activeFilterCount}</span>}
+          <ChevronDown size={15} className={`transition ${filtersOpen ? "rotate-180" : ""}`} />
+        </button>
       </div>
 
-      <div className="mt-6 flex items-center gap-2 overflow-x-auto pb-1">
-        <span className="shrink-0 text-[11px] font-bold uppercase tracking-[.12em] text-muted">Level</span>
-        {levels.map((item) => (
-          <button
-            key={item.id}
-            onClick={() => { setLevel(item.id); setForm("All forms"); }}
-            className={`filter-chip ${level === item.id ? "active" : ""}`}
-            title={item.blurb}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
-
-      <button
-        type="button"
-        onClick={() => setFiltersOpen((value) => !value)}
-        aria-expanded={filtersOpen}
-        className="mt-3 flex items-center gap-2 rounded-full border border-border bg-white px-4 py-2 text-sm font-semibold text-ink sm:hidden"
-      >
-        <SlidersHorizontal size={15} />
-        {filtersOpen ? "Hide filters" : "More filters"}
-        {activeFilterCount > 0 && <span className="rounded-full bg-green/10 px-2 py-0.5 text-[11px] font-bold text-green">{activeFilterCount}</span>}
-        <ChevronDown size={15} className={`transition ${filtersOpen ? "rotate-180" : ""}`} />
-      </button>
-
-      <div className={filtersOpen ? "block" : "hidden sm:block"}>
-      <div className="mt-2 flex items-center gap-2 overflow-x-auto pb-1">
-        <span className="shrink-0 text-[11px] font-bold uppercase tracking-[.12em] text-muted">Faculty</span>
-        <button onClick={() => { setFaculty("all"); setProgramme("all"); }} className={`filter-chip ${faculty === "all" ? "active" : ""}`}>All faculties</button>
-        {facultyOptions.map((item) => (
-          <button
-            key={item.id}
-            onClick={() => { setFaculty(item.id); setProgramme("all"); setLevel("all"); setForm("All forms"); }}
-            className={`filter-chip ${faculty === item.id ? "active" : ""}`}
-            title={item.blurb}
-          >
+      <div className="mt-4 flex items-center gap-1.5 overflow-x-auto pb-1">
+        {visibleCategories.map((item) => (
+          <button key={item.id} onClick={() => setCategory(item.id)} className={`filter-chip ${category === item.id ? "active" : ""}`}>
             {item.label} <span className="ml-1 text-[10px] opacity-60">{item.count}</span>
           </button>
         ))}
       </div>
 
-      {(faculty !== "all" || programme !== "all") && (
-        <div className="mt-2 flex items-center gap-2 overflow-x-auto pb-1">
-          <span className="shrink-0 text-[11px] font-bold uppercase tracking-[.12em] text-muted">Programme</span>
-          <button onClick={() => setProgramme("all")} className={`filter-chip ${programme === "all" ? "active" : ""}`}>All programmes</button>
-          {programmeOptions.map((item) => (
-            <button
-              key={item.id}
-              onClick={() => { setProgramme(item.id); setLevel("all"); setForm("All forms"); }}
-              className={`filter-chip ${programme === item.id ? "active" : ""}`}
-              title={item.blurb}
-            >
-              {item.label} <span className="ml-1 text-[10px] opacity-60">{item.count}</span>
-            </button>
-          ))}
+      {filtersOpen && (
+        <div className="filter-panel mt-3">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <label className="filter-field">
+              <span>Level</span>
+              <select value={level} onChange={(event) => { setLevel(event.target.value as LevelId); setForm("All forms"); }} className="filter-select">
+                {levels.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+              </select>
+            </label>
+            <label className="filter-field">
+              <span>Faculty</span>
+              <select
+                value={faculty}
+                onChange={(event) => {
+                  const next = event.target.value as FacultyId | "all";
+                  setFaculty(next);
+                  setProgramme("all");
+                  if (next !== "all") setLevel("all");
+                }}
+                className="filter-select"
+              >
+                <option value="all">All faculties</option>
+                {facultyOptions.map((item) => <option key={item.id} value={item.id}>{item.label} ({item.count})</option>)}
+              </select>
+            </label>
+            <label className="filter-field">
+              <span>Programme</span>
+              <select
+                value={programme}
+                onChange={(event) => {
+                  const next = event.target.value as ProgrammeId | "all";
+                  setProgramme(next);
+                  if (next !== "all") { setLevel("all"); setForm("All forms"); }
+                }}
+                className="filter-select"
+                disabled={programmeOptions.length === 0}
+              >
+                <option value="all">All programmes</option>
+                {faculty === "all"
+                  ? programmeGroups.map((group) => (
+                      <optgroup key={group.id} label={group.label}>
+                        {group.options.map((item) => <option key={item.id} value={item.id}>{item.label} ({item.count})</option>)}
+                      </optgroup>
+                    ))
+                  : programmeOptions.map((item) => <option key={item.id} value={item.id}>{item.label} ({item.count})</option>)}
+              </select>
+            </label>
+            <label className="filter-field">
+              <span>{level === "tertiary" ? "Year of study" : "Form"}</span>
+              <select value={form} onChange={(event) => setForm(event.target.value)} className="filter-select">
+                <option value="All forms">{level === "tertiary" ? "All years" : "All forms"}</option>
+                {formOptions.map((item) => <option key={item}>{item}</option>)}
+              </select>
+            </label>
+            <label className="filter-field">
+              <span>Subject</span>
+              <select value={subject} onChange={(event) => setSubject(event.target.value)} className="filter-select">
+                <option>All subjects</option>
+                {subjectOptions.map((item) => <option key={item}>{item}</option>)}
+              </select>
+            </label>
+            <label className="filter-field">
+              <span>Year published</span>
+              <select value={year} onChange={(event) => setYear(event.target.value)} className="filter-select">
+                <option>All years</option>
+                {yearOptions.map((item) => <option key={item}>{item}</option>)}
+              </select>
+            </label>
+            <label className="filter-field">
+              <span>Price</span>
+              <select
+                value={price}
+                onChange={(event) => {
+                  const next = event.target.value as PriceFilter;
+                  setPrice(next);
+                  if (next === "sale") { setLevel("all"); setForm("All forms"); setCategory("all"); }
+                }}
+                className="filter-select"
+              >
+                {priceOptions.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+              </select>
+            </label>
+            <label className="filter-field">
+              <span>Sort by</span>
+              <select value={sort} onChange={(event) => setSort(event.target.value as typeof sort)} className="filter-select">
+                {sortOptions.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+              </select>
+            </label>
+          </div>
         </div>
       )}
 
-      <div className="mt-2 flex items-center gap-2 overflow-x-auto pb-1">
-        {visibleCategories.map((item) => (
-          <button key={item.id} onClick={() => setCategory(item.id)} className={`filter-chip ${category === item.id ? "active" : ""}`}>{item.label}</button>
-        ))}
-      </div>
-
-      <div className="mt-2 flex items-center gap-2 overflow-x-auto pb-1">
-        <span className="shrink-0 text-[11px] font-bold uppercase tracking-[.12em] text-muted">Price</span>
-        {priceOptions.map((item) => (
-          <button
-            key={item.id}
-            onClick={() => {
-              setPrice(item.id);
-              if (item.id === "sale") { setLevel("all"); setForm("All forms"); setCategory("all"); }
-            }}
-            className={`filter-chip ${price === item.id ? "active" : ""}`}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="mt-2 flex items-center gap-2 overflow-x-auto pb-1">
-        <span className="shrink-0 text-[11px] font-bold uppercase tracking-[.12em] text-muted">{level === "tertiary" ? "Year" : "Form"}</span>
-        {["All forms", ...quickForms].map((item) => (
-          <button key={item} onClick={() => setForm(item)} className={`filter-chip ${form === item ? "active" : ""}`}>{item === "All forms" ? (level === "tertiary" ? "All years" : "All forms") : item}</button>
-        ))}
-      </div>
-      </div>
-
-      <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
         <p className="flex items-center gap-2 text-sm text-muted"><SlidersHorizontal size={15} /> {filtered.length} resource{filtered.length === 1 ? "" : "s"}{query.trim() ? ` for “${query.trim()}”` : ""}</p>
         {activeFilters && <button onClick={clearFilters} className="text-sm font-semibold text-green underline underline-offset-4">Clear filters</button>}
       </div>

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { BookOpen, Plus } from "lucide-react";
 import { Link, useLocation, useSearch } from "wouter";
 import { Button } from "@/components/ui/button";
-import { categories, formMatches, formSections, useLibraryCatalog, type CategoryId, type LevelId } from "@/components/library/catalog";
+import { categories, useLibraryCatalog, type CategoryId, type LevelId } from "@/components/library/catalog";
 import { LibraryBrowser } from "@/components/library/LibraryBrowser";
 import { faculties, programmeFaculty, programmes, type FacultyId, type ProgrammeId } from "@/components/library/programmes";
 import { SubmitBookModal } from "@/components/library/SubmitBookModal";
@@ -48,18 +48,6 @@ export default function LibraryPage() {
     canonicalPath: "/library",
   });
 
-  const counts = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const entry of items) map.set(entry.category, (map.get(entry.category) ?? 0) + 1);
-    return map;
-  }, [items]);
-
-  const formCounts = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const section of formSections) map.set(section.id, items.filter((entry) => formMatches(entry.form, section.id)).length);
-    return map;
-  }, [items]);
-
   return (
     <div className="min-h-screen bg-paper text-ink">
       <SiteHeader />
@@ -72,19 +60,6 @@ export default function LibraryPage() {
               <p className="mt-4 line-clamp-3 max-w-2xl text-sm leading-7 text-muted sm:line-clamp-none">{items.length} catalogue entries for secondary school and tertiary programmes. Search by title or subject, pick a faculty and programme, filter by level, year and form, then read in the site and save to your dashboard.</p>
               <div className="mt-4 flex flex-wrap gap-2">
                 <Link href="/programmes" className="count-chip border-green/40 font-semibold text-green">Browse all programmes →</Link>
-              </div>
-              <div className="mt-5 hidden flex-wrap gap-2 lg:flex">
-                {categories.filter((entry) => entry.id !== "all" && (counts.get(entry.id) ?? 0) > 0).map((entry) => (
-                  <span key={entry.id} className="count-chip">{entry.label} <span className="text-green">{counts.get(entry.id) ?? 0}</span></span>
-                ))}
-              </div>
-              <div className="mt-2 hidden flex-wrap gap-2 lg:flex">
-                {formSections.map((section) => (
-                  <Link key={section.id} href={`/library?form=${encodeURIComponent(section.id)}`} className={`count-chip ${form === section.id ? "border-green/40 text-green" : ""}`}>
-                    {section.label} <span className="text-green">{formCounts.get(section.id) ?? 0}</span>
-                  </Link>
-                ))}
-                <Link href="/library?level=tertiary" className="count-chip">College &amp; university</Link>
               </div>
             </div>
             <Button className="bg-green text-white hover:bg-green/90" onClick={() => setShowBook(true)}><Plus size={16} /> Add a book</Button>

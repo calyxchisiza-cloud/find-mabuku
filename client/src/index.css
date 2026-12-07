@@ -200,6 +200,12 @@
   .filter-select { @apply h-12 w-full min-w-0 rounded-full border border-border bg-white px-4 text-sm font-semibold text-ink outline-none transition hover:border-green/40 focus:border-green focus:ring-4 focus:ring-green/10 sm:min-w-[150px]; }
   .filter-chip { @apply whitespace-nowrap rounded-full border border-transparent px-4 py-2 text-sm font-semibold text-muted transition hover:bg-white hover:text-ink; }
   .filter-chip.active { @apply bg-green text-white shadow-sm hover:bg-green hover:text-white; }
+  .filter-toggle { @apply inline-flex h-12 shrink-0 items-center gap-2 rounded-full border border-border bg-white px-4 text-sm font-semibold text-ink transition hover:border-green/40; }
+  .filter-toggle.active { @apply border-green/40 text-green; }
+  .filter-toggle-count { @apply rounded-full bg-green px-1.5 py-0.5 text-[10px] font-bold text-white; }
+  .filter-panel { @apply rounded-2xl border border-border bg-white p-4; }
+  .filter-field { @apply flex min-w-0 flex-col gap-1.5; }
+  .filter-field > span { @apply text-[10px] font-bold uppercase tracking-[.14em] text-muted; }
   .tab-pill { @apply whitespace-nowrap rounded-full border border-transparent px-4 py-2 text-sm font-semibold text-muted transition hover:bg-white hover:text-ink; } .tab-pill.active { @apply bg-green text-white shadow-sm hover:bg-green hover:text-white; }
   .count-chip { @apply inline-flex items-center gap-1.5 rounded-full border border-border bg-white px-3 py-1.5 text-xs font-semibold text-muted; }
 
