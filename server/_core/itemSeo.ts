@@ -41,7 +41,7 @@ export function buildItemMeta(kind: "paper" | "resource", row: SeoRow): ItemMeta
       description ||
       `Read ${title}${exam ? ` (${exam})` : ""} free on Find Mabuku.${subject ? ` ${subject} past paper` : " Malawi past paper"}${form && !exam ? ` for Form ${form}` : ""}, with the whole paper in the site reader.`;
   } else {
-    const label = resourceType || "book";
+    const label = (resourceType || "book").replace(/_/g, " ");
     pageTitle = `${title} — Free ${label} | Find Mabuku`;
     pageDescription =
       description ||
