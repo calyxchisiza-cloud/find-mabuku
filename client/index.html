@@ -46,10 +46,10 @@
     <link rel="manifest" href="/site.webmanifest" />
     <title>Free Malawi Textbooks, Past Papers & Revision Notes — Find Mabuku</title>
     <script>
-      // Ads only load after the visitor accepts advertising cookies and the
-      // server says ads are on for this visitor (global mode, per-user
-      // opt-out, or subscriber). Kept in the HTML source so the Monetag
-      // installer check still finds its tag.
+      // Ads load as soon as the server says they are on for this visitor
+      // (global mode, per-user opt-out, or subscriber), unless the visitor
+      // explicitly picked essential-only cookies. Kept in the HTML source so
+      // the Monetag installer check still finds its tag.
       // "few" = in-page push only, plus the sponsored moment in the app on
       // Save, Share and Download. "many" = the full Monetag bundle (popunder,
       // in-page push, vignette) as before. "none" = no ad scripts at all.
@@ -103,7 +103,9 @@
 
         var consent = null;
         try { consent = localStorage.getItem("mabuku.cookies.v1"); } catch (error) {}
-        if (consent !== "all") return;
+        // Ads support the library, so they load by default. Only a visitor who
+        // explicitly chose essential-only cookies gets none.
+        if (consent === "essential") return;
 
         window.__fmInjectAds();
       })();

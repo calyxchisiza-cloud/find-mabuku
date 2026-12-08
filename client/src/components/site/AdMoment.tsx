@@ -39,9 +39,9 @@ function adsAllowedHere(force = false) {
   if (/(^|;\s*)fm_sub=1(;|$)/.test(document.cookie)) return false;
   if (force || forcedAds()) return true;
   try {
-    return localStorage.getItem("mabuku.cookies.v1") === "all";
+    return localStorage.getItem("mabuku.cookies.v1") !== "essential";
   } catch {
-    return false;
+    return true;
   }
 }
 

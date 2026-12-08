@@ -56,7 +56,7 @@ export function CookieConsent() {
           <div className="min-w-0 flex-1">
             <p className="font-display text-base font-semibold text-ink">Cookies keep the library free</p>
             <p className="mt-1.5 text-xs leading-5 text-muted">
-              Essential cookies keep you signed in. With your permission we also use advertising cookies so books stay free. You can change this any time from “Cookies” in the footer. Read the{" "}
+              Essential cookies keep you signed in. Advertising cookies keep the library free and load unless you choose essential cookies only. You can change this any time from “Cookies” in the footer. Read the{" "}
               <Link href="/terms" className="font-semibold text-green underline underline-offset-2">terms</Link> and{" "}
               <Link href="/privacy" className="font-semibold text-green underline underline-offset-2">privacy policy</Link>.
             </p>
