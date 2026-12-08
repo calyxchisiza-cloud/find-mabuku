@@ -1,4 +1,4 @@
-import { BadgeCheck, Bookmark, BookmarkCheck, Download, ExternalLink, Eye, Info, Loader2, Share2 } from "lucide-react";
+import { BadgeCheck, Bookmark, BookmarkCheck, Download, ExternalLink, Eye, FileText, Info, Loader2, Share2 } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams, useSearch } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -149,6 +149,8 @@ export default function ReaderPage() {
 
   const hosted = Boolean(item?.storageKey?.startsWith("public/"));
   const isPdf = item ? hostedIsPdf(item) : false;
+  const isImage = Boolean(item?.storageKey && /\.(png|jpe?g)$/i.test(item.storageKey));
+  const isWord = Boolean(item?.storageKey && /\.docx?$/i.test(item.storageKey));
   const download = item ? downloadUrl(item) : null;
   const fileUrl = item?.storageKey?.startsWith("public/") ? `/api/library/${item.itemType}/${item.id}/file` : item?.sourceUrl ?? "";
 
@@ -314,7 +316,14 @@ export default function ReaderPage() {
               <ScrollPdfViewer src={fileUrl} title={item.title} initialPage={initialPage} onProgress={reportProgress} sourceUrl={item.sourceUrl} />
             </Suspense>
           )}
-          {hosted && !isPdf && <div className="reader-image"><img src={fileUrl} alt={item.title} className="mx-auto max-h-full max-w-full" /></div>}
+          {hosted && isImage && <div className="reader-image"><img src={fileUrl} alt={item.title} className="mx-auto max-h-full max-w-full" /></div>}
+          {hosted && isWord && (
+            <div className="empty-state my-2">
+              <FileText size={28} className="mx-auto text-muted" />
+              <p className="mt-3 font-semibold text-ink">This paper is a Word document.</p>
+              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted">It cannot be shown in the browser reader, but it opens normally in Microsoft Word or Google Docs. Use Download to save a copy.</p>
+            </div>
+          )}
           {!hosted && (
             <div className="empty-state my-2">
               <Info size={28} className="mx-auto text-muted" />
