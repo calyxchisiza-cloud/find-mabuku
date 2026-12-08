@@ -6,9 +6,18 @@ import { storageRead } from "../server/storage";
 import { coverForPdf, designedCover, type CoverJob } from "./cover-art";
 
 const force = process.argv.includes("--force");
+// pdf.js rejects some malformed files from a worker promise the per-job
+// try/catch cannot see; those items are reported by their own job, so a stray
+// rejection must not end the batch.
+process.on("unhandledRejection", (reason) => {
+  console.error(`[stray] ${reason instanceof Error ? reason.message : String(reason)}`);
+});
 const outDir = path.join("client", "public", "covers");
 const scale = Number(process.env.COVER_SCALE ?? 0.8);
 const concurrency = 4;
+// Covers are rendered from the stored PDFs, and the overflow bucket has a free
+// daily download cap, so large backfills run a slice at a time.
+const limit = Number(process.env.COVER_LIMIT ?? 0);
 
 type Job = CoverJob & { storageKey: string };
 
@@ -39,25 +48,33 @@ async function renderCover(job: Job) {
 
   try {
     const bytes = await storageRead(job.storageKey);
-    const { jpg, scanned } = await coverForPdf(bytes, job, scale);
+    const { jpg, scanned } = await coverForPdf(bytes, job, scale, job.itemType === "paper" ? 0.03 : 0);
     await writeFile(target, jpg);
     totalBytes += jpg.length;
     if (scanned) {
       done += 1;
-      console.log(`[${done + skipped + failed + fallbacks}/${jobs.length}] ${job.itemType}-${job.id} ${job.title.slice(0, 48)} — ${(jpg.length / 1024).toFixed(0)} KB`);
+      console.log(`[${done + failed + fallbacks}/${queue.length}] ${job.itemType}-${job.id} ${job.title.slice(0, 48)} — ${(jpg.length / 1024).toFixed(0)} KB`);
     } else {
       fallbacks += 1;
       plain += 1;
       console.log(`[plain] ${job.itemType}-${job.id} ${job.title.slice(0, 48)} — designed cover`);
     }
   } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    failures.push(`${job.itemType}-${job.id} ${job.title}: ${message}`);
+    if (job.itemType === "paper") {
+      // Leave the file missing so a later run can retry once the bucket's
+      // daily download cap resets; a designed cover would hide the loss.
+      failed += 1;
+      console.error(`[defer] ${job.itemType}-${job.id} ${job.title}: ${message}`);
+      return;
+    }
     const fallback = designedCover(job);
     await writeFile(target, fallback);
     totalBytes += fallback.length;
     fallbacks += 1;
     failed += 1;
-    failures.push(`${job.itemType}-${job.id} ${job.title}: ${error instanceof Error ? error.message : String(error)}`);
-    console.error(`[fail] ${job.itemType}-${job.id} ${job.title}: ${error instanceof Error ? error.message : error} — designed cover written`);
+    console.error(`[fail] ${job.itemType}-${job.id} ${job.title}: ${message} — designed cover written`);
   }
 }
 
@@ -69,9 +86,17 @@ async function worker(queue: Job[]) {
   }
 }
 
+const pending: Job[] = [];
+for (const job of jobs) {
+  if (!force && (await exists(path.join(outDir, `${job.itemType}-${job.id}.jpg`)))) skipped += 1;
+  else pending.push(job);
+}
+const queue = limit > 0 ? pending.slice(0, limit) : pending;
+
 const started = Date.now();
-await Promise.all(Array.from({ length: concurrency }, () => worker(jobs)));
-console.log(`\nCovers: ${done} scanned, ${fallbacks} designed (${plain} plain pages), ${skipped} already present, ${failed} unreadable in ${((Date.now() - started) / 1000).toFixed(1)}s`);
+await Promise.all(Array.from({ length: concurrency }, () => worker(queue)));
+console.log(`\nCovers: ${done} scanned, ${fallbacks} designed (${plain} plain pages), ${skipped} already present, ${failed} deferred in ${((Date.now() - started) / 1000).toFixed(1)}s`);
+console.log(`Pending after this run: ${pending.length - queue.length}`);
 console.log(`New cover bytes: ${(totalBytes / 1048576).toFixed(1)} MB`);
 
 const coverKeys = (await readdir(outDir)).filter((file) => file.endsWith(".jpg")).map((file) => file.replace(/\.jpg$/, "")).sort();

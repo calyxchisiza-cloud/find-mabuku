@@ -67,7 +67,7 @@ export function designedCover(job: CoverJob): Buffer {
   return canvas.toBuffer("image/jpeg", 84);
 }
 
-export async function isRichCover(jpg: Buffer) {
+export async function coverStats(jpg: Buffer) {
   const img = await loadImage(jpg);
   const canvas = createCanvas(64, 90);
   const ctx = canvas.getContext("2d");
@@ -82,18 +82,27 @@ export async function isRichCover(jpg: Buffer) {
     if (max - min > 35) color += 1;
   }
   const total = 64 * 90;
-  const inkRatio = ink / total;
-  const colorRatio = color / total;
+  return { inkRatio: ink / total, colorRatio: color / total };
+}
+
+export async function isRichCover(jpg: Buffer) {
+  const { inkRatio, colorRatio } = await coverStats(jpg);
   return inkRatio >= 0.55 || (inkRatio >= 0.12 && colorRatio >= 0.03);
 }
 
 // Scans page 1 and falls back to a designed cover when it is blank enough to
-// look broken. `scanned` is false when the designed cover was used.
-export async function coverForPdf(bytes: Buffer, job: CoverJob, scale = 0.8): Promise<{ jpg: Buffer; scanned: boolean }> {
+// look broken. `scanned` is false when the designed cover was used. Papers
+// pass a low `minInk` because an exam's first page is its title page — a
+// header and a few question lines are enough to identify the paper.
+export async function coverForPdf(bytes: Buffer, job: CoverJob, scale = 0.8, minInk = 0): Promise<{ jpg: Buffer; scanned: boolean }> {
   const doc = await pdf(bytes, { scale, format: "jpg" });
   try {
     const jpg = await doc.getPage(1);
     if (await isRichCover(jpg)) return { jpg, scanned: true };
+    if (minInk > 0) {
+      const { inkRatio, colorRatio } = await coverStats(jpg);
+      if (inkRatio >= minInk || colorRatio >= 0.02) return { jpg, scanned: true };
+    }
     return { jpg: designedCover(job), scanned: false };
   } finally {
     await doc.destroy();
