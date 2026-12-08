@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 const root = join(import.meta.dirname, "..", "dist", "public");
-const site = "https://find-mabuku.vercel.app";
+const site = "https://findmabuku.online";
 
 const pages = [
   {

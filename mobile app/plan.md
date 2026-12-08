@@ -2,7 +2,7 @@
 
 ## Product approach
 
-Mabuku Mobile is a portrait-first Expo/React Native app for Malawi’s rights-reviewed learning library. It shares the existing production Mabuku backend through its public tRPC API and file proxy. The app never connects directly to the production database or storage bucket and never bundles production secrets. Native requests use `https://find-mabuku.vercel.app`; Expo Web uses a small local server proxy so Preview remains usable despite the production API’s lack of CORS middleware.
+Mabuku Mobile is a portrait-first Expo/React Native app for Malawi’s rights-reviewed learning library. It shares the existing production Mabuku backend through its public tRPC API and file proxy. The app never connects directly to the production database or storage bucket and never bundles production secrets. Native requests use `https://findmabuku.online`; Expo Web uses a small local server proxy so Preview remains usable despite the production API’s lack of CORS middleware.
 
 The first release prioritizes the verified production surface: browse, search, filter, inspect, save, and open real books and papers. Saved items use the authenticated API when a bearer session exists and a device shelf as a graceful offline fallback while the production OAuth mobile exchange is not yet configured. Contribution forms call the existing paper submission endpoint. AI study tools remain intentionally out of the primary navigation until the production LLM gateway is configured.
 

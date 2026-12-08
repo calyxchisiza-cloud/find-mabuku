@@ -256,14 +256,14 @@ export function SiteHeader() {
                   <strong>API explorer</strong>
                   <span>Call the API from your browser.</span>
                 </Link>
-                <Link href="/openapi.json" className="mega-link">
+                <a href="/openapi.json" download className="mega-link">
                   <strong>OpenAPI 3.1 spec</strong>
                   <span>Generate a client in any language.</span>
-                </Link>
-                <Link href="/sdk/find-mabuku.js" className="mega-link">
+                </a>
+                <a href="/sdk/find-mabuku.js" download className="mega-link">
                   <strong>JavaScript SDK</strong>
                   <span>Dependency-free get, catalog and upload.</span>
-                </Link>
+                </a>
               </div>
             </div>
           </div>

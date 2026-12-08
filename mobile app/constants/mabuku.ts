@@ -1,4 +1,4 @@
-export const MABUKU_BASE_URL = "https://find-mabuku.vercel.app";
+export const MABUKU_BASE_URL = "https://findmabuku.online";
 
 export const MabukuColors = {
   primary: "#23483A",

@@ -4,4 +4,4 @@ Disallow: /dashboard
 Disallow: /admin
 Disallow: /api/
 
-Sitemap: https://find-mabuku.vercel.app/sitemap.xml
+Sitemap: https://findmabuku.online/sitemap.xml

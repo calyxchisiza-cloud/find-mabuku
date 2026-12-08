@@ -9,7 +9,7 @@ import { createContext } from "./context";
 import { createCorsMiddleware } from "./cors";
 import { clearLegacySessionCookie } from "./cookies";
 
-const MABUKU_BASE_URL = "https://find-mabuku.vercel.app";
+const MABUKU_BASE_URL = "https://findmabuku.online";
 
 async function proxyMabuku(req: express.Request, res: express.Response) {
   const requestedPath = String(req.params[0] ?? "").replace(/^\//, "");

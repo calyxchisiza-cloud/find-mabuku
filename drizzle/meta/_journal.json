@@ -2,47 +2,18 @@
   "version": "7",
   "dialect": "mysql",
   "entries": [
-    {
-      "idx": 0,
-      "version": "5",
-      "when": 1788785580464,
-      "tag": "0000_initial_users",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "5",
-      "when": 1796213609726,
-      "tag": "0001_chemical_lizard",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "5",
-      "when": 1796321288723,
-      "tag": "0002_chief_guardian",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "5",
-      "when": 1796323038972,
-      "tag": "0003_curly_avengers",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "5",
-      "when": 1796339164774,
-      "tag": "0004_curious_amazoness",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "5",
-      "when": 1796340596092,
-      "tag": "0005_elite_onslaught",
-      "breakpoints": true
-    }
+    { "idx": 0, "version": "5", "when": 1788785580464, "tag": "0000_initial_users", "breakpoints": true },
+    { "idx": 1, "version": "5", "when": 1796213609726, "tag": "0001_chemical_lizard", "breakpoints": true },
+    { "idx": 2, "version": "5", "when": 1796321288723, "tag": "0002_chief_guardian", "breakpoints": true },
+    { "idx": 3, "version": "5", "when": 1796323038972, "tag": "0003_curly_avengers", "breakpoints": true },
+    { "idx": 4, "version": "5", "when": 1796339164774, "tag": "0004_curious_amazoness", "breakpoints": true },
+    { "idx": 5, "version": "5", "when": 1796340596092, "tag": "0005_elite_onslaught", "breakpoints": true },
+    { "idx": 6, "version": "5", "when": 1796732099836, "tag": "0006_item_counters", "breakpoints": true },
+    { "idx": 7, "version": "5", "when": 1796820000000, "tag": "0007_dashboard_analytics", "breakpoints": true },
+    { "idx": 8, "version": "5", "when": 1796906400000, "tag": "0008_mirror_url", "breakpoints": true },
+    { "idx": 9, "version": "5", "when": 1796992800000, "tag": "0009_settings_news_ads", "breakpoints": true },
+    { "idx": 10, "version": "5", "when": 1797079200000, "tag": "0010_discounts_developer", "breakpoints": true },
+    { "idx": 11, "version": "5", "when": 1797165600000, "tag": "0011_paper_staging", "breakpoints": true },
+    { "idx": 12, "version": "5", "when": 1797252000000, "tag": "0012_full_schema_sync", "breakpoints": true }
   ]
 }

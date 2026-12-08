@@ -1,6 +1,6 @@
 import { ENV } from "./_core/env.js";
 
-const SITE = "https://find-mabuku.vercel.app";
+const SITE = "https://findmabuku.online";
 const LOGO_URL = `${SITE}/brand/find-mabuku-logo.png`;
 
 const GREEN = "#23483a";

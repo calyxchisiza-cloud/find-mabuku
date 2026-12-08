@@ -12,12 +12,12 @@ subject. The web app and the mobile app share one backend.
 
 | Thing | Value |
 | --- | --- |
-| Production base URL | `https://find-mabuku.vercel.app` |
-| Health check | `GET https://find-mabuku.vercel.app/api/health` → `{"status":"ok"}` |
+| Production base URL | `https://findmabuku.online` |
+| Health check | `GET https://findmabuku.online/api/health` → `{"status":"ok"}` |
 | API protocol | tRPC v11 over HTTP, JSON + superjson envelope |
-| tRPC endpoint | `https://find-mabuku.vercel.app/api/trpc` |
-| File/PDF proxy | `https://find-mabuku.vercel.app/manus-storage/<key>` |
-| Cover images | `https://find-mabuku.vercel.app/covers/<itemType>-<id>.jpg` |
+| tRPC endpoint | `https://findmabuku.online/api/trpc` |
+| File/PDF proxy | `https://findmabuku.online/manus-storage/<key>` |
+| Cover images | `https://findmabuku.online/covers/<itemType>-<id>.jpg` |
 | Platform config | `GET /api/platform/config.js` (Supabase URL + anon key, `aiEnabled` flag) |
 | Hosting | Single Vercel serverless function (`api/index.ts` wraps the Express app) |
 | Source repo | `https://github.com/calyxchisiza-cloud/find-mabuku` (type definitions live here) |
@@ -192,7 +192,7 @@ import { httpBatchLink } from "@trpc/client";
 import superjson from "superjson";
 import type { AppRouter } from "../shared/AppRouter"; // type-only import from the web repo
 
-export const BASE_URL = "https://find-mabuku.vercel.app";
+export const BASE_URL = "https://findmabuku.online";
 
 export const trpc = createTRPCReact<AppRouter>();
 

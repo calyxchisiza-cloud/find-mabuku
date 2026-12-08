@@ -6,9 +6,9 @@
     "summary": "Catalogue sync, uploads and webhooks for schools, colleges and systems.",
     "description": "Read the published Find Mabuku catalogue, stream files, send uploads into moderation and track usage. Authenticate every request with a secret key created in Dashboard → Developer tools. The developer plan is required; revoked keys, disabled accounts, suspended organisations and lapsed plans are rejected with 401.",
     "contact": { "name": "Find Mabuku", "email": "calyxchisiza@gmail.com" },
-    "license": { "name": "Proprietary API terms", "url": "https://find-mabuku.vercel.app/terms" }
+    "license": { "name": "Proprietary API terms", "url": "https://findmabuku.online/terms" }
   },
-  "servers": [{ "url": "https://find-mabuku.vercel.app/api/v1", "description": "Production" }],
+  "servers": [{ "url": "https://findmabuku.online/api/v1", "description": "Production" }],
   "security": [{ "bearerAuth": [] }],
   "tags": [
     { "name": "Account" },

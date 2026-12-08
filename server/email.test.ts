@@ -11,7 +11,7 @@ describe("branded email", () => {
       { label: "Amount", value: formatMwk(5000) },
       { label: "Reference", value: "FMT-1" },
     ],
-    cta: { label: "Open your wallet", url: "https://find-mabuku.vercel.app/dashboard?tab=money" },
+    cta: { label: "Open your wallet", url: "https://findmabuku.online/dashboard?tab=money" },
   });
 
   it("renders the brand header and call to action", () => {
@@ -29,6 +29,6 @@ describe("branded email", () => {
 
   it("builds a plain text version with the same facts", () => {
     expect(rendered.text).toContain("Amount: MK 5,000");
-    expect(rendered.text).toContain("https://find-mabuku.vercel.app/dashboard?tab=money");
+    expect(rendered.text).toContain("https://findmabuku.online/dashboard?tab=money");
   });
 });

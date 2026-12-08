@@ -278,7 +278,7 @@ export async function queueNewItemAlert(input: {
   if (subs.length === 0) return { queued: 0 };
   const level = itemLevel(input.form, input.qualification);
   const subject = input.subject.trim().toLowerCase();
-  const link = input.itemType === "paper" ? `https://find-mabuku.vercel.app/library?category=papers` : `https://find-mabuku.vercel.app/library?category=books`;
+  const link = input.itemType === "paper" ? `https://findmabuku.online/library?category=papers` : `https://findmabuku.online/library?category=books`;
   const subjectLine = `New ${input.itemType === "paper" ? "past paper" : "book"} on Find Mabuku: ${input.title}`.slice(0, 250);
   const targets = subs.filter((sub) => {
     if (sub.level !== "all" && level !== "all" && sub.level !== level) return false;

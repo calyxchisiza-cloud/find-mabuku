@@ -130,7 +130,7 @@ export default function SignInScreen() {
         <View style={{ backgroundColor: MabukuColors.mint, borderRadius: 15, padding: 14, flexDirection: "row", gap: 10 }}>
           <Ionicons name="information-circle-outline" size={18} color={MabukuColors.primary} />
           <Text style={{ flex: 1, color: MabukuColors.primary, fontSize: 12, lineHeight: 17 }}>
-            Top up your wallet, subscribe for downloads and withdraw earnings right here in the app. Selling books is set up on the website at find-mabuku.vercel.app — sign in there with the same email.
+            Top up your wallet, subscribe for downloads and withdraw earnings right here in the app. Selling books is set up on the website at findmabuku.online — sign in there with the same email.
           </Text>
         </View>
       </ScrollView>

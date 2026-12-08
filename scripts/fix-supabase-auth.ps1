@@ -16,7 +16,7 @@ param(
 )
 
 $PROJECT_REF = "akytvrbufxgvzbjfjrbh"
-$PROD_URL    = "https://find-mabuku.vercel.app"
+$PROD_URL    = "https://findmabuku.online"
 $API_BASE    = "https://api.supabase.com"
 
 $headers = @{ "Authorization" = "Bearer $AccessToken"; "Content-Type" = "application/json" }
@@ -44,4 +44,4 @@ Write-Host "  Site URL     : $($result.site_url)" -ForegroundColor Green
 Write-Host "  Redirects    : $($result.uri_allow_list)" -ForegroundColor Green
 Write-Host "  Auto-confirm : $($result.mailer_autoconfirm)" -ForegroundColor Green
 Write-Host "  Google on    : $($result.external_google_enabled)" -ForegroundColor Green
-Write-Host "`nDone! Test at: https://find-mabuku.vercel.app/signin" -ForegroundColor Green
+Write-Host "`nDone! Test at: https://findmabuku.online/signin" -ForegroundColor Green

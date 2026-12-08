@@ -16,7 +16,7 @@ const config = {
   name: "Mabuku Mobile",
   slug: "mabuku",
   version: "1.0.12",
-  logoUrl: "https://find-mabuku.vercel.app/brand/find-mabuku-mark.png",
+  logoUrl: "https://findmabuku.online/brand/find-mabuku-mark.png",
   extra: { ...publicRuntime, eas: { projectId: "bff2c1a5-43bf-43ba-812e-f261121dab99" } },
   orientation: "portrait",
   icon: "./assets/images/icon.png",

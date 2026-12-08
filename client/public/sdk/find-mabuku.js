@@ -8,10 +8,10 @@
  *   const { items } = await mabuku.catalog({ type: "resources", form: "Form 3" });
  *   const url = mabuku.fileUrl("resource", items[0].id); // add your key as a header to download
  *
- * Docs: https://find-mabuku.vercel.app/developers
+ * Docs: https://findmabuku.online/developers
  */
 
-const DEFAULT_BASE_URL = "https://find-mabuku.vercel.app/api/v1";
+const DEFAULT_BASE_URL = "https://findmabuku.online/api/v1";
 
 export class MabukuError extends Error {
   constructor(message, status, code, body) {

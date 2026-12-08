@@ -1,4 +1,5 @@
 import { Readable } from "node:stream";
+import type { ServerResponse } from "node:http";
 import type { Request, Response } from "express";
 
 /**
@@ -50,11 +51,12 @@ export async function proxySourceDocument(
     return true;
   }
 
+  const out = res as unknown as ServerResponse;
   Readable.fromWeb(upstream.body as Parameters<typeof Readable.fromWeb>[0])
     .on("error", (error) => {
       console.error("[SourceProxy] stream failed:", error);
-      res.destroy(error);
+      out.destroy(error);
     })
-    .pipe(res);
+    .pipe(out);
   return true;
 }

@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { listPublishedPapers, listPublishedResources } from "../db.js";
 
-const DEFAULT_SITE = "https://find-mabuku.vercel.app";
+const DEFAULT_SITE = "https://findmabuku.online";
 
 function siteBase() {
   return (process.env.SITE_URL || DEFAULT_SITE).replace(/\/+$/, "");

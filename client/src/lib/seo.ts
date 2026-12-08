@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 
-const SITE_URL = "https://find-mabuku.vercel.app";
+const SITE_URL = "https://findmabuku.online";
 
 type SeoInput = {
   title: string;

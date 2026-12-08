@@ -99,7 +99,7 @@ function ApiExplorer() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
-  const origin = typeof window === "undefined" ? "https://find-mabuku.vercel.app" : window.location.origin;
+  const origin = typeof window === "undefined" ? "https://findmabuku.online" : window.location.origin;
   const path = (() => {
     if (preset === "me") return "/api/v1/me";
     if (preset === "usage") return "/api/v1/usage";
@@ -382,7 +382,7 @@ export default function DevelopersPage() {
         <section id="api" className="container scroll-mt-32 py-16">
           <p className="eyebrow">API reference</p>
           <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight">Small, predictable endpoints.</h2>
-          <p className="mt-4 max-w-2xl text-sm leading-7 text-muted">Every authenticated request uses your secret key. Responses are JSON except the file endpoint, which streams the PDF or redirects to the CDN copy. Base URL: <span className="font-mono text-[12px] text-ink">https://find-mabuku.vercel.app/api/v1</span>.</p>
+          <p className="mt-4 max-w-2xl text-sm leading-7 text-muted">Every authenticated request uses your secret key. Responses are JSON except the file endpoint, which streams the PDF or redirects to the CDN copy. Base URL: <span className="font-mono text-[12px] text-ink">https://findmabuku.online/api/v1</span>.</p>
           <div className="mt-8 overflow-hidden rounded-2xl border border-border bg-white">
             <table className="w-full text-left text-sm">
               <thead className="bg-paper text-[10px] font-bold uppercase tracking-[.14em] text-muted">
@@ -400,12 +400,12 @@ export default function DevelopersPage() {
             </table>
           </div>
           <div className="mt-8 grid gap-4 lg:grid-cols-2">
-            <CodeBlock title="Read the catalogue">{`curl "https://find-mabuku.vercel.app/api/v1/catalog?type=resources&form=Form%204&limit=20" \\
+            <CodeBlock title="Read the catalogue">{`curl "https://findmabuku.online/api/v1/catalog?type=resources&form=Form%204&limit=20" \\
   -H "Authorization: Bearer fm_sk_your_key"`}</CodeBlock>
-            <CodeBlock title="Download a PDF">{`curl -L "https://find-mabuku.vercel.app/api/v1/items/resource/12/file" \\
+            <CodeBlock title="Download a PDF">{`curl -L "https://findmabuku.online/api/v1/items/resource/12/file" \\
   -H "Authorization: Bearer fm_sk_your_key" \\
   -o book.pdf`}</CodeBlock>
-            <CodeBlock title="Send an upload">{`curl -X POST "https://find-mabuku.vercel.app/api/v1/uploads" \\
+            <CodeBlock title="Send an upload">{`curl -X POST "https://findmabuku.online/api/v1/uploads" \\
   -H "Authorization: Bearer fm_sk_your_key" \\
   -H "Content-Type: application/json" \\
   -d '{
@@ -419,7 +419,7 @@ export default function DevelopersPage() {
     "fileBase64": "<base64 PDF>"
   }'`}</CodeBlock>
             <CodeBlock title="Paging through results">{`# total is the count after filters; page with limit + offset.
-curl "https://find-mabuku.vercel.app/api/v1/catalog?limit=50&offset=50" \\
+curl "https://findmabuku.online/api/v1/catalog?limit=50&offset=50" \\
   -H "Authorization: Bearer fm_sk_your_key"
 
 # 401 unauthorized · 404 not_found · 429 quota_exceeded
@@ -477,7 +477,7 @@ for (const item of catalog.items) {
 
 $catalog = Http::withToken(config('services.mabuku.key'))
     ->timeout(30)
-    ->get('https://find-mabuku.vercel.app/api/v1/catalog', [
+    ->get('https://findmabuku.online/api/v1/catalog', [
         'type' => 'resources',
         'form' => 'Form 4',
     ])
@@ -490,7 +490,7 @@ foreach ($catalog['items'] as $item) {
             <CodeBlock title="Python 3 (requests)">{`import os
 import requests
 
-base = "https://find-mabuku.vercel.app/api/v1"
+base = "https://findmabuku.online/api/v1"
 headers = {"Authorization": f"Bearer {os.environ['MABUKU_KEY']}"}
 
 r = requests.get(
