@@ -30,6 +30,9 @@ export function SiteFooter() {
           <div>
             <p className="footer-heading">Study</p>
             <div className="mt-4 space-y-2.5">
+              <a href="/msce-past-papers" className="footer-link">MSCE past papers</a>
+              <a href="/jce-past-papers" className="footer-link">JCE past papers</a>
+              <a href="/maneb-past-papers" className="footer-link">MANEB past papers</a>
               <Link href="/about" className="footer-link">About Find Mabuku</Link>
               <Link href="/ai-lab" className="footer-link">AI study lab</Link>
               <Link href="/how-it-works" className="footer-link">How it works</Link>

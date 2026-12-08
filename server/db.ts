@@ -110,6 +110,54 @@ export async function listPublishedResources() {
     .orderBy(desc(educationalResources.createdAt));
 }
 
+// Single-row lookup for server-rendered <head> tags on /read/... routes.
+export async function getPublishedItemSeo(itemType: "paper" | "resource", id: number) {
+  const db = await getDb();
+  if (!db) return null;
+  if (itemType === "paper") {
+    const rows = await db
+      .select({
+        id: papers.id,
+        title: papers.title,
+        subject: papers.subject,
+        form: papers.form,
+        year: papers.year,
+        qualification: papers.qualification,
+        description: papers.description,
+      })
+      .from(papers)
+      .where(and(
+        eq(papers.id, id),
+        eq(papers.status, "published"),
+        or(
+          and(inArray(papers.rightsStatus, [...PUBLIC_RIGHTS_STATUSES]), isNotNull(papers.storageKey)),
+          and(eq(papers.rightsStatus, "link_only"), isNotNull(papers.sourceUrl), isNull(papers.storageKey)),
+        ),
+      ))
+      .limit(1);
+    return rows[0] ?? null;
+  }
+  const rows = await db
+    .select({
+      id: educationalResources.id,
+      title: educationalResources.title,
+      subject: educationalResources.subject,
+      form: educationalResources.form,
+      description: educationalResources.description,
+      resourceType: educationalResources.resourceType,
+      curriculum: educationalResources.curriculum,
+    })
+    .from(educationalResources)
+    .where(and(
+      eq(educationalResources.id, id),
+      eq(educationalResources.status, "published"),
+      inArray(educationalResources.rightsStatus, [...PUBLIC_RIGHTS_STATUSES]),
+      isNotNull(educationalResources.storageKey),
+    ))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
 // Used by the storage proxy when a hosted copy cannot be served (for example
 // when the overflow bucket's daily download cap is reached): the reader is
 // redirected to the item's official source instead of a dead 502.

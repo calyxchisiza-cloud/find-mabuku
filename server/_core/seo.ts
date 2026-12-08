@@ -21,7 +21,7 @@ function urlEntry(loc: string, lastmod?: string, changefreq?: string) {
 export function registerSeoRoutes(app: Express) {
   app.get("/sitemap.xml", async (_req, res) => {
     const base = siteBase();
-    const staticPages = ["/", "/library", "/programmes", "/about", "/ai-lab", "/how-it-works", "/developers", "/privacy", "/terms"].map((path) => urlEntry(`${base}${path}`, undefined, "weekly"));
+    const staticPages = ["/", "/library", "/programmes", "/msce-past-papers", "/jce-past-papers", "/maneb-past-papers", "/about", "/ai-lab", "/how-it-works", "/developers", "/privacy", "/terms"].map((path) => urlEntry(`${base}${path}`, undefined, "weekly"));
     let itemEntries: string[] = [];
     try {
       const [papers, resources] = await Promise.all([listPublishedPapers(), listPublishedResources()]);
