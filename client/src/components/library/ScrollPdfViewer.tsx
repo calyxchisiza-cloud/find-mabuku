@@ -136,6 +136,7 @@ export function ScrollPdfViewer({ src, title, initialPage, onProgress, sourceUrl
 
   useEffect(() => {
     let cancelled = false;
+    let task: ReturnType<typeof getDocument> | null = null;
     setPdf(null);
     setLoading(true);
     setError(null);
@@ -144,13 +145,33 @@ export function ScrollPdfViewer({ src, title, initialPage, onProgress, sourceUrl
     renderedRef.current.clear();
     activeRef.current.clear();
     pageRefs.current = [];
-    const task = getDocument({ url: src });
-    task.promise
-      .then(async (document) => {
-        if (cancelled) {
-          void task.destroy();
+
+    const open = async () => {
+      // The endpoint answers with JSON when the file can't be served (storage
+      // cap, missing record). Probe it first so the reader can show that
+      // message instead of a pdf.js parse failure.
+      try {
+        const probe = await fetch(src, { headers: { Range: "bytes=0-3" } });
+        const type = (probe.headers.get("content-type") ?? "").toLowerCase();
+        if (!probe.ok || !type.includes("pdf")) {
+          const detail = (await probe.json().catch(() => null)) as { error?: string } | null;
+          if (cancelled) return;
+          setError(detail?.error ?? "This document could not be opened in the browser. You can still download it.");
+          setLoading(false);
           return;
         }
+      } catch {
+        if (cancelled) return;
+        setError("The document could not be loaded. Check your connection, then try again.");
+        setLoading(false);
+        return;
+      }
+      if (cancelled) return;
+
+      task = getDocument({ url: src });
+      try {
+        const document = await task.promise;
+        if (cancelled) return;
         let ratio = A4_RATIO;
         try {
           const first = await document.getPage(1);
@@ -168,16 +189,18 @@ export function ScrollPdfViewer({ src, title, initialPage, onProgress, sourceUrl
         setVisibleCount(Math.max(BATCH_SIZE, Math.min(start, document.numPages)));
         setLoading(false);
         setJump(start > 1 ? { page: start, smooth: false } : null);
-      })
-      .catch((loadError: unknown) => {
+      } catch (loadError) {
         if (cancelled) return;
         console.error("[ScrollPdfViewer] load failed:", loadError);
         setError("This document could not be opened in the browser. You can still download it.");
         setLoading(false);
-      });
+      }
+    };
+    void open();
+
     return () => {
       cancelled = true;
-      void task.destroy();
+      if (task) void task.destroy();
     };
     // initialPage applies only when a document is first opened.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -386,12 +409,9 @@ export function ScrollPdfViewer({ src, title, initialPage, onProgress, sourceUrl
             <div className="pdf-stage min-h-[40vh]">
               <p className="max-w-sm text-center text-sm font-semibold text-ink">{error}</p>
               {sourceUrl ? (
-                <>
-                  <iframe src={src} title={title} className="mt-4 h-[70vh] w-full rounded-xl border border-border bg-white" />
-                  <Button asChild variant="outline" size="sm" className="mt-3">
-                    <a href={sourceUrl} target="_blank" rel="noreferrer"><ExternalLink size={15} /> Read on the publisher's site</a>
-                  </Button>
-                </>
+                <Button asChild variant="outline" size="sm" className="mt-4">
+                  <a href={sourceUrl} target="_blank" rel="noreferrer"><ExternalLink size={15} /> Read on the publisher's site</a>
+                </Button>
               ) : null}
             </div>
           )}

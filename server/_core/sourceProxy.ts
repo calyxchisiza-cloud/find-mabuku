@@ -33,6 +33,16 @@ export async function proxySourceDocument(
     return false;
   }
 
+  // Some catalogue sources serve a library web page, not the file itself.
+  // Handing that HTML to a PDF viewer shows a broken reader, so let the caller
+  // report the real problem instead.
+  const upstreamType = (upstream.headers.get("content-type") ?? "").toLowerCase();
+  if (upstreamType.includes("text/html")) {
+    console.error(`[SourceProxy] publisher returned HTML instead of a document: ${sourceUrl}`);
+    await upstream.body?.cancel().catch(() => undefined);
+    return false;
+  }
+
   res.status(upstream.status === 206 ? 206 : 200);
   res.set("Content-Type", upstream.headers.get("content-type") ?? "application/octet-stream");
   res.set("Accept-Ranges", upstream.headers.get("accept-ranges") ?? "bytes");

@@ -1,6 +1,6 @@
 import type { Express, Request, Response } from "express";
 import { getPublishedItemFile, incrementItemCounter, recordLibraryEvent, type LibraryFileItemType } from "../db.js";
-import { storageOpen } from "../storage.js";
+import { storageOpen, STORAGE_CAP_MESSAGE } from "../storage.js";
 import { getSubscriptionStatus, subscriptionPriceMwk } from "../marketplace.js";
 import { getDownloadPolicy } from "../settings.js";
 import { evaluateDownload, readGuestDownloadKeys, writeGuestDownloadKeys, type DownloadAccess } from "../downloads.js";
@@ -44,6 +44,10 @@ function corsPreflight(_req: Request, res: Response) {
   res.set("Access-Control-Allow-Headers", "Range");
   res.set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
   res.status(204).end();
+}
+
+function isStorageCapError(error: unknown) {
+  return error instanceof Error && error.message === STORAGE_CAP_MESSAGE;
 }
 
 async function resolveViewer(req: Request) {
@@ -166,6 +170,10 @@ export function registerLibraryFileRoutes(app: Express) {
       opened.body.pipe(res);
     } catch (error) {
       console.error("[LibraryFiles] read failed:", error);
+      if (isStorageCapError(error)) {
+        res.status(503).json({ error: STORAGE_CAP_MESSAGE, code: "storage_cap" });
+        return;
+      }
       if (item.sourceUrl && (await proxySourceDocument(req, res, item.sourceUrl))) return;
       res.status(502).json({ error: "The document could not be loaded. Please try again." });
     }
@@ -232,6 +240,10 @@ export function registerLibraryFileRoutes(app: Express) {
       });
     } catch (error) {
       console.error("[LibraryFiles] download failed:", error);
+      if (isStorageCapError(error)) {
+        res.status(503).json({ error: STORAGE_CAP_MESSAGE, code: "storage_cap" });
+        return;
+      }
       if (item.sourceUrl && (await proxySourceDocument(req, res, item.sourceUrl, "private, no-store"))) return;
       res.status(502).json({ error: "The document could not be downloaded. Please try again." });
     }

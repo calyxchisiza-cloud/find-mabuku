@@ -57,6 +57,7 @@ export default function ReaderPage() {
   const [shareOpen, setShareOpen] = useState(false);
   const [shareItem, setShareItem] = useState<LibraryItem | null>(null);
   const [downloadGate, setDownloadGate] = useState<DownloadGate | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [policyInfo, setPolicyInfo] = useState<DownloadPolicyInfo | null>(null);
   const [openingKey, setOpeningKey] = useState<string | null>(null);
   const counted = useRef<string | null>(null);
@@ -68,6 +69,7 @@ export default function ReaderPage() {
     setShareOpen(false);
     setShareItem(null);
     setDownloadGate(null);
+    setActionNotice(null);
   }, [item?.key]);
 
   useEffect(() => {
@@ -185,6 +187,14 @@ export default function ReaderPage() {
       decision = null;
     }
     if (decision?.allowed) {
+      // The download endpoint answers with JSON when storage can't serve the
+      // file, and an anchor click would save that JSON as a .pdf.
+      const probe = await fetch(`/api/library/${item.itemType}/${item.id}/file`, { method: "HEAD" }).catch(() => null);
+      if (probe && !probe.ok) {
+        const detail = (await probe.json().catch(() => null)) as { error?: string } | null;
+        setActionNotice(detail?.error ?? "This file is not available to download right now. Please try again later.");
+        return;
+      }
       triggerDownload(download);
       if (!user) {
         setPolicyInfo((current) => current ? { ...current, guestUsed: Math.min(current.guestLimit, current.guestUsed + 1) } : current);
@@ -294,6 +304,7 @@ export default function ReaderPage() {
               <Button asChild variant="outline" size="sm"><a href={item.sourceUrl} target="_blank" rel="noreferrer"><ExternalLink size={15} /> Original source</a></Button>
             )}
           </div>
+          {actionNotice && <p className="mt-2 max-w-xl text-xs font-semibold text-ink">{actionNotice}</p>}
           <p className="hidden text-xs text-muted sm:block">{downloadNote}</p>
         </div>
 
