@@ -1,0 +1,65 @@
+name: Android APK
+
+# EAS cloud builds run out on the free plan, so this builds the same app on a
+# GitHub runner and attaches the APK to a release for the owner to download.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/android-apk.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: "mobile app"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: "mobile app/pnpm-lock.yaml"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate native project
+        run: npx expo prebuild --platform android --no-install
+        env:
+          EXPO_NO_TELEMETRY: "1"
+
+      - name: Build release APK
+        run: cd android && chmod +x gradlew && ./gradlew :app:assembleRelease --no-daemon
+        env:
+          EXPO_NO_TELEMETRY: "1"
+
+      - name: Publish APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: Mabuku APK ${{ github.run_number }}
+          body: |
+            Standalone Android build of the Mabuku app, compiled from ${{ github.sha }}.
+            Signed with the development key, so uninstall any older copy before installing.
+          files: mobile app/android/app/build/outputs/apk/release/app-release.apk
