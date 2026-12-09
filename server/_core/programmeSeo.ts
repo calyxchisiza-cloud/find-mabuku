@@ -1,7 +1,7 @@
 // Programme pages (/programmes/<id>) are built from the same catalogue and the
 // same subject→programme mapping the app uses, so a course page can never drift
 // from what the library actually shows. Served by api/index.ts with CDN caching.
-import { faculties, facultyLabel, programmeForItem, programmes } from "../../client/src/components/library/programmes";
+import { faculties, facultyLabel, programmeForItem, programmes } from "../../client/src/components/library/programmes.js";
 import { listPublishedPapers, listPublishedResources } from "../db.js";
 
 const SITE = "https://findmabuku.online";
