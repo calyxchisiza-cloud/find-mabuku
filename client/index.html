@@ -22,11 +22,24 @@
         "alternateName": "Find Mabuku — Malawi study library",
         "url": "https://findmabuku.online/",
         "inLanguage": "en",
+        "publisher": { "@id": "https://findmabuku.online/#organization" },
         "potentialAction": {
           "@type": "SearchAction",
           "target": { "@type": "EntryPoint", "urlTemplate": "https://findmabuku.online/library?q={search_term_string}" },
           "query-input": "required name=search_term_string"
         }
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Organization",
+        "@id": "https://findmabuku.online/#organization",
+        "name": "Find Mabuku",
+        "url": "https://findmabuku.online/",
+        "logo": "https://findmabuku.online/brand/apple-touch-icon.png",
+        "description": "A free study library for Malawi: past papers, textbooks, revision notes and syllabi, with the books readable in the site or the Mabuku app.",
+        "areaServed": { "@type": "Country", "name": "Malawi" }
       }
     </script>
     <meta name="description" content="Read free Malawi school textbooks, past papers, syllabi and revision guides for Form 1–4. Search the library, read in the site, and save books to study offline." />
@@ -100,22 +113,35 @@
           }
         };
 
-        var p = window.location.pathname;
-        if (p.indexOf("/dashboard") === 0 || p.indexOf("/admin") === 0 || p.indexOf("/shop") === 0) return;
-        if (/(^|;\s*)fm_sub=1(;|$)/.test(document.cookie)) return;
+        function start() {
+          var p = window.location.pathname;
+          if (p.indexOf("/dashboard") === 0 || p.indexOf("/admin") === 0 || p.indexOf("/shop") === 0) return;
+          if (/(^|;\s*)fm_sub=1(;|$)/.test(document.cookie)) return;
 
-        var consent = null;
-        try { consent = localStorage.getItem("mabuku.cookies.v1"); } catch (error) {}
-        // Ads support the library, so they load by default. Only a visitor who
-        // explicitly chose essential-only cookies gets none.
-        if (consent === "essential") return;
+          var consent = null;
+          try { consent = localStorage.getItem("mabuku.cookies.v1"); } catch (error) {}
+          // Ads support the library, so they load by default. Only a visitor who
+          // explicitly chose essential-only cookies gets none.
+          if (consent === "essential") return;
 
-        window.__fmInjectAds();
+          window.__fmInjectAds();
+        }
+
+        // Wait for the page to finish loading (then an idle slot) before pulling
+        // in ad scripts, so they do not compete with the app bundle, fonts and
+        // cover images for bandwidth during first paint.
+        function whenIdle() {
+          if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(start, { timeout: 2500 });
+          else setTimeout(start, 1200);
+        }
+
+        if (document.readyState === "complete") whenIdle();
+        else window.addEventListener("load", whenIdle, { once: true });
       })();
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><!--seo-body:start--><!--seo-body:end--></div>
     <script src="/api/platform/config.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>

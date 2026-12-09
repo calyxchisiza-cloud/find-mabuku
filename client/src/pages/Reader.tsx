@@ -280,7 +280,13 @@ export default function ReaderPage() {
     <div className="min-h-screen bg-paper text-ink">
       <SiteHeader />
       <main key={item.key} className="page-enter container max-w-6xl pb-20 pt-6 sm:pt-8">
-        <Link href={`/library?q=${encodeURIComponent(item.subject)}`} className="text-sm font-semibold text-green underline underline-offset-4">← Back to the library</Link>
+        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+          <Link href="/" className="font-semibold text-green underline underline-offset-4">Home</Link>
+          <span aria-hidden="true">/</span>
+          <Link href="/library" className="font-semibold text-green underline underline-offset-4">Library</Link>
+          <span aria-hidden="true">/</span>
+          <span aria-current="page" className="line-clamp-1 text-ink">{item.title}</span>
+        </nav>
 
         <header className="mt-4 border-b border-border pb-5">
           <p className="eyebrow">{item.kindLabel}{item.qualification ? ` · ${item.qualification}` : ""} · {item.form}</p>
