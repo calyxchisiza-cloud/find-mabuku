@@ -8,7 +8,7 @@ import { sdk } from "./sdk.js";
 import { proxySourceDocument } from "./sourceProxy.js";
 import { clientIp, readDeviceId, userAgentOf } from "./requestMeta.js";
 import { BLOCKED_MESSAGE } from "./trpc.js";
-import { hasUserBlocks, isAccessBlocked, touchUserDevice } from "../devices.js";
+import { hasUserBlocks, isAccessBlocked, touchTrackedDevice, touchUserDevice } from "../devices.js";
 
 function parseTarget(req: Request): { itemType: LibraryFileItemType; id: number } | null {
   const rawType = (req.params as Record<string, string>).itemType;
@@ -247,6 +247,7 @@ export function registerLibraryFileRoutes(app: Express) {
         void (async () => {
           await incrementItemCounter(target.itemType, target.id, "download");
           await recordLibraryEvent({ userId: user?.id ?? null, itemType: target.itemType, itemId: target.id, kind: "download", deviceId, ip });
+          await touchTrackedDevice({ deviceId, ip, ua: userAgentOf(req), events: 1 });
         })().catch((error) => console.error("[LibraryFiles] counter failed:", error));
       });
       return;
@@ -267,6 +268,7 @@ export function registerLibraryFileRoutes(app: Express) {
         void (async () => {
           await incrementItemCounter(target.itemType, target.id, "download");
           await recordLibraryEvent({ userId: user?.id ?? null, itemType: target.itemType, itemId: target.id, kind: "download", deviceId, ip });
+          await touchTrackedDevice({ deviceId, ip, ua: userAgentOf(req), events: 1 });
         })().catch((error) => console.error("[LibraryFiles] counter failed:", error));
       });
     } catch (error) {

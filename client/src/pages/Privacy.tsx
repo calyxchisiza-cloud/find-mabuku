@@ -19,7 +19,7 @@ const sections = [
       "Library activity: which resources you open, download or save, how far you have read in a document, and the study material you generate or save in the AI study lab. Signed-out visits are counted without linking them to a person.",
       "Submissions: the files, links and descriptions you upload when contributing material, plus moderator notes about the review.",
       "Technical data: standard server logs such as IP address, browser type and error reports, used for security and reliability.",
-      "Device and security details: when you are signed in we record a random identifier kept in your browser, the type of device (phone, tablet or laptop), the browser, the IP address and what you viewed or downloaded. This is used to detect misuse such as scraping or bulk downloading, and to block a device or network when needed. You can clear the identifier at any time by clearing this site's data in your browser.",
+      "Device and security details: every visit records a random identifier kept in your browser, the type of device (phone, tablet or laptop), the browser, the IP address and what you viewed or downloaded, whether you are signed in or not. Where an account is signed in, the visit is linked to it so the owner can see misuse such as scraping or bulk downloading and block a device or network when needed. You can clear the identifier at any time by clearing this site's data in your browser.",
     ],
   },
   {

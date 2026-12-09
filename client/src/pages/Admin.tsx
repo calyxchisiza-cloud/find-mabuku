@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Ban, Banknote, Bell, BookOpen, Check, Code2, DatabaseBackup, Download, Eye, ExternalLink, FileText, HardDrive, Inbox, LayoutDashboard, Loader2, LogIn, Mail, Pencil, RefreshCw, Send, Settings, ShieldCheck, Store, TicketPercent, Trash2, Upload, UserCheck, UserPlus, Users, Wallet, X } from "lucide-react";
+import { ArrowLeft, Ban, Banknote, Bell, BookOpen, Check, Code2, DatabaseBackup, Download, Eye, ExternalLink, FileText, HardDrive, Inbox, LayoutDashboard, Loader2, LogIn, Mail, MonitorSmartphone, Pencil, RefreshCw, Send, Settings, ShieldCheck, Store, TicketPercent, Trash2, Upload, UserCheck, UserPlus, Users, Wallet, X } from "lucide-react";
 import { toast } from "sonner";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -9,8 +9,9 @@ import { ModalShell } from "@/components/library/ModalShell";
 import { DashboardShell, AppPageHeader, type ShellNavItem } from "@/components/dashboard/DashboardShell";
 import { ActivityChart, ChartLegend } from "@/components/dashboard/ActivityChart";
 import { BlockedAccessPanel, UserDevicesPanel } from "@/components/admin/DevicesPanel";
+import { DeviceRegistryPanel } from "@/components/admin/DeviceRegistry";
 
-type Tab = "overview" | "library" | "submissions" | "money" | "developers" | "users" | "settings" | "alerts" | "backups" | "uploads";
+type Tab = "overview" | "library" | "submissions" | "money" | "developers" | "users" | "devices" | "settings" | "alerts" | "backups" | "uploads";
 
 type CategoryAccess = "inherit" | "free" | "plus";
 type DownloadForm = {
@@ -469,6 +470,7 @@ export default function Admin() {
     { id: "money", label: "Money & sales", icon: Banknote },
     { id: "developers", label: "Developers", icon: Code2 },
     { id: "users", label: "Users & roles", icon: Users },
+    { id: "devices", label: "Devices", icon: MonitorSmartphone },
     { id: "alerts", label: "Alerts & email", icon: Bell },
     { id: "settings", label: "System & ads", icon: Settings },
     { id: "backups", label: "Storage & backups", icon: DatabaseBackup },
@@ -1002,6 +1004,13 @@ export default function Admin() {
           <BlockedAccessPanel />
 
           {viewingDevices && <UserDevicesPanel userId={viewingDevices.id} userName={viewingDevices.label} onClose={() => setViewingDevices(null)} />}
+        </>
+      )}
+
+      {tab === "devices" && (
+        <>
+          <AppPageHeader eyebrow="Security" title="Devices on the site" description="Every phone, tablet and laptop that has reached the site — signed in or as a guest. See which account used a device, what it viewed and downloaded, and block a device or IP that looks wrong." />
+          <DeviceRegistryPanel />
         </>
       )}
 

@@ -2,7 +2,7 @@ import { NOT_ADMIN_ERR_MSG, UNAUTHED_ERR_MSG } from '../../shared/const.js';
 import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import type { TrpcContext } from "./context.js";
-import { isAccessBlocked } from "../devices.js";
+import { isAccessBlocked, touchTrackedDevice } from "../devices.js";
 
 const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
@@ -27,7 +27,17 @@ const blockGuard = t.middleware(async ({ ctx, next }) => {
   return next();
 });
 
-const baseProcedure = t.procedure.use(blockGuard);
+// Registers any browser that reaches the API, guests included, so the admin
+// device list shows unregistered visitors too. Writes are throttled per device
+// inside touchTrackedDevice, so this costs one map lookup on most requests.
+const registerDevice = t.middleware(({ ctx, next }) => {
+  if (ctx.deviceId) {
+    void touchTrackedDevice({ deviceId: ctx.deviceId, ip: ctx.ip, ua: ctx.userAgent }).catch(() => undefined);
+  }
+  return next();
+});
+
+const baseProcedure = t.procedure.use(blockGuard).use(registerDevice);
 export const publicProcedure = baseProcedure;
 
 const requireUser = t.middleware(async opts => {

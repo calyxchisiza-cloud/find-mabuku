@@ -15,7 +15,7 @@ import { adsMode, clearEmailOutbox, getAdsDecision, getDownloadPolicy, getEmailS
 import { createDiscountCode, listDiscountCodes, listRecentRedemptions, quoteDiscount, removeDiscountCode, setDiscountActive, updateDiscountCode } from "./discounts.js";
 import { DEVELOPER_EVENTS, createDeveloperKey, createWebhook, dispatchCatalogEvent, getDeveloperOverview, listDevelopersForAdmin, listRecentDeliveries, removeWebhook, revokeDeveloperKey, saveDeveloperAccount, setDeveloperStatus, updateWebhook } from "./developers.js";
 import { createUserAccount, deleteUserAccount } from "./adminUsers.js";
-import { createAccessBlock, listAccessBlocks, listDeviceActivity, listUserDevices, removeAccessBlock, touchUserDevice } from "./devices.js";
+import { createAccessBlock, listAccessBlocks, listAllDevices, listDeviceActivity, listDeviceActivityAll, listUserDevices, removeAccessBlock, touchTrackedDevice, touchUserDevice } from "./devices.js";
 import { sendAccountPausedEmail, sendAccountResumedEmail, sendTestEmail } from "./email.js";
 
 const paperTypeSchema = z.enum(["question_paper", "answer_key", "marking_scheme", "mock_paper", "study_notes"]);
@@ -160,7 +160,10 @@ export const appRouter = router({
 
   devices: router({
     touch: protectedProcedure.mutation(async ({ ctx }) => {
-      await touchUserDevice({ userId: ctx.user.id, deviceId: ctx.deviceId, ip: ctx.ip, ua: ctx.userAgent });
+      await Promise.all([
+        touchUserDevice({ userId: ctx.user.id, deviceId: ctx.deviceId, ip: ctx.ip, ua: ctx.userAgent }),
+        touchTrackedDevice({ deviceId: ctx.deviceId, ip: ctx.ip, ua: ctx.userAgent }),
+      ]);
       return { ok: Boolean(ctx.deviceId) } as const;
     }),
   }),
@@ -214,6 +217,7 @@ export const appRouter = router({
         }
         await incrementItemCounter(input.itemType, input.itemId, "view");
         await recordLibraryEvent({ userId: ctx.user?.id ?? null, itemType: input.itemType, itemId: input.itemId, kind: "view", deviceId: ctx.deviceId, ip: ctx.ip }).catch(() => undefined);
+        await touchTrackedDevice({ deviceId: ctx.deviceId, ip: ctx.ip, ua: ctx.userAgent, events: 1 }).catch(() => undefined);
       }
       return { ok: Boolean(item) } as const;
     }),
@@ -602,12 +606,17 @@ export const appRouter = router({
       remove: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ input, ctx }) => deleteUserAccount(ctx.user.id, input.id)),
     }),
     devices: router({
+      all: adminProcedure.query(() => listAllDevices()),
       list: adminProcedure.input(z.object({ userId: z.number().int().positive() })).query(({ input }) => listUserDevices(input.userId)),
       activity: adminProcedure.input(z.object({
         userId: z.number().int().positive(),
         deviceId: z.string().min(8).max(64),
         limit: z.number().int().min(1).max(200).default(100),
       })).query(({ input }) => listDeviceActivity(input.userId, input.deviceId, input.limit)),
+      deviceActivity: adminProcedure.input(z.object({
+        deviceId: z.string().min(8).max(64),
+        limit: z.number().int().min(1).max(200).default(100),
+      })).query(({ input }) => listDeviceActivityAll(input.deviceId, input.limit)),
       blocks: adminProcedure.query(() => listAccessBlocks()),
       block: adminProcedure.input(z.object({
         kind: z.enum(["user", "device", "ip"]),

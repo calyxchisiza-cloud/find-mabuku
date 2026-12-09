@@ -180,6 +180,23 @@ export const accessBlocks = mysqlTable("accessBlocks", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 }, (table) => [uniqueIndex("accessBlocks_kind_value").on(table.kind, table.value)]);
 
+// Every browser that has touched the site, signed in or not. This is what the
+// admin device page lists; accounts are attached from userDevices, so a guest
+// device (no account) still shows up with its reading and download activity.
+export const trackedDevices = mysqlTable("trackedDevices", {
+  id: int("id").autoincrement().primaryKey(),
+  deviceId: varchar("deviceId", { length: 64 }).notNull(),
+  label: varchar("label", { length: 160 }),
+  deviceType: varchar("deviceType", { length: 24 }),
+  browser: varchar("browser", { length: 40 }),
+  os: varchar("os", { length: 40 }),
+  firstIp: varchar("firstIp", { length: 64 }),
+  lastIp: varchar("lastIp", { length: 64 }),
+  eventCount: int("eventCount").default(0).notNull(),
+  firstSeen: timestamp("firstSeen").defaultNow().notNull(),
+  lastSeen: timestamp("lastSeen").defaultNow().notNull(),
+}, (table) => [uniqueIndex("trackedDevices_device").on(table.deviceId), index("trackedDevices_last").on(table.lastSeen)]);
+
 export const readingProgress = mysqlTable("readingProgress", {
   id: int("id").autoincrement().primaryKey(),
   userId: int("userId").notNull(),
@@ -464,6 +481,7 @@ export type LibraryEvent = typeof libraryEvents.$inferSelect;
 export type UserDevice = typeof userDevices.$inferSelect;
 export type InsertUserDevice = typeof userDevices.$inferInsert;
 export type AccessBlock = typeof accessBlocks.$inferSelect;
+export type TrackedDevice = typeof trackedDevices.$inferSelect;
 export type ReadingProgress = typeof readingProgress.$inferSelect;
 export type SavedAiWork = typeof savedAiWork.$inferSelect;
 export type InsertSavedAiWork = typeof savedAiWork.$inferInsert;

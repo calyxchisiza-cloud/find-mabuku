@@ -1,10 +1,69 @@
 import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
-import { accessBlocks, educationalResources, libraryEvents, papers, userDevices, users } from "../drizzle/schema.js";
+import { accessBlocks, educationalResources, libraryEvents, papers, trackedDevices, userDevices, users } from "../drizzle/schema.js";
 import { getDb } from "./db.js";
 import { parseUserAgent } from "./_core/requestMeta.js";
 
 const TOUCH_INTERVAL_MS = 10 * 60_000;
 const lastTouch = new Map<string, number>();
+
+// Devices are registered in memory first and flushed to the database at most
+// once every ten minutes per device, so browsing does not write on every call.
+const REGISTER_INTERVAL_MS = 10 * 60_000;
+type PendingDevice = { at: number; events: number; ip: string | null; ua: string | null };
+const pendingDevices = new Map<string, PendingDevice>();
+
+async function flushTrackedDevice(deviceId: string) {
+  const entry = pendingDevices.get(deviceId);
+  if (!entry) return;
+  pendingDevices.delete(deviceId);
+  const db = await getDb();
+  if (!db) return;
+  const info = parseUserAgent(entry.ua ?? "");
+  await db.insert(trackedDevices)
+    .values({
+      deviceId,
+      label: info.label,
+      deviceType: info.deviceType,
+      browser: info.browser,
+      os: info.os,
+      firstIp: entry.ip,
+      lastIp: entry.ip,
+      eventCount: entry.events,
+    })
+    .onDuplicateKeyUpdate({
+      set: {
+        label: sql`coalesce(${info.label}, ${trackedDevices.label})`,
+        deviceType: sql`coalesce(${info.deviceType}, ${trackedDevices.deviceType})`,
+        browser: sql`coalesce(${info.browser}, ${trackedDevices.browser})`,
+        os: sql`coalesce(${info.os}, ${trackedDevices.os})`,
+        lastIp: sql`coalesce(${entry.ip}, ${trackedDevices.lastIp})`,
+        eventCount: sql`${trackedDevices.eventCount} + ${entry.events}`,
+        lastSeen: new Date(),
+      },
+    });
+}
+
+// Records any browser that reached the server, signed in or not. events counts
+// library views/downloads so the registry can show how busy a device was.
+export async function touchTrackedDevice(input: { deviceId?: string | null; ip?: string | null; ua?: string | null; events?: number }) {
+  const deviceId = input.deviceId?.slice(0, 64);
+  if (!deviceId) return;
+  const now = Date.now();
+  const events = input.events ?? 0;
+  const existing = pendingDevices.get(deviceId);
+  if (!existing) {
+    if (pendingDevices.size > 20_000) pendingDevices.clear();
+    pendingDevices.set(deviceId, { at: now, events, ip: input.ip || null, ua: input.ua || null });
+    await flushTrackedDevice(deviceId).catch(() => undefined);
+    return;
+  }
+  existing.events += events;
+  if (input.ip) existing.ip = input.ip;
+  if (input.ua) existing.ua = input.ua;
+  if (now - existing.at >= REGISTER_INTERVAL_MS) {
+    await flushTrackedDevice(deviceId).catch(() => undefined);
+  }
+}
 
 export async function touchUserDevice(input: { userId: number; deviceId: string; ip?: string | null; ua?: string | null }) {
   if (!input.deviceId) return;
@@ -54,18 +113,14 @@ export type DeviceActivityRow = {
   kind: "view" | "download";
   title: string;
   createdAt: Date;
+  accountId?: number | null;
+  accountEmail?: string | null;
+  accountName?: string | null;
 };
 
-export async function listDeviceActivity(userId: number, deviceId: string, limit = 100): Promise<DeviceActivityRow[]> {
+async function attachTitles<T extends { itemType: "paper" | "resource"; itemId: number }>(rows: T[]): Promise<Array<T & { title: string }>> {
   const db = await getDb();
-  if (!db) return [];
-  const rows = await db
-    .select({ id: libraryEvents.id, itemType: libraryEvents.itemType, itemId: libraryEvents.itemId, kind: libraryEvents.kind, createdAt: libraryEvents.createdAt })
-    .from(libraryEvents)
-    .where(and(eq(libraryEvents.userId, userId), eq(libraryEvents.deviceId, deviceId)))
-    .orderBy(desc(libraryEvents.createdAt))
-    .limit(Math.min(Math.max(limit, 1), 200));
-
+  if (!db) return rows.map((row) => ({ ...row, title: `Removed ${row.itemType}` }));
   const paperIds = [...new Set(rows.filter((row) => row.itemType === "paper").map((row) => row.itemId))];
   const resourceIds = [...new Set(rows.filter((row) => row.itemType === "resource").map((row) => row.itemId))];
   const titles = new Map<string, string>();
@@ -77,9 +132,118 @@ export async function listDeviceActivity(userId: number, deviceId: string, limit
     const list = await db.select({ id: educationalResources.id, title: educationalResources.title }).from(educationalResources).where(inArray(educationalResources.id, resourceIds));
     for (const item of list) titles.set(`resource:${item.id}`, item.title);
   }
-  return rows.map((row) => ({
-    ...row,
-    title: titles.get(`${row.itemType}:${row.itemId}`) ?? `Removed ${row.itemType}`,
+  return rows.map((row) => ({ ...row, title: titles.get(`${row.itemType}:${row.itemId}`) ?? `Removed ${row.itemType}` }));
+}
+
+export async function listDeviceActivity(userId: number, deviceId: string, limit = 100): Promise<DeviceActivityRow[]> {
+  const db = await getDb();
+  if (!db) return [];
+  const rows = await db
+    .select({ id: libraryEvents.id, itemType: libraryEvents.itemType, itemId: libraryEvents.itemId, kind: libraryEvents.kind, createdAt: libraryEvents.createdAt })
+    .from(libraryEvents)
+    .where(and(eq(libraryEvents.userId, userId), eq(libraryEvents.deviceId, deviceId)))
+    .orderBy(desc(libraryEvents.createdAt))
+    .limit(Math.min(Math.max(limit, 1), 200));
+  return attachTitles(rows);
+}
+
+// Activity for a device across every account (and guests) that used it.
+export async function listDeviceActivityAll(deviceId: string, limit = 100): Promise<DeviceActivityRow[]> {
+  const db = await getDb();
+  if (!db) return [];
+  const rows = await db
+    .select({
+      id: libraryEvents.id,
+      itemType: libraryEvents.itemType,
+      itemId: libraryEvents.itemId,
+      kind: libraryEvents.kind,
+      createdAt: libraryEvents.createdAt,
+      accountId: users.id,
+      accountEmail: users.email,
+      accountName: users.name,
+    })
+    .from(libraryEvents)
+    .leftJoin(users, eq(users.id, libraryEvents.userId))
+    .where(eq(libraryEvents.deviceId, deviceId))
+    .orderBy(desc(libraryEvents.createdAt))
+    .limit(Math.min(Math.max(limit, 1), 200));
+  return attachTitles(rows);
+}
+
+export type DeviceAccountRow = { id: number; name: string | null; email: string | null; lastSeen: Date };
+export type TrackedDeviceRow = {
+  deviceId: string;
+  label: string | null;
+  deviceType: string | null;
+  browser: string | null;
+  os: string | null;
+  firstIp: string | null;
+  lastIp: string | null;
+  firstSeen: Date;
+  lastSeen: Date;
+  eventCount: number;
+  guestEvents: number;
+  accounts: DeviceAccountRow[];
+};
+
+// Every device that has touched the site, newest first, with the accounts that
+// signed in on it. Guest-only devices return an empty accounts list.
+export async function listAllDevices(limit = 300): Promise<TrackedDeviceRow[]> {
+  const db = await getDb();
+  if (!db) return [];
+  const devices = await db.select().from(trackedDevices).orderBy(desc(trackedDevices.lastSeen)).limit(Math.min(Math.max(limit, 1), 500));
+  if (!devices.length) return [];
+  const ids = devices.map((device) => device.deviceId);
+  const [links, counts] = await Promise.all([
+    db.select({
+      deviceId: userDevices.deviceId,
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      lastSeen: userDevices.lastSeen,
+    })
+      .from(userDevices)
+      .innerJoin(users, eq(users.id, userDevices.userId))
+      .where(inArray(userDevices.deviceId, ids)),
+    db.select({
+      deviceId: libraryEvents.deviceId,
+      userId: libraryEvents.userId,
+      total: sql<number>`count(*)`,
+    })
+      .from(libraryEvents)
+      .where(inArray(libraryEvents.deviceId, ids))
+      .groupBy(libraryEvents.deviceId, libraryEvents.userId),
+  ]);
+
+  const accountsByDevice = new Map<string, DeviceAccountRow[]>();
+  for (const link of links) {
+    if (!link.deviceId) continue;
+    const list = accountsByDevice.get(link.deviceId) ?? [];
+    list.push({ id: link.id, name: link.name, email: link.email, lastSeen: link.lastSeen });
+    accountsByDevice.set(link.deviceId, list);
+  }
+  const totals = new Map<string, number>();
+  const guests = new Map<string, number>();
+  for (const row of counts) {
+    if (!row.deviceId) continue;
+    const total = Number(row.total);
+    totals.set(row.deviceId, (totals.get(row.deviceId) ?? 0) + total);
+    if (row.userId == null) guests.set(row.deviceId, (guests.get(row.deviceId) ?? 0) + total);
+  }
+
+  return devices.map((device) => ({
+    deviceId: device.deviceId,
+    label: device.label,
+    deviceType: device.deviceType,
+    browser: device.browser,
+    os: device.os,
+    firstIp: device.firstIp,
+    lastIp: device.lastIp,
+    firstSeen: device.firstSeen,
+    lastSeen: device.lastSeen,
+    eventCount: totals.get(device.deviceId) ?? device.eventCount,
+    guestEvents: guests.get(device.deviceId) ?? 0,
+    accounts: (accountsByDevice.get(device.deviceId) ?? []).sort((a, b) => b.lastSeen.getTime() - a.lastSeen.getTime()),
   }));
 }
 
@@ -175,13 +339,15 @@ export async function hasUserBlocks() {
 // until an admin removes them, because a block is a deliberate decision.
 export async function purgeTrackingData(retentionDays = 90) {
   const db = await getDb();
-  if (!db) return { events: 0, devices: 0 };
+  if (!db) return { events: 0, devices: 0, trackedDevices: 0 };
   const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000);
   const [eventsResult] = await db.delete(libraryEvents).where(lt(libraryEvents.createdAt, cutoff));
   const [devicesResult] = await db.delete(userDevices).where(lt(userDevices.lastSeen, cutoff));
+  const [trackedResult] = await db.delete(trackedDevices).where(lt(trackedDevices.lastSeen, cutoff));
   return {
     events: Number((eventsResult as { affectedRows?: number } | undefined)?.affectedRows ?? 0),
     devices: Number((devicesResult as { affectedRows?: number } | undefined)?.affectedRows ?? 0),
+    trackedDevices: Number((trackedResult as { affectedRows?: number } | undefined)?.affectedRows ?? 0),
   };
 }
 
