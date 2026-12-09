@@ -16,6 +16,7 @@ import { createDiscountCode, listDiscountCodes, listRecentRedemptions, quoteDisc
 import { DEVELOPER_EVENTS, createDeveloperKey, createWebhook, dispatchCatalogEvent, getDeveloperOverview, listDevelopersForAdmin, listRecentDeliveries, removeWebhook, revokeDeveloperKey, saveDeveloperAccount, setDeveloperStatus, updateWebhook } from "./developers.js";
 import { createUserAccount, deleteUserAccount } from "./adminUsers.js";
 import { createAccessBlock, listAccessBlocks, listAllDevices, listDeviceActivity, listDeviceActivityAll, listUserDevices, removeAccessBlock, touchTrackedDevice, touchUserDevice } from "./devices.js";
+import { getMyRating, getRatingSummary, listRatingsForAdmin, removeRating, submitRating } from "./ratings.js";
 import { sendAccountPausedEmail, sendAccountResumedEmail, sendTestEmail } from "./email.js";
 
 const paperTypeSchema = z.enum(["question_paper", "answer_key", "marking_scheme", "mock_paper", "study_notes"]);
@@ -165,6 +166,25 @@ export const appRouter = router({
         touchTrackedDevice({ deviceId: ctx.deviceId, ip: ctx.ip, ua: ctx.userAgent, model: ctx.deviceModel }),
       ]);
       return { ok: Boolean(ctx.deviceId) } as const;
+    }),
+  }),
+
+  ratings: router({
+    summary: publicProcedure.query(() => getRatingSummary()),
+    mine: publicProcedure.query(({ ctx }) => getMyRating({ userId: ctx.user?.id ?? null, deviceId: ctx.deviceId })),
+    submit: publicProcedure.input(z.object({
+      stars: z.number().int().min(1).max(5),
+      message: z.string().max(500).optional(),
+      displayName: z.string().max(60).optional(),
+    })).mutation(async ({ input, ctx }) => {
+      enforceRateLimit(ctx.req, "ratings", "RATING_RATE_LIMIT_MAX", "RATING_RATE_LIMIT_WINDOW_MS", 10, 60 * 60 * 1000);
+      return submitRating({
+        userId: ctx.user?.id ?? null,
+        deviceId: ctx.deviceId,
+        stars: input.stars,
+        message: input.message ?? null,
+        displayName: input.displayName ?? null,
+      });
     }),
   }),
 
@@ -624,6 +644,10 @@ export const appRouter = router({
         reason: z.string().max(255).optional(),
       })).mutation(({ input, ctx }) => createAccessBlock({ ...input, createdBy: ctx.user.id })),
       unblock: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ input }) => removeAccessBlock(input.id)),
+    }),
+    ratings: router({
+      list: adminProcedure.query(() => listRatingsForAdmin()),
+      remove: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ input }) => removeRating(input.id)),
     }),
     settings: router({
       get: adminProcedure.query(async () => {

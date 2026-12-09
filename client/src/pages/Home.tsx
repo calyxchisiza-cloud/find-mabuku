@@ -13,6 +13,7 @@ import { useBookActions } from "@/components/library/useBookActions";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { NewsSignup } from "@/components/site/NewsSignup";
+import { RatingShowcase } from "@/components/site/RatingShowcase";
 import { trpc } from "@/lib/trpc";
 import { useSeo } from "@/lib/seo";
 
@@ -359,6 +360,8 @@ export default function Home() {
             ))}
           </div>
         </section>
+
+        <RatingShowcase />
 
         <section className="container pb-16 sm:pb-20">
           <div className="ai-promo">

@@ -16,6 +16,7 @@
     { "idx": 11, "version": "5", "when": 1797165600000, "tag": "0011_paper_staging", "breakpoints": true },
     { "idx": 12, "version": "5", "when": 1797252000000, "tag": "0012_full_schema_sync", "breakpoints": true },
     { "idx": 13, "version": "5", "when": 1797338400000, "tag": "0013_device_tracking", "breakpoints": true },
-    { "idx": 14, "version": "5", "when": 1797424800000, "tag": "0014_tracked_devices", "breakpoints": true }
+    { "idx": 14, "version": "5", "when": 1797424800000, "tag": "0014_tracked_devices", "breakpoints": true },
+    { "idx": 15, "version": "5", "when": 1797511200000, "tag": "0015_ratings", "breakpoints": true }
   ]
 }

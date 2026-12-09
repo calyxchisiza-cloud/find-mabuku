@@ -197,6 +197,20 @@ export const trackedDevices = mysqlTable("trackedDevices", {
   lastSeen: timestamp("lastSeen").defaultNow().notNull(),
 }, (table) => [uniqueIndex("trackedDevices_device").on(table.deviceId), index("trackedDevices_last").on(table.lastSeen)]);
 
+// One rating per device and one per account. deviceId is the random browser id,
+// userId is filled for signed-in raters; MySQL unique keys allow many NULL
+// userIds, so guests are constrained by device only. displayName is what the
+// rater chose to publish; emails are never shown publicly.
+export const ratings = mysqlTable("ratings", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId"),
+  deviceId: varchar("deviceId", { length: 64 }).notNull(),
+  stars: int("stars").notNull(),
+  message: varchar("message", { length: 500 }),
+  displayName: varchar("displayName", { length: 60 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [uniqueIndex("ratings_device").on(table.deviceId), uniqueIndex("ratings_user").on(table.userId), index("ratings_created").on(table.createdAt)]);
+
 export const readingProgress = mysqlTable("readingProgress", {
   id: int("id").autoincrement().primaryKey(),
   userId: int("userId").notNull(),
@@ -482,6 +496,8 @@ export type UserDevice = typeof userDevices.$inferSelect;
 export type InsertUserDevice = typeof userDevices.$inferInsert;
 export type AccessBlock = typeof accessBlocks.$inferSelect;
 export type TrackedDevice = typeof trackedDevices.$inferSelect;
+export type Rating = typeof ratings.$inferSelect;
+export type InsertRating = typeof ratings.$inferInsert;
 export type ReadingProgress = typeof readingProgress.$inferSelect;
 export type SavedAiWork = typeof savedAiWork.$inferSelect;
 export type InsertSavedAiWork = typeof savedAiWork.$inferInsert;

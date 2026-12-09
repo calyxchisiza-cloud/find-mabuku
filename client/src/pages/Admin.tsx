@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Ban, Banknote, Bell, BookOpen, Check, Code2, DatabaseBackup, Download, Eye, ExternalLink, FileText, HardDrive, Inbox, LayoutDashboard, Loader2, LogIn, Mail, MonitorSmartphone, Pencil, RefreshCw, Send, Settings, ShieldCheck, Store, TicketPercent, Trash2, Upload, UserCheck, UserPlus, Users, Wallet, X } from "lucide-react";
+import { ArrowLeft, Ban, Banknote, Bell, BookOpen, Check, Code2, DatabaseBackup, Download, Eye, ExternalLink, FileText, HardDrive, Inbox, LayoutDashboard, Loader2, LogIn, Mail, MonitorSmartphone, Pencil, RefreshCw, Send, Settings, ShieldCheck, Star, Store, TicketPercent, Trash2, Upload, UserCheck, UserPlus, Users, Wallet, X } from "lucide-react";
 import { toast } from "sonner";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -10,8 +10,9 @@ import { DashboardShell, AppPageHeader, type ShellNavItem } from "@/components/d
 import { ActivityChart, ChartLegend } from "@/components/dashboard/ActivityChart";
 import { BlockedAccessPanel, UserDevicesPanel } from "@/components/admin/DevicesPanel";
 import { DeviceRegistryPanel } from "@/components/admin/DeviceRegistry";
+import { RatingsPanel } from "@/components/admin/RatingsPanel";
 
-type Tab = "overview" | "library" | "submissions" | "money" | "developers" | "users" | "devices" | "settings" | "alerts" | "backups" | "uploads";
+type Tab = "overview" | "library" | "submissions" | "money" | "developers" | "users" | "devices" | "ratings" | "settings" | "alerts" | "backups" | "uploads";
 
 type CategoryAccess = "inherit" | "free" | "plus";
 type DownloadForm = {
@@ -270,6 +271,7 @@ export default function Admin() {
 
   const analytics = trpc.admin.analytics.useQuery(undefined, { enabled: isAdmin, retry: false });
   const storage = trpc.admin.storage.useQuery(undefined, { enabled: isAdmin, retry: false });
+  const ratingSummary = trpc.ratings.summary.useQuery(undefined, { enabled: isAdmin, retry: false });
   const usersQuery = trpc.admin.users.list.useQuery(undefined, { enabled: isAdmin && tab === "users", retry: false });
   const backups = trpc.admin.backups.list.useQuery(undefined, { enabled: isAdmin && tab === "backups", retry: false });
   const papersQuery = trpc.admin.papers.list.useQuery(undefined, { enabled: isAdmin && (tab === "library" || tab === "uploads" || tab === "overview"), retry: false });
@@ -471,6 +473,7 @@ export default function Admin() {
     { id: "developers", label: "Developers", icon: Code2 },
     { id: "users", label: "Users & roles", icon: Users },
     { id: "devices", label: "Devices", icon: MonitorSmartphone },
+    { id: "ratings", label: "Ratings", icon: Star },
     { id: "alerts", label: "Alerts & email", icon: Bell },
     { id: "settings", label: "System & ads", icon: Settings },
     { id: "backups", label: "Storage & backups", icon: DatabaseBackup },
@@ -570,6 +573,7 @@ export default function Admin() {
                 <div className="app-kpi"><span className="app-kpi-icon"><Eye size={18} /></span><div><p className="app-kpi-value">{analytics.data.library.papers.views + analytics.data.library.resources.views}</p><p className="app-kpi-label">Total views</p><p className="app-kpi-hint">{analytics.data.today.views} in the last 24h</p></div></div>
                 <div className="app-kpi"><span className="app-kpi-icon"><Download size={18} /></span><div><p className="app-kpi-value">{analytics.data.library.papers.downloads + analytics.data.library.resources.downloads}</p><p className="app-kpi-label">Downloads</p><p className="app-kpi-hint">{analytics.data.today.downloads} in the last 24h</p></div></div>
                 <div className="app-kpi"><span className="app-kpi-icon"><Users size={18} /></span><div><p className="app-kpi-value">{analytics.data.users.total}</p><p className="app-kpi-label">Accounts</p><p className="app-kpi-hint">{analytics.data.users.newThisWeek} new this week</p></div></div>
+                <div className="app-kpi"><span className="app-kpi-icon"><Star size={18} /></span><div><p className="app-kpi-value">{ratingSummary.data?.count ? ratingSummary.data.average.toFixed(1) : "—"}</p><p className="app-kpi-label">Learner rating</p><p className="app-kpi-hint">{ratingSummary.data?.count ?? 0} ratings · out of 5</p></div></div>
                 <div className="app-kpi"><span className="app-kpi-icon"><Inbox size={18} /></span><div><p className="app-kpi-value">{pendingReviews}</p><p className="app-kpi-label">Awaiting review</p><p className="app-kpi-hint">{analytics.data.submissions.papersTotal + analytics.data.submissions.booksTotal} submissions all time</p></div></div>
               </div>
 
@@ -1011,6 +1015,13 @@ export default function Admin() {
         <>
           <AppPageHeader eyebrow="Security" title="Devices on the site" description="Every phone, tablet and laptop that has reached the site — signed in or as a guest. See which account used a device, what it viewed and downloaded, and block a device or IP that looks wrong." />
           <DeviceRegistryPanel />
+        </>
+      )}
+
+      {tab === "ratings" && (
+        <>
+          <AppPageHeader eyebrow="Feedback" title="Learner ratings" description="Every star and comment left after reading, with the account or guest device behind it. One rating per device and per account. Remove anything that breaks the rules." />
+          <RatingsPanel />
         </>
       )}
 

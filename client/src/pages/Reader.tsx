@@ -6,6 +6,7 @@ import { SiteFooter } from "@/components/site/SiteFooter";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { BookCard } from "@/components/library/BookCard";
 import { ModalShell } from "@/components/library/ModalShell";
+import { RatingCard } from "@/components/library/RatingCard";
 import { ShareDialog } from "@/components/library/ShareDialog";
 import { downloadUrl, formatCount, hostedIsPdf, itemKey, useLibraryCatalog, type LibraryItem } from "@/components/library/catalog";
 import { enableForcedAds, showAdMoment } from "@/components/site/AdMoment";
@@ -335,6 +336,8 @@ export default function ReaderPage() {
 
         {item.description && <p className="mt-5 max-w-3xl text-sm leading-7 text-muted">{item.description}</p>}
         <p className="mt-3 flex items-start gap-2 text-xs leading-5 text-muted"><Info size={13} className="mt-0.5 shrink-0" /> {hosted ? "Hosted after rights review and moderation." : "Source-linked: the original site controls access."}</p>
+
+        <RatingCard itemTitle={item.title} />
 
         {related.length > 0 && (
           <section className="mt-14">
