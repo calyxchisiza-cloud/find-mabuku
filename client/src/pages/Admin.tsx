@@ -986,7 +986,21 @@ export default function Admin() {
                     <td>{person.subscriptionActive ? <span className="rounded-full bg-green/10 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-green">Plus</span> : <span className="text-xs text-muted">Free</span>}</td>
                     <td><span className={`text-xs font-semibold ${person.adsDisabled ? "text-red-600" : "text-muted"}`}>{person.adsDisabled ? "Hidden" : "On"}</span></td>
                     <td className="text-sm font-semibold text-ink">{person.readCount}</td>
-                    <td><button type="button" className="text-sm font-semibold text-green underline underline-offset-4" onClick={() => setViewingDevices({ id: person.id, label: person.name ?? person.email ?? `User ${person.id}` })}>{person.deviceCount} device{person.deviceCount === 1 ? "" : "s"}</button></td>
+                    <td>
+                      <button type="button" className="text-left" title="Open this account's device and access history" onClick={() => setViewingDevices({ id: person.id, label: person.name ?? person.email ?? `User ${person.id}` })}>
+                        {person.deviceCount > 0 ? (
+                          <>
+                            <span className="block text-sm font-semibold text-green underline underline-offset-4">{person.deviceCount} device{person.deviceCount === 1 ? "" : "s"}</span>
+                            <span className="mt-0.5 block max-w-[190px] truncate text-[11px] text-muted">{person.devices[0]?.label ?? "Unknown device"}{person.deviceCount > 1 ? ` +${person.deviceCount - 1} more` : ""}</span>
+                          </>
+                        ) : (
+                          <>
+                            <span className="block text-xs font-semibold text-muted">No device captured</span>
+                            <span className="block text-[11px] font-semibold text-green underline underline-offset-4">View visits</span>
+                          </>
+                        )}
+                      </button>
+                    </td>
                     <td className="text-xs text-muted">{formatDate(person.createdAt)}</td>
                     <td>
                       <div className="flex flex-wrap justify-end gap-1">
@@ -1003,6 +1017,7 @@ export default function Admin() {
             </table>
             {!usersQuery.isLoading && (usersQuery.data?.length ?? 0) === 0 && <p className="px-5 py-10 text-center text-sm text-muted">No accounts yet.</p>}
           </div>
+          <p className="mt-3 text-xs leading-5 text-muted">Device capture began on 9 December 2026. Accounts last seen before then show "No device captured" — open one to see its dated visits, and its device will appear automatically the next time the person opens the site or app. Every device recorded since is kept for as long as the account exists.</p>
           <p className="mt-3 text-xs leading-5 text-muted">Deleting removes the person's saves, progress and wallet records. Without a Supabase service-role key the login is blocked and personal details are erased instead.</p>
 
           <BlockedAccessPanel />

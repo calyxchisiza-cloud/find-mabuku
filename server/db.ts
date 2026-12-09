@@ -818,8 +818,18 @@ export async function listUsersWithStats() {
     .from(libraryEvents).where(and(isNotNull(libraryEvents.userId), eq(libraryEvents.kind, "view"))).groupBy(libraryEvents.userId);
   const savedMap = new Map(savedCounts.map((row) => [row.userId, Number(row.total)]));
   const readMap = new Map(readCounts.map((row) => [row.userId, Number(row.total)]));
-  const deviceCounts = await db.select({ userId: userDevices.userId, total: sql<number>`count(*)` }).from(userDevices).groupBy(userDevices.userId);
-  const deviceMap = new Map(deviceCounts.map((row) => [row.userId, Number(row.total)]));
+  const deviceRows = await db.select({
+    userId: userDevices.userId,
+    label: userDevices.label,
+    deviceType: userDevices.deviceType,
+    lastSeen: userDevices.lastSeen,
+  }).from(userDevices).orderBy(desc(userDevices.lastSeen));
+  const deviceMap = new Map<number, Array<{ label: string | null; deviceType: string | null; lastSeen: Date }>>();
+  for (const row of deviceRows) {
+    const list = deviceMap.get(row.userId) ?? [];
+    list.push({ label: row.label, deviceType: row.deviceType, lastSeen: row.lastSeen });
+    deviceMap.set(row.userId, list);
+  }
   return rows.map(({ user: row, subscriptionEnd }) => ({
     id: row.id,
     name: row.name,
@@ -833,7 +843,8 @@ export async function listUsersWithStats() {
     lastSignedIn: row.lastSignedIn,
     savedCount: savedMap.get(row.id) ?? 0,
     readCount: readMap.get(row.id) ?? 0,
-    deviceCount: deviceMap.get(row.id) ?? 0,
+    deviceCount: deviceMap.get(row.id)?.length ?? 0,
+    devices: deviceMap.get(row.id) ?? [],
   }));
 }
 
