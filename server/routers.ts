@@ -15,6 +15,7 @@ import { adsMode, clearEmailOutbox, getAdsDecision, getDownloadPolicy, getEmailS
 import { createDiscountCode, listDiscountCodes, listRecentRedemptions, quoteDiscount, removeDiscountCode, setDiscountActive, updateDiscountCode } from "./discounts.js";
 import { DEVELOPER_EVENTS, createDeveloperKey, createWebhook, dispatchCatalogEvent, getDeveloperOverview, listDevelopersForAdmin, listRecentDeliveries, removeWebhook, revokeDeveloperKey, saveDeveloperAccount, setDeveloperStatus, updateWebhook } from "./developers.js";
 import { createUserAccount, deleteUserAccount } from "./adminUsers.js";
+import { createAccessBlock, listAccessBlocks, listDeviceActivity, listUserDevices, removeAccessBlock, touchUserDevice } from "./devices.js";
 import { sendAccountPausedEmail, sendAccountResumedEmail, sendTestEmail } from "./email.js";
 
 const paperTypeSchema = z.enum(["question_paper", "answer_key", "marking_scheme", "mock_paper", "study_notes"]);
@@ -157,6 +158,13 @@ export const appRouter = router({
     }),
   }),
 
+  devices: router({
+    touch: protectedProcedure.mutation(async ({ ctx }) => {
+      await touchUserDevice({ userId: ctx.user.id, deviceId: ctx.deviceId, ip: ctx.ip, ua: ctx.userAgent });
+      return { ok: Boolean(ctx.deviceId) } as const;
+    }),
+  }),
+
   papers: router({
     list: publicProcedure.query(async () => {
       return listPublishedPapers();
@@ -201,8 +209,11 @@ export const appRouter = router({
     recordView: publicProcedure.input(z.object({ itemType: z.enum(["paper", "resource"]), itemId: z.number().int().positive() })).mutation(async ({ input, ctx }) => {
       const item = await getPublishedItemFile(input.itemType, input.itemId);
       if (item) {
+        if (ctx.user) {
+          await touchUserDevice({ userId: ctx.user.id, deviceId: ctx.deviceId, ip: ctx.ip, ua: ctx.userAgent }).catch(() => undefined);
+        }
         await incrementItemCounter(input.itemType, input.itemId, "view");
-        await recordLibraryEvent({ userId: ctx.user?.id ?? null, itemType: input.itemType, itemId: input.itemId, kind: "view" }).catch(() => undefined);
+        await recordLibraryEvent({ userId: ctx.user?.id ?? null, itemType: input.itemType, itemId: input.itemId, kind: "view", deviceId: ctx.deviceId, ip: ctx.ip }).catch(() => undefined);
       }
       return { ok: Boolean(item) } as const;
     }),
@@ -589,6 +600,21 @@ export const appRouter = router({
       }),
       setAdsDisabled: adminProcedure.input(z.object({ id: z.number().int().positive(), adsDisabled: z.boolean() })).mutation(({ input }) => setUserAdsDisabled(input.id, input.adsDisabled)),
       remove: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ input, ctx }) => deleteUserAccount(ctx.user.id, input.id)),
+    }),
+    devices: router({
+      list: adminProcedure.input(z.object({ userId: z.number().int().positive() })).query(({ input }) => listUserDevices(input.userId)),
+      activity: adminProcedure.input(z.object({
+        userId: z.number().int().positive(),
+        deviceId: z.string().min(8).max(64),
+        limit: z.number().int().min(1).max(200).default(100),
+      })).query(({ input }) => listDeviceActivity(input.userId, input.deviceId, input.limit)),
+      blocks: adminProcedure.query(() => listAccessBlocks()),
+      block: adminProcedure.input(z.object({
+        kind: z.enum(["user", "device", "ip"]),
+        value: z.string().min(1).max(64),
+        reason: z.string().max(255).optional(),
+      })).mutation(({ input, ctx }) => createAccessBlock({ ...input, createdBy: ctx.user.id })),
+      unblock: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ input }) => removeAccessBlock(input.id)),
     }),
     settings: router({
       get: adminProcedure.query(async () => {

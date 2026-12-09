@@ -1,11 +1,15 @@
 import type { CreateExpressContextOptions } from "@trpc/server/adapters/express";
 import type { User } from "../../drizzle/schema.js";
 import { sdk } from "./sdk.js";
+import { clientIp, readDeviceId, userAgentOf } from "./requestMeta.js";
 
 export type TrpcContext = {
   req: CreateExpressContextOptions["req"];
   res: CreateExpressContextOptions["res"];
   user: User | null;
+  deviceId: string;
+  ip: string;
+  userAgent: string;
 };
 
 export async function createContext(
@@ -24,5 +28,8 @@ export async function createContext(
     req: opts.req,
     res: opts.res,
     user,
+    deviceId: readDeviceId(opts.req),
+    ip: clientIp(opts.req),
+    userAgent: userAgentOf(opts.req),
   };
 }

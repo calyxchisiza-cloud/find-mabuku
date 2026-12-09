@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 import superjson from "superjson";
 import App from "./App";
 import { isChunkLoadError, reloadForNewBuild } from "./lib/chunkReload";
+import { getDeviceId } from "./lib/device";
 import { SESSION_STORAGE_KEY } from "./lib/session";
 import "./index.css";
 
@@ -57,15 +58,18 @@ const trpcClient = trpc.createClient({
       url: "/api/trpc",
       transformer: superjson,
       headers() {
+        const headers: Record<string, string> = {};
         // Fallback for browsers that block third-party cookies: the app session
         // token is mirrored into sessionStorage and sent as a Bearer token.
         try {
           const token = sessionStorage.getItem(SESSION_STORAGE_KEY);
-          if (token) return { Authorization: `Bearer ${token}` };
+          if (token) headers.Authorization = `Bearer ${token}`;
         } catch {
           // sessionStorage unavailable
         }
-        return {};
+        const deviceId = getDeviceId();
+        if (deviceId) headers["x-device-id"] = deviceId;
+        return headers;
       },
       fetch(input, init) {
         return globalThis.fetch(input, {

@@ -19,6 +19,7 @@ const sections = [
       "Library activity: which resources you open, download or save, how far you have read in a document, and the study material you generate or save in the AI study lab. Signed-out visits are counted without linking them to a person.",
       "Submissions: the files, links and descriptions you upload when contributing material, plus moderator notes about the review.",
       "Technical data: standard server logs such as IP address, browser type and error reports, used for security and reliability.",
+      "Device and security details: when you are signed in we record a random identifier kept in your browser, the type of device (phone, tablet or laptop), the browser, the IP address and what you viewed or downloaded. This is used to detect misuse such as scraping or bulk downloading, and to block a device or network when needed. You can clear the identifier at any time by clearing this site's data in your browser.",
     ],
   },
   {
@@ -47,7 +48,7 @@ const sections = [
   {
     title: "How long we keep it",
     body: [
-      "Account data and saved work stay until you ask us to delete them. Activity records are kept in summary form for analytics. Catalogue backups are kept for up to ten daily copies, then deleted automatically.",
+      "Account data and saved work stay until you ask us to delete them. Activity records are kept in summary form for analytics. Device and activity details are kept for 90 days, then deleted automatically. Catalogue backups are kept for up to ten daily copies, then deleted automatically.",
     ],
   },
   {

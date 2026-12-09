@@ -8,6 +8,7 @@ import { trpc } from "@/lib/trpc";
 import { ModalShell } from "@/components/library/ModalShell";
 import { DashboardShell, AppPageHeader, type ShellNavItem } from "@/components/dashboard/DashboardShell";
 import { ActivityChart, ChartLegend } from "@/components/dashboard/ActivityChart";
+import { BlockedAccessPanel, UserDevicesPanel } from "@/components/admin/DevicesPanel";
 
 type Tab = "overview" | "library" | "submissions" | "money" | "developers" | "users" | "settings" | "alerts" | "backups" | "uploads";
 
@@ -343,6 +344,7 @@ export default function Admin() {
 
   const [newUser, setNewUser] = useState({ name: "", email: "", password: "" });
   const [removingUser, setRemovingUser] = useState<{ id: number; label: string } | null>(null);
+  const [viewingDevices, setViewingDevices] = useState<{ id: number; label: string } | null>(null);
   const createUser = trpc.admin.users.create.useMutation({
     onSuccess: (result) => {
       toast.success(result.message);
@@ -947,7 +949,7 @@ export default function Admin() {
 
       {tab === "users" && (
         <>
-          <AppPageHeader eyebrow="Accounts" title="Users, plans and access" description="Create accounts, change roles, disable bad actors, hide ads for one person, or delete an account entirely." actions={<Button variant="outline" onClick={() => void usersQuery.refetch()} disabled={usersQuery.isFetching}>{usersQuery.isFetching ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />} Refresh</Button>} />
+          <AppPageHeader eyebrow="Accounts" title="Users, plans and access" description="Create accounts, change roles, disable bad actors, hide ads, see every device and IP a person used, block what looks wrong, or delete an account." actions={<Button variant="outline" onClick={() => void usersQuery.refetch()} disabled={usersQuery.isFetching}>{usersQuery.isFetching ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />} Refresh</Button>} />
 
           <section className="app-panel">
             <div className="flex items-start gap-3"><span className="app-kpi-icon shrink-0"><UserPlus size={18} /></span><div><p className="app-panel-title">Create an account</p><p className="mt-1 text-sm leading-6 text-muted">Creates a sign-in the learner can use immediately. Depending on the email settings, they may need to confirm their email first.</p></div></div>
@@ -968,7 +970,7 @@ export default function Admin() {
 
           <div className="app-panel mt-4 overflow-x-auto p-0">
             <table className="app-table">
-              <thead><tr><th>Person</th><th>Role</th><th>Access</th><th>Plan</th><th>Ads</th><th>Reads</th><th>Joined</th><th className="text-right">Actions</th></tr></thead>
+              <thead><tr><th>Person</th><th>Role</th><th>Access</th><th>Plan</th><th>Ads</th><th>Reads</th><th>Devices</th><th>Joined</th><th className="text-right">Actions</th></tr></thead>
               <tbody>
                 {usersQuery.data?.map((person) => (
                   <tr key={person.id}>
@@ -978,6 +980,7 @@ export default function Admin() {
                     <td>{person.subscriptionActive ? <span className="rounded-full bg-green/10 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-green">Plus</span> : <span className="text-xs text-muted">Free</span>}</td>
                     <td><span className={`text-xs font-semibold ${person.adsDisabled ? "text-red-600" : "text-muted"}`}>{person.adsDisabled ? "Hidden" : "On"}</span></td>
                     <td className="text-sm font-semibold text-ink">{person.readCount}</td>
+                    <td><button type="button" className="text-sm font-semibold text-green underline underline-offset-4 disabled:text-muted disabled:no-underline" disabled={person.deviceCount === 0} onClick={() => setViewingDevices({ id: person.id, label: person.name ?? person.email ?? `User ${person.id}` })}>{person.deviceCount} device{person.deviceCount === 1 ? "" : "s"}</button></td>
                     <td className="text-xs text-muted">{formatDate(person.createdAt)}</td>
                     <td>
                       <div className="flex flex-wrap justify-end gap-1">
@@ -995,6 +998,10 @@ export default function Admin() {
             {!usersQuery.isLoading && (usersQuery.data?.length ?? 0) === 0 && <p className="px-5 py-10 text-center text-sm text-muted">No accounts yet.</p>}
           </div>
           <p className="mt-3 text-xs leading-5 text-muted">Deleting removes the person's saves, progress and wallet records. Without a Supabase service-role key the login is blocked and personal details are erased instead.</p>
+
+          <BlockedAccessPanel />
+
+          {viewingDevices && <UserDevicesPanel userId={viewingDevices.id} userName={viewingDevices.label} onClose={() => setViewingDevices(null)} />}
         </>
       )}
 

@@ -2,13 +2,33 @@ import { NOT_ADMIN_ERR_MSG, UNAUTHED_ERR_MSG } from '../../shared/const.js';
 import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import type { TrpcContext } from "./context.js";
+import { isAccessBlocked } from "../devices.js";
 
 const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
 });
 
 export const router = t.router;
-export const publicProcedure = t.procedure;
+
+export const BLOCKED_MESSAGE = "This device or network has been blocked. If you think this is a mistake, contact support@findmabuku.online.";
+
+// Admins are exempt so an admin can never lock themselves out while blocking
+// someone else on the same network.
+const blockGuard = t.middleware(async ({ ctx, next }) => {
+  if (ctx.user?.role === "admin") return next();
+  const blocked = await isAccessBlocked({
+    userId: ctx.user?.id ?? null,
+    deviceId: ctx.deviceId,
+    ip: ctx.ip,
+  });
+  if (blocked) {
+    throw new TRPCError({ code: "FORBIDDEN", message: BLOCKED_MESSAGE });
+  }
+  return next();
+});
+
+const baseProcedure = t.procedure.use(blockGuard);
+export const publicProcedure = baseProcedure;
 
 const requireUser = t.middleware(async opts => {
   const { ctx, next } = opts;
@@ -25,9 +45,9 @@ const requireUser = t.middleware(async opts => {
   });
 });
 
-export const protectedProcedure = t.procedure.use(requireUser);
+export const protectedProcedure = baseProcedure.use(requireUser);
 
-export const adminProcedure = t.procedure.use(
+export const adminProcedure = baseProcedure.use(
   t.middleware(async opts => {
     const { ctx, next } = opts;
 

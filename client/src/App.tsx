@@ -3,6 +3,7 @@ import { Loader2 } from "lucide-react";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthSync } from "@/components/auth/AuthSync";
+import { DeviceRegistrar } from "@/components/auth/DeviceRegistrar";
 import NotFound from "@/pages/NotFound";
 import { Route, Switch, useLocation } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -67,6 +68,7 @@ function App() {
       <ThemeProvider defaultTheme="light">
         <TooltipProvider>
           <AuthSync />
+          <DeviceRegistrar />
           <Toaster />
           <Router />
           <CookieConsent />

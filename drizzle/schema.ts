@@ -144,8 +144,41 @@ export const libraryEvents = mysqlTable("libraryEvents", {
   itemType: mysqlEnum("itemType", ["paper", "resource"]).notNull(),
   itemId: int("itemId").notNull(),
   kind: mysqlEnum("kind", ["view", "download"]).notNull(),
+  deviceId: varchar("deviceId", { length: 64 }),
+  ip: varchar("ip", { length: 64 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-});
+}, (table) => [index("libraryEvents_user_time").on(table.userId, table.createdAt), index("libraryEvents_device").on(table.deviceId, table.createdAt)]);
+
+// One row per browser/device that has signed in. deviceId is a random UUID the
+// browser keeps in localStorage, so the same person on a phone and a laptop shows
+// as two devices. The label/type fields are derived from the user agent on the
+// server; no values are trusted from the client.
+export const userDevices = mysqlTable("userDevices", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  deviceId: varchar("deviceId", { length: 64 }).notNull(),
+  label: varchar("label", { length: 160 }),
+  deviceType: varchar("deviceType", { length: 24 }),
+  browser: varchar("browser", { length: 40 }),
+  os: varchar("os", { length: 40 }),
+  firstIp: varchar("firstIp", { length: 64 }),
+  lastIp: varchar("lastIp", { length: 64 }),
+  eventCount: int("eventCount").default(0).notNull(),
+  firstSeen: timestamp("firstSeen").defaultNow().notNull(),
+  lastSeen: timestamp("lastSeen").defaultNow().notNull(),
+}, (table) => [uniqueIndex("userDevices_user_device").on(table.userId, table.deviceId), index("userDevices_last").on(table.lastSeen)]);
+
+// Manual blocks. kind=user needs the users.id as value, kind=device the device
+// UUID, kind=ip the exact client IP. Enforced on authenticated requests and on
+// library file reads; cached in memory for a minute so a block takes effect fast.
+export const accessBlocks = mysqlTable("accessBlocks", {
+  id: int("id").autoincrement().primaryKey(),
+  kind: mysqlEnum("kind", ["user", "device", "ip"]).notNull(),
+  value: varchar("value", { length: 64 }).notNull(),
+  reason: varchar("reason", { length: 255 }),
+  createdBy: int("createdBy"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [uniqueIndex("accessBlocks_kind_value").on(table.kind, table.value)]);
 
 export const readingProgress = mysqlTable("readingProgress", {
   id: int("id").autoincrement().primaryKey(),
@@ -428,6 +461,9 @@ export type InsertResourceSubmission = typeof resourceSubmissions.$inferInsert;
 export type AiRun = typeof aiRuns.$inferSelect;
 export type InsertAiRun = typeof aiRuns.$inferInsert;
 export type LibraryEvent = typeof libraryEvents.$inferSelect;
+export type UserDevice = typeof userDevices.$inferSelect;
+export type InsertUserDevice = typeof userDevices.$inferInsert;
+export type AccessBlock = typeof accessBlocks.$inferSelect;
 export type ReadingProgress = typeof readingProgress.$inferSelect;
 export type SavedAiWork = typeof savedAiWork.$inferSelect;
 export type InsertSavedAiWork = typeof savedAiWork.$inferInsert;

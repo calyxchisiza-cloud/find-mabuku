@@ -6,6 +6,9 @@ import { getDownloadPolicy } from "../settings.js";
 import { evaluateDownload, readGuestDownloadKeys, writeGuestDownloadKeys, type DownloadAccess } from "../downloads.js";
 import { sdk } from "./sdk.js";
 import { proxySourceDocument } from "./sourceProxy.js";
+import { clientIp, readDeviceId, userAgentOf } from "./requestMeta.js";
+import { BLOCKED_MESSAGE } from "./trpc.js";
+import { hasUserBlocks, isAccessBlocked, touchUserDevice } from "../devices.js";
 
 function parseTarget(req: Request): { itemType: LibraryFileItemType; id: number } | null {
   const rawType = (req.params as Record<string, string>).itemType;
@@ -58,8 +61,19 @@ async function resolveViewer(req: Request) {
   }
 }
 
-async function resolveDownloadAccess(req: Request, itemType: LibraryFileItemType, id: number, resourceType?: string | null) {
-  const policy = await getDownloadPolicy();
+async function isRequestBlocked(req: Request, knownUser?: { id: number; role: string } | null) {
+  const deviceId = readDeviceId(req);
+  const ip = clientIp(req);
+  const user = knownUser === undefined && (await hasUserBlocks()) ? await resolveViewer(req) : knownUser;
+  if (user?.role === "admin") return false;
+  return isAccessBlocked({ userId: user?.id ?? null, deviceId, ip });
+}
+
+function sendBlocked(res: Response) {
+  res.status(403).json({ error: BLOCKED_MESSAGE, code: "blocked" });
+}
+
+async function resolveDownloadAccess(req: Request, itemType: LibraryFileItemType, id: number, resourceType?: string | null) {  const policy = await getDownloadPolicy();
   const user = await resolveViewer(req);
   let subscriber = false;
   if (user && user.role !== "admin") {
@@ -116,7 +130,11 @@ export function registerLibraryFileRoutes(app: Express) {
       res.status(404).json({ error: "This document is not available." });
       return;
     }
-    const { access, policy } = await resolveDownloadAccess(req, target.itemType, target.id, item.resourceType);
+    const { user, access, policy } = await resolveDownloadAccess(req, target.itemType, target.id, item.resourceType);
+    if (await isRequestBlocked(req, user)) {
+      sendBlocked(res);
+      return;
+    }
     const priceMwk = await subscriptionPriceMwk();
     res.set("Cache-Control", "no-store, private");
     res.set("Access-Control-Allow-Origin", "*");
@@ -139,6 +157,10 @@ export function registerLibraryFileRoutes(app: Express) {
     const target = parseTarget(req);
     if (!target) {
       res.status(400).json({ error: "Unknown library item." });
+      return;
+    }
+    if (await isRequestBlocked(req)) {
+      sendBlocked(res);
       return;
     }
     const item = await getPublishedItemFile(target.itemType, target.id);
@@ -191,6 +213,10 @@ export function registerLibraryFileRoutes(app: Express) {
       return;
     }
     const { user, access, policy } = await resolveDownloadAccess(req, target.itemType, target.id, item.resourceType);
+    if (await isRequestBlocked(req, user)) {
+      sendBlocked(res);
+      return;
+    }
     if (!access.allowed) {
       const status = access.code === "subscription_required" ? 402 : 403;
       const priceMwk = await subscriptionPriceMwk();
@@ -205,6 +231,11 @@ export function registerLibraryFileRoutes(app: Express) {
       return;
     }
     const itemKey = `${target.itemType}:${target.id}`;
+    const deviceId = readDeviceId(req);
+    const ip = clientIp(req);
+    if (user && deviceId) {
+      await touchUserDevice({ userId: user.id, deviceId, ip, ua: userAgentOf(req) }).catch(() => undefined);
+    }
     // Guests are only tracked while limits are on, so switching limits on later
     // starts everyone with a clean count.
     if (!user && policy.mode === "limited" && !access.guestKeys.includes(itemKey)) {
@@ -215,7 +246,7 @@ export function registerLibraryFileRoutes(app: Express) {
       res.on("finish", () => {
         void (async () => {
           await incrementItemCounter(target.itemType, target.id, "download");
-          await recordLibraryEvent({ userId: user?.id ?? null, itemType: target.itemType, itemId: target.id, kind: "download" });
+          await recordLibraryEvent({ userId: user?.id ?? null, itemType: target.itemType, itemId: target.id, kind: "download", deviceId, ip });
         })().catch((error) => console.error("[LibraryFiles] counter failed:", error));
       });
       return;
@@ -235,7 +266,7 @@ export function registerLibraryFileRoutes(app: Express) {
       res.on("finish", () => {
         void (async () => {
           await incrementItemCounter(target.itemType, target.id, "download");
-          await recordLibraryEvent({ userId: user?.id ?? null, itemType: target.itemType, itemId: target.id, kind: "download" });
+          await recordLibraryEvent({ userId: user?.id ?? null, itemType: target.itemType, itemId: target.id, kind: "download", deviceId, ip });
         })().catch((error) => console.error("[LibraryFiles] counter failed:", error));
       });
     } catch (error) {

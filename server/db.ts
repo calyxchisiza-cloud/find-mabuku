@@ -1,7 +1,7 @@
 import { and, desc, eq, gte, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
-import { InsertAiRun, InsertEducationalResource, InsertPaper, InsertPaperStaging, InsertPaperSubmission, InsertResourceSubmission, InsertUser, aiRuns, educationalResources, libraryEvents, marketplaceListings, newsSubscriptions, paperStaging, paperSubmissions, papers, readingProgress, resourceSubmissions, savedAiWork, savedItems, subscriptions, users } from "../drizzle/schema.js";
+import { InsertAiRun, InsertEducationalResource, InsertPaper, InsertPaperStaging, InsertPaperSubmission, InsertResourceSubmission, InsertUser, aiRuns, educationalResources, libraryEvents, marketplaceListings, newsSubscriptions, paperStaging, paperSubmissions, papers, readingProgress, resourceSubmissions, savedAiWork, savedItems, subscriptions, userDevices, users } from "../drizzle/schema.js";
 import { ENV } from './_core/env.js';
 import { storagePutPublic, storageRead, storageDelete, storageList } from "./storage.js";
 
@@ -566,10 +566,23 @@ export async function incrementItemCounter(itemType: LibraryFileItemType, id: nu
     .where(eq(educationalResources.id, id));
 }
 
-export async function recordLibraryEvent(input: { userId?: number | null; itemType: LibraryFileItemType; itemId: number; kind: "view" | "download" }) {
+export async function recordLibraryEvent(input: { userId?: number | null; itemType: LibraryFileItemType; itemId: number; kind: "view" | "download"; deviceId?: string | null; ip?: string | null }) {
   const db = await getDb();
   if (!db) return;
-  await db.insert(libraryEvents).values({ userId: input.userId ?? null, itemType: input.itemType, itemId: input.itemId, kind: input.kind });
+  const deviceId = input.deviceId?.slice(0, 64) || null;
+  await db.insert(libraryEvents).values({
+    userId: input.userId ?? null,
+    itemType: input.itemType,
+    itemId: input.itemId,
+    kind: input.kind,
+    deviceId,
+    ip: input.ip?.slice(0, 64) || null,
+  });
+  if (deviceId && input.userId) {
+    await db.update(userDevices)
+      .set({ eventCount: sql`${userDevices.eventCount} + 1` })
+      .where(and(eq(userDevices.userId, input.userId), eq(userDevices.deviceId, deviceId)));
+  }
 }
 
 export async function getUserDownloadUsage(userId: number, since: Date, itemType: LibraryFileItemType, itemId: number) {
@@ -805,6 +818,8 @@ export async function listUsersWithStats() {
     .from(libraryEvents).where(and(isNotNull(libraryEvents.userId), eq(libraryEvents.kind, "view"))).groupBy(libraryEvents.userId);
   const savedMap = new Map(savedCounts.map((row) => [row.userId, Number(row.total)]));
   const readMap = new Map(readCounts.map((row) => [row.userId, Number(row.total)]));
+  const deviceCounts = await db.select({ userId: userDevices.userId, total: sql<number>`count(*)` }).from(userDevices).groupBy(userDevices.userId);
+  const deviceMap = new Map(deviceCounts.map((row) => [row.userId, Number(row.total)]));
   return rows.map(({ user: row, subscriptionEnd }) => ({
     id: row.id,
     name: row.name,
@@ -818,6 +833,7 @@ export async function listUsersWithStats() {
     lastSignedIn: row.lastSignedIn,
     savedCount: savedMap.get(row.id) ?? 0,
     readCount: readMap.get(row.id) ?? 0,
+    deviceCount: deviceMap.get(row.id) ?? 0,
   }));
 }
 

@@ -3,6 +3,7 @@ import workerSrc from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { ChevronDown, ChevronLeft, ChevronRight, ExternalLink, List, Loader2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { getDeviceId } from "@/lib/device";
 
 GlobalWorkerOptions.workerSrc = workerSrc;
 
@@ -147,11 +148,13 @@ export function ScrollPdfViewer({ src, title, initialPage, onProgress, sourceUrl
     pageRefs.current = [];
 
     const open = async () => {
+      const deviceId = getDeviceId();
+      const deviceHeader: Record<string, string> = deviceId ? { "x-device-id": deviceId } : {};
       // The endpoint answers with JSON when the file can't be served (storage
       // cap, missing record). Probe it first so the reader can show that
       // message instead of a pdf.js parse failure.
       try {
-        const probe = await fetch(src, { headers: { Range: "bytes=0-3" } });
+        const probe = await fetch(src, { headers: { Range: "bytes=0-3", ...deviceHeader } });
         const type = (probe.headers.get("content-type") ?? "").toLowerCase();
         if (!probe.ok || !type.includes("pdf")) {
           const detail = (await probe.json().catch(() => null)) as { error?: string } | null;
@@ -168,7 +171,7 @@ export function ScrollPdfViewer({ src, title, initialPage, onProgress, sourceUrl
       }
       if (cancelled) return;
 
-      task = getDocument({ url: src });
+      task = getDocument({ url: src, httpHeaders: deviceHeader });
       try {
         const document = await task.promise;
         if (cancelled) return;

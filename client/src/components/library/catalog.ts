@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { trpc } from "@/lib/trpc";
+import { deviceQuery } from "@/lib/device";
 import { programmeParams, type FacultyId, type ProgrammeId } from "./programmes";
 
 export type ItemType = "paper" | "resource";
@@ -126,7 +127,9 @@ export function readerUrl(item: LibraryItem) {
 }
 
 export function downloadUrl(item: LibraryItem) {
-  return item.storageKey?.startsWith("public/") ? `/api/library/${item.itemType}/${item.id}/download` : null;
+  if (!item.storageKey?.startsWith("public/")) return null;
+  const device = deviceQuery();
+  return `/api/library/${item.itemType}/${item.id}/download${device ? `?${device}` : ""}`;
 }
 
 export function hostedIsPdf(item: LibraryItem) {
