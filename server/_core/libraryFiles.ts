@@ -6,7 +6,7 @@ import { getDownloadPolicy } from "../settings.js";
 import { evaluateDownload, readGuestDownloadKeys, writeGuestDownloadKeys, type DownloadAccess } from "../downloads.js";
 import { sdk } from "./sdk.js";
 import { proxySourceDocument } from "./sourceProxy.js";
-import { clientIp, readDeviceId, userAgentOf } from "./requestMeta.js";
+import { clientIp, readDeviceId, readDeviceModel, userAgentOf } from "./requestMeta.js";
 import { BLOCKED_MESSAGE } from "./trpc.js";
 import { hasUserBlocks, isAccessBlocked, touchTrackedDevice, touchUserDevice } from "../devices.js";
 
@@ -233,8 +233,9 @@ export function registerLibraryFileRoutes(app: Express) {
     const itemKey = `${target.itemType}:${target.id}`;
     const deviceId = readDeviceId(req);
     const ip = clientIp(req);
+    const model = readDeviceModel(req);
     if (user && deviceId) {
-      await touchUserDevice({ userId: user.id, deviceId, ip, ua: userAgentOf(req) }).catch(() => undefined);
+      await touchUserDevice({ userId: user.id, deviceId, ip, ua: userAgentOf(req), model }).catch(() => undefined);
     }
     // Guests are only tracked while limits are on, so switching limits on later
     // starts everyone with a clean count.
@@ -247,7 +248,7 @@ export function registerLibraryFileRoutes(app: Express) {
         void (async () => {
           await incrementItemCounter(target.itemType, target.id, "download");
           await recordLibraryEvent({ userId: user?.id ?? null, itemType: target.itemType, itemId: target.id, kind: "download", deviceId, ip });
-          await touchTrackedDevice({ deviceId, ip, ua: userAgentOf(req), events: 1 });
+          await touchTrackedDevice({ deviceId, ip, ua: userAgentOf(req), model, events: 1 });
         })().catch((error) => console.error("[LibraryFiles] counter failed:", error));
       });
       return;
@@ -268,7 +269,7 @@ export function registerLibraryFileRoutes(app: Express) {
         void (async () => {
           await incrementItemCounter(target.itemType, target.id, "download");
           await recordLibraryEvent({ userId: user?.id ?? null, itemType: target.itemType, itemId: target.id, kind: "download", deviceId, ip });
-          await touchTrackedDevice({ deviceId, ip, ua: userAgentOf(req), events: 1 });
+          await touchTrackedDevice({ deviceId, ip, ua: userAgentOf(req), model, events: 1 });
         })().catch((error) => console.error("[LibraryFiles] counter failed:", error));
       });
     } catch (error) {

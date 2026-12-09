@@ -9,8 +9,28 @@ const lastTouch = new Map<string, number>();
 // Devices are registered in memory first and flushed to the database at most
 // once every ten minutes per device, so browsing does not write on every call.
 const REGISTER_INTERVAL_MS = 10 * 60_000;
-type PendingDevice = { at: number; events: number; ip: string | null; ua: string | null };
+type PendingDevice = { at: number; events: number; ip: string | null; ua: string | null; model: string | null };
 const pendingDevices = new Map<string, PendingDevice>();
+
+// A caller can invent a fresh device id on every request, so cap how many new
+// devices one address can introduce per hour. Shared networks (a school lab)
+// still fit comfortably; a flood trying to bloat the table does not.
+const NEW_DEVICES_PER_IP_HOUR = 200;
+const newDeviceCounters = new Map<string, { count: number; resetAt: number }>();
+
+function allowNewDevice(ip: string | null) {
+  if (!ip) return true;
+  const now = Date.now();
+  const entry = newDeviceCounters.get(ip);
+  if (!entry || now >= entry.resetAt) {
+    if (newDeviceCounters.size > 5_000) newDeviceCounters.clear();
+    newDeviceCounters.set(ip, { count: 1, resetAt: now + 3_600_000 });
+    return true;
+  }
+  if (entry.count >= NEW_DEVICES_PER_IP_HOUR) return false;
+  entry.count += 1;
+  return true;
+}
 
 async function flushTrackedDevice(deviceId: string) {
   const entry = pendingDevices.get(deviceId);
@@ -18,7 +38,7 @@ async function flushTrackedDevice(deviceId: string) {
   pendingDevices.delete(deviceId);
   const db = await getDb();
   if (!db) return;
-  const info = parseUserAgent(entry.ua ?? "");
+  const info = parseUserAgent(entry.ua ?? "", entry.model ?? "");
   await db.insert(trackedDevices)
     .values({
       deviceId,
@@ -41,31 +61,36 @@ async function flushTrackedDevice(deviceId: string) {
         lastSeen: new Date(),
       },
     });
+  // Keep a zeroed marker so the next calls in this window are throttled instead
+  // of looking like a first sighting and writing on every request.
+  pendingDevices.set(deviceId, { at: Date.now(), events: 0, ip: entry.ip, ua: entry.ua, model: entry.model });
 }
 
 // Records any browser that reached the server, signed in or not. events counts
 // library views/downloads so the registry can show how busy a device was.
-export async function touchTrackedDevice(input: { deviceId?: string | null; ip?: string | null; ua?: string | null; events?: number }) {
+export async function touchTrackedDevice(input: { deviceId?: string | null; ip?: string | null; ua?: string | null; model?: string | null; events?: number }) {
   const deviceId = input.deviceId?.slice(0, 64);
   if (!deviceId) return;
   const now = Date.now();
   const events = input.events ?? 0;
   const existing = pendingDevices.get(deviceId);
   if (!existing) {
+    if (!allowNewDevice(input.ip || null)) return;
     if (pendingDevices.size > 20_000) pendingDevices.clear();
-    pendingDevices.set(deviceId, { at: now, events, ip: input.ip || null, ua: input.ua || null });
+    pendingDevices.set(deviceId, { at: now, events, ip: input.ip || null, ua: input.ua || null, model: input.model || null });
     await flushTrackedDevice(deviceId).catch(() => undefined);
     return;
   }
   existing.events += events;
   if (input.ip) existing.ip = input.ip;
   if (input.ua) existing.ua = input.ua;
+  if (input.model) existing.model = input.model;
   if (now - existing.at >= REGISTER_INTERVAL_MS) {
     await flushTrackedDevice(deviceId).catch(() => undefined);
   }
 }
 
-export async function touchUserDevice(input: { userId: number; deviceId: string; ip?: string | null; ua?: string | null }) {
+export async function touchUserDevice(input: { userId: number; deviceId: string; ip?: string | null; ua?: string | null; model?: string | null }) {
   if (!input.deviceId) return;
   const key = `${input.userId}:${input.deviceId}`;
   const now = Date.now();
@@ -75,7 +100,7 @@ export async function touchUserDevice(input: { userId: number; deviceId: string;
 
   const db = await getDb();
   if (!db) return;
-  const info = parseUserAgent(input.ua ?? "");
+  const info = parseUserAgent(input.ua ?? "", input.model ?? "");
   const ip = input.ip || null;
   await db.insert(userDevices)
     .values({

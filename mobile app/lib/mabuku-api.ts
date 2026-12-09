@@ -12,6 +12,85 @@ import {
 import { getOfflineEntry, getOfflineItems, offlineSupported, removeOffline, saveOffline } from "@/lib/offline-library";
 
 const DEVICE_SHELF_KEY = "mabuku.device-shelf.v1";
+const DEVICE_ID_KEY = "mabuku.device-id.v1";
+
+const DEVICE_ID_PATTERN = /^[a-zA-Z0-9-]{8,64}$/;
+
+let cachedDeviceId = "";
+
+function randomDeviceId() {
+  const bytes = new Uint8Array(16);
+  const cryptoObject = (globalThis as { crypto?: { getRandomValues?: (array: Uint8Array) => Uint8Array } }).crypto;
+  if (cryptoObject?.getRandomValues) {
+    cryptoObject.getRandomValues(bytes);
+  } else {
+    for (let index = 0; index < bytes.length; index += 1) {
+      bytes[index] = Math.floor(Math.random() * 256);
+    }
+  }
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+// A stable random identifier stored on the phone. The server uses it to group
+// this phone's visits and activity in the admin device list; it is not a login.
+export function getDeviceId(): Promise<string> {
+  if (cachedDeviceId) return Promise.resolve(cachedDeviceId);
+  return AsyncStorage.getItem(DEVICE_ID_KEY)
+    .then((stored) => {
+      if (stored && DEVICE_ID_PATTERN.test(stored)) {
+        cachedDeviceId = stored;
+        return stored;
+      }
+      const fresh = randomDeviceId();
+      cachedDeviceId = fresh;
+      return AsyncStorage.setItem(DEVICE_ID_KEY, fresh).then(() => fresh).catch(() => fresh);
+    })
+    .catch(() => {
+      if (!cachedDeviceId) cachedDeviceId = randomDeviceId();
+      return cachedDeviceId;
+    });
+}
+
+function androidConstants() {
+  return (Platform.constants ?? {}) as { Model?: string; Brand?: string; Manufacturer?: string; Release?: string };
+}
+
+function deviceModel() {
+  const model = (androidConstants().Model ?? "").trim();
+  if (!model || /^(unknown|generic|unknown model)$/i.test(model)) return "";
+  const brand = (androidConstants().Manufacturer ?? androidConstants().Brand ?? "").trim();
+  const cleanBrand = brand ? brand.charAt(0).toUpperCase() + brand.slice(1).toLowerCase() : "";
+  if (cleanBrand && !new RegExp(cleanBrand.replace(/[^a-zA-Z0-9]/g, ""), "i").test(model)) {
+    return `${cleanBrand} ${model}`;
+  }
+  return model;
+}
+
+// The app's requests are not browser requests, so it describes itself. The
+// server parses this into OS/model/type and never trusts a client label.
+function appUserAgent() {
+  if (Platform.OS === "web") return "";
+  const model = deviceModel();
+  const release = Platform.OS === "android"
+    ? androidConstants().Release ?? String(Platform.Version ?? "")
+    : String(Platform.Version ?? "");
+  const platform = Platform.OS === "android" ? `Linux; Android ${release}` : `iPhone; CPU iPhone OS ${release.replace(/\./g, "_")} like Mac OS X`;
+  return `FindMabukuApp/1.0 (${platform}${model ? `; ${model}` : ""}) AppleWebKit/537.36 (KHTML, like Gecko) Mobile`;
+}
+
+async function trackingHeaders() {
+  const deviceId = await getDeviceId();
+  const headers: Record<string, string> = { "x-device-id": deviceId };
+  const model = deviceModel();
+  if (model) headers["sec-ch-ua-model"] = `"${model}"`;
+  const userAgent = appUserAgent();
+  if (userAgent) headers["user-agent"] = userAgent;
+  return headers;
+}
+
+// Warm the cache on import so reader/download URLs can include the id right away.
+void getDeviceId();
+
 
 function apiOrigin() {
   if (Platform.OS === "web") {
@@ -36,12 +115,14 @@ async function trpc<T>(procedure: string, method: "GET" | "POST", input?: unknow
     method === "GET" && input !== undefined ? `?input=${encodeURIComponent(JSON.stringify({ json: input }))}` : ""
   }`;
   const token = await Auth.getSessionToken();
+  const tracking = await trackingHeaders();
   const response = await fetch(url, {
     method,
     headers: {
       accept: "application/json",
       ...(method === "POST" ? { "content-type": "application/json" } : {}),
       ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...tracking,
     },
     ...(method === "POST" ? { body: JSON.stringify({ json: input ?? null }) } : {}),
   });
@@ -119,12 +200,17 @@ export function coverUrl(item: Pick<CatalogItem, "itemType" | "id">) {
   return `${MABUKU_BASE_URL}/covers/${item.itemType}-${item.id}.jpg`;
 }
 
+function withDevice(url: string) {
+  if (!cachedDeviceId) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}device=${encodeURIComponent(cachedDeviceId)}`;
+}
+
 export function readerUrl(item: Pick<CatalogItem, "itemType" | "id" | "storageKey" | "sourceUrl">) {
   if (item.storageKey?.startsWith("public/")) {
     // Our own route streams the file (or the publisher's copy when the bucket
     // is capped) with CORS and range support, so the in-app viewer never has to
     // depend on the bucket's CORS behaviour.
-    return `${MABUKU_BASE_URL}/api/library/${item.itemType}/${item.id}/file`;
+    return withDevice(`${MABUKU_BASE_URL}/api/library/${item.itemType}/${item.id}/file`);
   }
   return item.sourceUrl ?? "";
 }
@@ -133,7 +219,7 @@ export function readerUrl(item: Pick<CatalogItem, "itemType" | "id" | "storageKe
 // that checks the signed-in account and its subscription.
 export function downloadUrlFor(item: Pick<CatalogItem, "itemType" | "id" | "storageKey" | "sourceUrl">) {
   if (item.storageKey?.startsWith("public/")) {
-    return `${MABUKU_BASE_URL}/api/library/${item.itemType}/${item.id}/download`;
+    return withDevice(`${MABUKU_BASE_URL}/api/library/${item.itemType}/${item.id}/download`);
   }
   return item.sourceUrl ?? "";
 }
@@ -149,7 +235,11 @@ export type AccountAuthResult = {
 async function authRequest(path: "signin" | "signup", body: Record<string, unknown>): Promise<AccountAuthResult> {
   const response = await fetch(`${MABUKU_BASE_URL}/api/auth/${path}`, {
     method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json" },
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json",
+      ...(await trackingHeaders()),
+    },
     body: JSON.stringify(body),
   });
   const data = (await response.json().catch(() => ({}))) as AccountAuthResult & { error?: string };

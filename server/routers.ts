@@ -161,8 +161,8 @@ export const appRouter = router({
   devices: router({
     touch: protectedProcedure.mutation(async ({ ctx }) => {
       await Promise.all([
-        touchUserDevice({ userId: ctx.user.id, deviceId: ctx.deviceId, ip: ctx.ip, ua: ctx.userAgent }),
-        touchTrackedDevice({ deviceId: ctx.deviceId, ip: ctx.ip, ua: ctx.userAgent }),
+        touchUserDevice({ userId: ctx.user.id, deviceId: ctx.deviceId, ip: ctx.ip, ua: ctx.userAgent, model: ctx.deviceModel }),
+        touchTrackedDevice({ deviceId: ctx.deviceId, ip: ctx.ip, ua: ctx.userAgent, model: ctx.deviceModel }),
       ]);
       return { ok: Boolean(ctx.deviceId) } as const;
     }),
@@ -213,11 +213,11 @@ export const appRouter = router({
       const item = await getPublishedItemFile(input.itemType, input.itemId);
       if (item) {
         if (ctx.user) {
-          await touchUserDevice({ userId: ctx.user.id, deviceId: ctx.deviceId, ip: ctx.ip, ua: ctx.userAgent }).catch(() => undefined);
+          await touchUserDevice({ userId: ctx.user.id, deviceId: ctx.deviceId, ip: ctx.ip, ua: ctx.userAgent, model: ctx.deviceModel }).catch(() => undefined);
         }
         await incrementItemCounter(input.itemType, input.itemId, "view");
         await recordLibraryEvent({ userId: ctx.user?.id ?? null, itemType: input.itemType, itemId: input.itemId, kind: "view", deviceId: ctx.deviceId, ip: ctx.ip }).catch(() => undefined);
-        await touchTrackedDevice({ deviceId: ctx.deviceId, ip: ctx.ip, ua: ctx.userAgent, events: 1 }).catch(() => undefined);
+        await touchTrackedDevice({ deviceId: ctx.deviceId, ip: ctx.ip, ua: ctx.userAgent, model: ctx.deviceModel, events: 1 }).catch(() => undefined);
       }
       return { ok: Boolean(item) } as const;
     }),

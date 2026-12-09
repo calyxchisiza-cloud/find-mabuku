@@ -52,8 +52,12 @@ export function DeviceRegistryPanel() {
   const [openDevice, setOpenDevice] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const utils = trpc.useUtils();
-  const devices = trpc.admin.devices.all.useQuery(undefined, { retry: false });
-  const blocks = trpc.admin.devices.blocks.useQuery(undefined, { retry: false });
+  const devices = trpc.admin.devices.all.useQuery(undefined, {
+    retry: false,
+    refetchInterval: 15_000,
+    refetchOnWindowFocus: true,
+  });
+  const blocks = trpc.admin.devices.blocks.useQuery(undefined, { retry: false, refetchInterval: 30_000 });
 
   const blockedDevices = new Set((blocks.data ?? []).filter((block) => block.kind === "device").map((block) => block.value));
   const blockedIps = new Set((blocks.data ?? []).filter((block) => block.kind === "ip").map((block) => block.value));
@@ -118,6 +122,13 @@ export function DeviceRegistryPanel() {
           <Button variant="outline" onClick={() => void devices.refetch()} disabled={devices.isFetching}>
             {devices.isFetching ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />} Refresh
           </Button>
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-green">
+            <span className="relative flex h-2 w-2">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green opacity-60" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-green" />
+            </span>
+            Live · updates every 15s
+          </span>
         </div>
         <label className="field-label mt-3">Reason for a block (optional)
           <input value={reason} onChange={(event) => setReason(event.target.value)} placeholder="e.g. bulk downloading the whole library" maxLength={250} />

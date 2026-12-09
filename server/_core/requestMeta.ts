@@ -32,10 +32,21 @@ export function userAgentOf(req: Request): string {
   return String((Array.isArray(ua) ? ua[0] : ua) ?? "").slice(0, 400);
 }
 
+// Chromium browsers send the device model only after the site asks for it via
+// Accept-CH; the mobile app sends the same header itself. Values are best-effort:
+// Safari on iOS never shares a model.
+export function readDeviceModel(req: Request): string {
+  const header = req.headers["sec-ch-ua-model"];
+  const raw = String((Array.isArray(header) ? header[0] : header) ?? "").replace(/"/g, "").trim();
+  if (!raw || /^(unknown|generic|unknown model)$/i.test(raw)) return "";
+  return raw.slice(0, 64);
+}
+
 // Server-side only: clients never send the label, so nobody can disguise a
 // device as something else in the admin list.
-export function parseUserAgent(ua: string): DeviceInfo {
+export function parseUserAgent(ua: string, model = ""): DeviceInfo {
   const s = ua || "";
+  const isApp = /FindMabukuApp/i.test(s);
   let os = "Unknown OS";
   if (/Windows NT/i.test(s)) os = "Windows";
   else if (/Android/i.test(s)) os = "Android";
@@ -46,7 +57,8 @@ export function parseUserAgent(ua: string): DeviceInfo {
   else if (/Linux/i.test(s)) os = "Linux";
 
   let browser = "Browser";
-  if (/Edg\//i.test(s)) browser = "Edge";
+  if (isApp) browser = "Mabuku app";
+  else if (/Edg\//i.test(s)) browser = "Edge";
   else if (/OPR\/|Opera/i.test(s)) browser = "Opera";
   else if (/SamsungBrowser/i.test(s)) browser = "Samsung Internet";
   else if (/Firefox\/|FxiOS/i.test(s)) browser = "Firefox";
@@ -59,5 +71,6 @@ export function parseUserAgent(ua: string): DeviceInfo {
   else if (/Windows|Macintosh|Mac OS X|Linux|CrOS/i.test(s)) deviceType = "laptop";
 
   const deviceWord = deviceType === "other" ? "device" : deviceType;
-  return { deviceType, browser, os, label: `${os} ${deviceWord} · ${browser}` };
+  const label = model ? `${model} · ${browser}` : `${os} ${deviceWord} · ${browser}`;
+  return { deviceType, browser, os, label };
 }

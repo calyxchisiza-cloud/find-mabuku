@@ -32,7 +32,12 @@ const blockGuard = t.middleware(async ({ ctx, next }) => {
 // inside touchTrackedDevice, so this costs one map lookup on most requests.
 const registerDevice = t.middleware(({ ctx, next }) => {
   if (ctx.deviceId) {
-    void touchTrackedDevice({ deviceId: ctx.deviceId, ip: ctx.ip, ua: ctx.userAgent }).catch(() => undefined);
+    void touchTrackedDevice({
+      deviceId: ctx.deviceId,
+      ip: ctx.ip,
+      ua: ctx.userAgent,
+      model: ctx.deviceModel,
+    }).catch(() => undefined);
   }
   return next();
 });
