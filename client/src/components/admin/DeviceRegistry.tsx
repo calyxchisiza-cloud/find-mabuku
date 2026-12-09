@@ -108,7 +108,7 @@ export function DeviceRegistryPanel() {
       </div>
 
       <p className="mt-3 rounded-xl border border-border bg-paper/60 px-4 py-3 text-xs leading-5 text-muted">
-        Tracking started on 8 December 2026. Older accounts show zero devices in the Users tab until they next open the site — their next visit fills it in. Guest devices appear here as soon as they open a book or use the catalogue.
+        Device tracking began on 9 December 2026. Visits from before that date have no device attached, so an account used only back then can show zero devices in the Users tab until it next opens the site — its next visit fills it in, and its earlier visit dates stay visible in the account's devices panel. Guest devices appear here as soon as they open a book or use the catalogue.
       </p>
 
       <section className="app-panel mt-4">

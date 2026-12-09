@@ -986,7 +986,7 @@ export default function Admin() {
                     <td>{person.subscriptionActive ? <span className="rounded-full bg-green/10 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-green">Plus</span> : <span className="text-xs text-muted">Free</span>}</td>
                     <td><span className={`text-xs font-semibold ${person.adsDisabled ? "text-red-600" : "text-muted"}`}>{person.adsDisabled ? "Hidden" : "On"}</span></td>
                     <td className="text-sm font-semibold text-ink">{person.readCount}</td>
-                    <td><button type="button" className="text-sm font-semibold text-green underline underline-offset-4 disabled:text-muted disabled:no-underline" disabled={person.deviceCount === 0} onClick={() => setViewingDevices({ id: person.id, label: person.name ?? person.email ?? `User ${person.id}` })}>{person.deviceCount} device{person.deviceCount === 1 ? "" : "s"}</button></td>
+                    <td><button type="button" className="text-sm font-semibold text-green underline underline-offset-4" onClick={() => setViewingDevices({ id: person.id, label: person.name ?? person.email ?? `User ${person.id}` })}>{person.deviceCount} device{person.deviceCount === 1 ? "" : "s"}</button></td>
                     <td className="text-xs text-muted">{formatDate(person.createdAt)}</td>
                     <td>
                       <div className="flex flex-wrap justify-end gap-1">

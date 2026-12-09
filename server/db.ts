@@ -867,6 +867,8 @@ export async function removeUserPersonalData(id: number) {
     db.delete(readingProgress).where(eq(readingProgress.userId, id)),
     db.delete(savedAiWork).where(eq(savedAiWork.userId, id)),
     db.delete(newsSubscriptions).where(eq(newsSubscriptions.userId, id)),
+    // Device rows outlive the 90-day purge, so deleting the account must erase them.
+    db.delete(userDevices).where(eq(userDevices.userId, id)),
   ]);
   await db.update(marketplaceListings).set({ status: "unlisted" }).where(eq(marketplaceListings.sellerUserId, id));
   return { id };

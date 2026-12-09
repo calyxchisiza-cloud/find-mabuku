@@ -2,7 +2,7 @@ import { NOT_ADMIN_ERR_MSG, UNAUTHED_ERR_MSG } from '../../shared/const.js';
 import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import type { TrpcContext } from "./context.js";
-import { isAccessBlocked, touchTrackedDevice } from "../devices.js";
+import { isAccessBlocked, touchTrackedDevice, touchUserDevice } from "../devices.js";
 
 const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
@@ -28,8 +28,10 @@ const blockGuard = t.middleware(async ({ ctx, next }) => {
 });
 
 // Registers any browser that reaches the API, guests included, so the admin
-// device list shows unregistered visitors too. Writes are throttled per device
-// inside touchTrackedDevice, so this costs one map lookup on most requests.
+// device list shows unregistered visitors too. Signed-in requests also link the
+// device to the account, so the Android app and pages left open across a deploy
+// count the same as a web page load. Writes are throttled per device inside the
+// helpers, so this costs one map lookup on most requests.
 const registerDevice = t.middleware(({ ctx, next }) => {
   if (ctx.deviceId) {
     void touchTrackedDevice({
@@ -38,6 +40,15 @@ const registerDevice = t.middleware(({ ctx, next }) => {
       ua: ctx.userAgent,
       model: ctx.deviceModel,
     }).catch(() => undefined);
+    if (ctx.user) {
+      void touchUserDevice({
+        userId: ctx.user.id,
+        deviceId: ctx.deviceId,
+        ip: ctx.ip,
+        ua: ctx.userAgent,
+        model: ctx.deviceModel,
+      }).catch(() => undefined);
+    }
   }
   return next();
 });

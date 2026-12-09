@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { accessBlocks, educationalResources, libraryEvents, papers, trackedDevices, userDevices, users } from "../drizzle/schema.js";
 import { getDb } from "./db.js";
 import { parseUserAgent } from "./_core/requestMeta.js";
@@ -125,10 +125,66 @@ export async function touchUserDevice(input: { userId: number; deviceId: string;
     });
 }
 
-export async function listUserDevices(userId: number) {
+export type UserDeviceRow = typeof userDevices.$inferSelect & {
+  accessCount: number;
+  lastActivityAt: Date | null;
+};
+
+// Every device ever linked to the account, with how much it read and the last
+// time it did so. These rows are kept until the account is deleted, so a device
+// from months ago still shows with its first and last recorded access dates.
+export async function listUserDevices(userId: number): Promise<UserDeviceRow[]> {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(userDevices).where(eq(userDevices.userId, userId)).orderBy(desc(userDevices.lastSeen));
+  const devices = await db.select().from(userDevices).where(eq(userDevices.userId, userId)).orderBy(desc(userDevices.lastSeen));
+  if (!devices.length) return [];
+  const counts = await db.select({
+    deviceId: libraryEvents.deviceId,
+    total: sql<number>`count(*)`,
+    lastAt: sql<Date | null>`max(${libraryEvents.createdAt})`,
+  })
+    .from(libraryEvents)
+    .where(and(eq(libraryEvents.userId, userId), isNotNull(libraryEvents.deviceId), ne(libraryEvents.deviceId, "")))
+    .groupBy(libraryEvents.deviceId);
+  const byDevice = new Map(counts.filter((row) => row.deviceId).map((row) => [row.deviceId as string, row]));
+  return devices.map((device) => {
+    const row = byDevice.get(device.deviceId);
+    return {
+      ...device,
+      accessCount: Number(row?.total ?? 0),
+      lastActivityAt: row?.lastAt ? new Date(row.lastAt) : null,
+    };
+  });
+}
+
+export type UserAccessHistory = {
+  lastSignedIn: Date | null;
+  firstEventAt: Date | null;
+  devices: UserDeviceRow[];
+  // Reads and downloads recorded before this browser had a device id. There is
+  // no device to name, but the dates still prove when the account visited.
+  earlyEvents: { id: number; kind: "view" | "download"; createdAt: Date }[];
+};
+
+export async function listUserAccessHistory(userId: number): Promise<UserAccessHistory> {
+  const db = await getDb();
+  if (!db) return { lastSignedIn: null, firstEventAt: null, devices: [], earlyEvents: [] };
+  const [account] = await db.select({ lastSignedIn: users.lastSignedIn }).from(users).where(eq(users.id, userId)).limit(1);
+  const devices = await listUserDevices(userId);
+  const earlyEvents = await db.select({ id: libraryEvents.id, kind: libraryEvents.kind, createdAt: libraryEvents.createdAt })
+    .from(libraryEvents)
+    .where(and(eq(libraryEvents.userId, userId), or(isNull(libraryEvents.deviceId), eq(libraryEvents.deviceId, ""))))
+    .orderBy(desc(libraryEvents.createdAt))
+    .limit(400);
+  const [span] = await db.select({ firstAt: sql<Date | null>`min(${libraryEvents.createdAt})` })
+    .from(libraryEvents)
+    .where(eq(libraryEvents.userId, userId));
+  return {
+    lastSignedIn: account?.lastSignedIn ?? null,
+    firstEventAt: span?.firstAt ? new Date(span.firstAt) : null,
+    devices,
+    earlyEvents,
+  };
 }
 
 export type DeviceActivityRow = {
@@ -360,18 +416,19 @@ export async function hasUserBlocks() {
   }
 }
 
-// Device rows and their activity age out after 90 days. Manual blocks are kept
-// until an admin removes them, because a block is a deliberate decision.
+// Read events and anonymous device rows age out after 90 days. Device rows
+// linked to an account are kept until that account is deleted, so an admin can
+// always see every device the account used and when it reached the site.
+// Manual blocks are kept until an admin removes them, because a block is a
+// deliberate decision.
 export async function purgeTrackingData(retentionDays = 90) {
   const db = await getDb();
-  if (!db) return { events: 0, devices: 0, trackedDevices: 0 };
+  if (!db) return { events: 0, trackedDevices: 0 };
   const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000);
   const [eventsResult] = await db.delete(libraryEvents).where(lt(libraryEvents.createdAt, cutoff));
-  const [devicesResult] = await db.delete(userDevices).where(lt(userDevices.lastSeen, cutoff));
   const [trackedResult] = await db.delete(trackedDevices).where(lt(trackedDevices.lastSeen, cutoff));
   return {
     events: Number((eventsResult as { affectedRows?: number } | undefined)?.affectedRows ?? 0),
-    devices: Number((devicesResult as { affectedRows?: number } | undefined)?.affectedRows ?? 0),
     trackedDevices: Number((trackedResult as { affectedRows?: number } | undefined)?.affectedRows ?? 0),
   };
 }

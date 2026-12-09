@@ -15,7 +15,7 @@ import { adsMode, clearEmailOutbox, getAdsDecision, getDownloadPolicy, getEmailS
 import { createDiscountCode, listDiscountCodes, listRecentRedemptions, quoteDiscount, removeDiscountCode, setDiscountActive, updateDiscountCode } from "./discounts.js";
 import { DEVELOPER_EVENTS, createDeveloperKey, createWebhook, dispatchCatalogEvent, getDeveloperOverview, listDevelopersForAdmin, listRecentDeliveries, removeWebhook, revokeDeveloperKey, saveDeveloperAccount, setDeveloperStatus, updateWebhook } from "./developers.js";
 import { createUserAccount, deleteUserAccount } from "./adminUsers.js";
-import { createAccessBlock, listAccessBlocks, listAllDevices, listDeviceActivity, listDeviceActivityAll, listUserDevices, removeAccessBlock, touchTrackedDevice, touchUserDevice } from "./devices.js";
+import { createAccessBlock, listAccessBlocks, listAllDevices, listDeviceActivity, listDeviceActivityAll, listUserAccessHistory, listUserDevices, removeAccessBlock, touchTrackedDevice, touchUserDevice } from "./devices.js";
 import { getMyRating, getRatingSummary, listRatingsForAdmin, removeRating, submitRating } from "./ratings.js";
 import { sendAccountPausedEmail, sendAccountResumedEmail, sendTestEmail } from "./email.js";
 
@@ -628,6 +628,7 @@ export const appRouter = router({
     devices: router({
       all: adminProcedure.query(() => listAllDevices()),
       list: adminProcedure.input(z.object({ userId: z.number().int().positive() })).query(({ input }) => listUserDevices(input.userId)),
+      history: adminProcedure.input(z.object({ userId: z.number().int().positive() })).query(({ input }) => listUserAccessHistory(input.userId)),
       activity: adminProcedure.input(z.object({
         userId: z.number().int().positive(),
         deviceId: z.string().min(8).max(64),
