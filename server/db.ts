@@ -830,6 +830,23 @@ export async function listUsersWithStats() {
     list.push({ label: row.label, deviceType: row.deviceType, lastSeen: row.lastSeen });
     deviceMap.set(row.userId, list);
   }
+  // Accounts seen only before device capture began have no device row, but their
+  // read/download events are dated, so surface those dates in the table.
+  const idsWithoutDevices = rows.map(({ user }) => user.id).filter((id) => (deviceMap.get(id)?.length ?? 0) === 0);
+  const visitMap = new Map<number, Date[]>();
+  if (idsWithoutDevices.length > 0) {
+    const visitRows = await db.select({ userId: libraryEvents.userId, createdAt: libraryEvents.createdAt })
+      .from(libraryEvents)
+      .where(and(inArray(libraryEvents.userId, idsWithoutDevices), isNotNull(libraryEvents.createdAt)))
+      .orderBy(desc(libraryEvents.createdAt))
+      .limit(4000);
+    for (const row of visitRows) {
+      if (row.userId === null) continue;
+      const list = visitMap.get(row.userId) ?? [];
+      list.push(row.createdAt);
+      visitMap.set(row.userId, list);
+    }
+  }
   return rows.map(({ user: row, subscriptionEnd }) => ({
     id: row.id,
     name: row.name,
@@ -845,6 +862,7 @@ export async function listUsersWithStats() {
     readCount: readMap.get(row.id) ?? 0,
     deviceCount: deviceMap.get(row.id)?.length ?? 0,
     devices: deviceMap.get(row.id) ?? [],
+    visitDates: visitMap.get(row.id) ?? [],
   }));
 }
 

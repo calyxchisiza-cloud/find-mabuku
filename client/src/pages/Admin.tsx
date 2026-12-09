@@ -94,6 +94,23 @@ function formatDate(value: Date | string | null) {
   return new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
 
+function visitDayLabels(visitDates: Array<Date | string> | undefined, lastSignedIn: Date | string | null) {
+  const times = [...(visitDates ?? []).map((value) => new Date(value).getTime()), ...(lastSignedIn ? [new Date(lastSignedIn).getTime()] : [])]
+    .filter((time) => Number.isFinite(time))
+    .sort((a, b) => b - a);
+  const seen = new Set<string>();
+  const days: string[] = [];
+  for (const time of times) {
+    const date = new Date(time);
+    const key = date.toDateString();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    days.push(date.toLocaleDateString("en-GB", { day: "numeric", month: "short" }));
+    if (days.length === 4) break;
+  }
+  return days;
+}
+
 function mwk(amount: number) {
   return `MK ${Math.round(amount).toLocaleString("en-GB")}`;
 }
@@ -978,7 +995,9 @@ export default function Admin() {
             <table className="app-table">
               <thead><tr><th>Person</th><th>Role</th><th>Access</th><th>Plan</th><th>Ads</th><th>Reads</th><th>Devices</th><th>Joined</th><th className="text-right">Actions</th></tr></thead>
               <tbody>
-                {usersQuery.data?.map((person) => (
+                {usersQuery.data?.map((person) => {
+                  const visitDays = visitDayLabels(person.visitDates, person.lastSignedIn);
+                  return (
                   <tr key={person.id}>
                     <td><p className="font-semibold text-ink">{person.name ?? "Unnamed learner"}</p><p className="text-xs text-muted">{person.email ?? "No email"} · last seen {formatDate(person.lastSignedIn)}</p></td>
                     <td>{statusBadge(person.role)}</td>
@@ -996,6 +1015,7 @@ export default function Admin() {
                         ) : (
                           <>
                             <span className="block text-xs font-semibold text-muted">No device captured</span>
+                            <span className="mt-0.5 block max-w-[190px] text-[11px] text-muted">{visitDays.length > 0 ? `Visits ${visitDays.join(" · ")}` : "No dated visits stored"}</span>
                             <span className="block text-[11px] font-semibold text-green underline underline-offset-4">View visits</span>
                           </>
                         )}
@@ -1012,12 +1032,13 @@ export default function Admin() {
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
             {!usersQuery.isLoading && (usersQuery.data?.length ?? 0) === 0 && <p className="px-5 py-10 text-center text-sm text-muted">No accounts yet.</p>}
           </div>
-          <p className="mt-3 text-xs leading-5 text-muted">Device capture began on 9 December 2026. Accounts last seen before then show "No device captured" — open one to see its dated visits, and its device will appear automatically the next time the person opens the site or app. Every device recorded since is kept for as long as the account exists.</p>
+          <p className="mt-3 text-xs leading-5 text-muted">Device capture began on 9 December 2026. Accounts last seen before then show "No device captured" with their recorded visit dates — open one to see every dated visit, and its device will appear automatically the next time the person opens the site or app. Every device recorded since is kept for as long as the account exists.</p>
           <p className="mt-3 text-xs leading-5 text-muted">Deleting removes the person's saves, progress and wallet records. Without a Supabase service-role key the login is blocked and personal details are erased instead.</p>
 
           <BlockedAccessPanel />
