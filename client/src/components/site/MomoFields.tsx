@@ -26,6 +26,14 @@ function readPrefs(): MomoPrefs {
   }
 }
 
+/** Malawi convention: 088… is TNM, 099… is Airtel. Returns null when unclear. */
+export function inferMomoOperator(phone: string): MomoOperator | null {
+  const digits = phone.replace(/\D/g, "").replace(/^265/, "").replace(/^0+/, "");
+  if (digits.startsWith("88")) return "tnm";
+  if (digits.startsWith("99")) return "airtel";
+  return null;
+}
+
 export function useMomoPrefs() {
   const [prefs, setPrefs] = useState<MomoPrefs>({ operator: "airtel", phone: "" });
 
@@ -42,7 +50,22 @@ export function useMomoPrefs() {
     }
   }
 
-  return { ...prefs, setOperator: (operator: MomoOperator) => setPrefs((current) => ({ ...current, operator })), setPhone: (phone: string) => setPrefs((current) => ({ ...current, phone })), remember };
+  function setPhone(phone: string) {
+    setPrefs((current) => {
+      const inferred = inferMomoOperator(phone);
+      return {
+        phone,
+        operator: inferred ?? current.operator,
+      };
+    });
+  }
+
+  return {
+    ...prefs,
+    setOperator: (operator: MomoOperator) => setPrefs((current) => ({ ...current, operator })),
+    setPhone,
+    remember,
+  };
 }
 
 export function OperatorToggle({ value, onChange }: { value: MomoOperator; onChange: (next: MomoOperator) => void }) {

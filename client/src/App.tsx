@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect } from "react";
 import { Loader2 } from "lucide-react";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -37,21 +37,30 @@ function ShopRedirect() {
   return null;
 }
 
-function NormalizeTrailingSlash() {
+/** Strip a trailing slash for route matching on the first paint (phones often
+ * open shared links as `/support/`). Updating the URL happens in layout so the
+ * address bar catches up without a 404 flash. */
+function useCanonicalPath() {
   const [location, setLocation] = useLocation();
-  useEffect(() => {
-    if (location.length > 1 && location.endsWith("/")) {
-      setLocation(location.replace(/\/+$/, "") || "/", { replace: true });
+  const normalized =
+    location.length > 1 && location.endsWith("/")
+      ? location.replace(/\/+$/, "") || "/"
+      : location;
+
+  useLayoutEffect(() => {
+    if (normalized !== location) {
+      setLocation(normalized, { replace: true });
     }
-  }, [location, setLocation]);
-  return null;
+  }, [location, normalized, setLocation]);
+
+  return normalized;
 }
 
 function Router() {
+  const path = useCanonicalPath();
   return (
     <Suspense fallback={<div className="flex min-h-[60vh] items-center justify-center bg-paper text-muted"><Loader2 className="animate-spin" /></div>}>
-      <NormalizeTrailingSlash />
-      <Switch>
+      <Switch location={path}>
         <Route path="/" component={Home} />
         <Route path="/library" component={LibraryPage} />
         <Route path="/programmes" component={ProgrammesPage} />

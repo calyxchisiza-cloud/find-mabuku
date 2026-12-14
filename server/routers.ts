@@ -582,7 +582,7 @@ export const appRouter = router({
       amountMwk: z.number().int().min(200).max(500_000),
       operator: momoOperatorSchema,
       phone: mwkPhoneSchema,
-      email: z.string().email().max(320).optional().or(z.literal("")),
+      email: z.union([z.string().email().max(320), z.literal("")]).optional(),
     })).mutation(async ({ input, ctx }) => {
       try {
         return await startSupportDonation(ctx.user ?? null, {

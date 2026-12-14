@@ -2,11 +2,36 @@ import { useEffect, useState } from "react";
 import { Coffee, Heart, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { AmountChips, OperatorToggle, PhoneInput, WaitingBanner, useMomoPrefs, validMomoPhone } from "@/components/site/MomoFields";
+import { AmountChips, OperatorToggle, PhoneInput, WaitingBanner, inferMomoOperator, useMomoPrefs, validMomoPhone } from "@/components/site/MomoFields";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 
 const PRESETS = [500, 1_000, 2_000, 5_000];
+
+function readableError(error: unknown, fallback: string) {
+  if (!error || typeof error !== "object") return fallback;
+  const message = (error as { message?: unknown }).message;
+  if (typeof message === "string" && message && message !== "[object Object]") {
+    // tRPC sometimes stringifies a Zod array — surface the first issue cleanly.
+    if (message.startsWith("[")) {
+      try {
+        const parsed = JSON.parse(message) as Array<{ message?: string }>;
+        const first = parsed.find((entry) => typeof entry?.message === "string")?.message;
+        if (first) return first;
+      } catch {
+        // fall through
+      }
+    }
+    return message;
+  }
+  return fallback;
+}
+
+function toLocalMomoPhone(raw: string) {
+  const digits = raw.replace(/\D/g, "");
+  const local = digits.replace(/^265/, "").replace(/^0+/, "");
+  return local.length === 9 ? `0${local}` : raw;
+}
 
 export function SupportCoffee() {
   const { user } = useAuth();
@@ -16,10 +41,18 @@ export function SupportCoffee() {
   const [chargeId, setChargeId] = useState<string | null>(null);
   const [lastStatus, setLastStatus] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [waitingSince, setWaitingSince] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     if (user?.email && !email) setEmail(user.email);
   }, [user?.email, email]);
+
+  useEffect(() => {
+    if (!waitingSince) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 5_000);
+    return () => window.clearInterval(timer);
+  }, [waitingSince]);
 
   const start = trpc.support.start.useMutation({
     onSuccess: (result) => {
@@ -28,18 +61,23 @@ export function SupportCoffee() {
       if (result.state === "success") {
         toast.success("Thank you — your support was received.");
         setChargeId(null);
+        setWaitingSince(null);
+        return;
+      }
+      if (result.state === "failed") {
+        setFormError(result.message || "Payment failed. Check the network and number, then try again.");
+        toast.error(result.message || "Payment failed.");
+        setChargeId(null);
+        setWaitingSince(null);
         return;
       }
       setChargeId(result.chargeId);
       setLastStatus("pending");
+      setWaitingSince(Date.now());
       toast.success("Approve the payment prompt on your phone.");
     },
     onError: (error) => {
-      const raw = error?.message;
-      const message =
-        typeof raw === "string" && raw && raw !== "[object Object]"
-          ? raw
-          : "Support payment could not be started. Check the number and try again.";
+      const message = readableError(error, "Support payment could not be started. Check the number and try again.");
       setFormError(message);
       toast.error(message);
     },
@@ -57,11 +95,23 @@ export function SupportCoffee() {
     if (status === "success") {
       toast.success("Thank you — your support keeps Find Mabuku free.");
       setChargeId(null);
+      setWaitingSince(null);
     } else if (status === "failed") {
       toast.error(paymentStatus.data?.message || "Payment failed.");
+      setFormError(paymentStatus.data?.message || "Payment failed. You can try again.");
       setChargeId(null);
+      setWaitingSince(null);
     }
   }, [chargeId, lastStatus, paymentStatus.data]);
+
+  const waitingTooLong = Boolean(waitingSince && now - waitingSince > 45_000);
+
+  function resetPending() {
+    setChargeId(null);
+    setLastStatus(null);
+    setWaitingSince(null);
+    setFormError(null);
+  }
 
   return (
     <section id="support" className="container py-16 sm:py-20">
@@ -92,10 +142,12 @@ export function SupportCoffee() {
                   setFormError("Enter a valid Malawi mobile number, for example 0991234567.");
                   return;
                 }
-                // Prefer local 09… form for PayChangu; strip +265 / 265 prefixes.
-                const digits = number.replace(/\D/g, "");
-                const local = digits.replace(/^265/, "").replace(/^0+/, "");
-                const phone = local.length === 9 ? `0${local}` : number;
+                const phone = toLocalMomoPhone(number);
+                const inferred = inferMomoOperator(phone);
+                const operator = inferred ?? momo.operator;
+                if (inferred && inferred !== momo.operator) {
+                  momo.setOperator(inferred);
+                }
                 const value = Math.round(Number(amount));
                 if (!Number.isFinite(value) || value < 200) {
                   setFormError("Enter at least MK 200.");
@@ -103,7 +155,7 @@ export function SupportCoffee() {
                 }
                 start.mutate({
                   amountMwk: value,
-                  operator: momo.operator,
+                  operator,
                   phone,
                   email: email.trim() || undefined,
                 });
@@ -149,7 +201,23 @@ export function SupportCoffee() {
                 {chargeId ? "Waiting for approval…" : "Send support"}
               </Button>
 
-              {chargeId ? <WaitingBanner message={paymentStatus.data?.message} /> : null}
+              {chargeId ? (
+                <div className="space-y-2">
+                  <WaitingBanner message={paymentStatus.data?.message} />
+                  {waitingTooLong ? (
+                    <p className="text-xs font-semibold text-[#7a5a16]">
+                      No prompt yet? Confirm you picked the right network for this number (099 = Airtel, 088 = TNM), then try again.
+                    </p>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="text-xs font-bold text-green underline-offset-2 hover:underline"
+                    onClick={resetPending}
+                  >
+                    Cancel and try again
+                  </button>
+                </div>
+              ) : null}
               <p className="text-[11px] leading-5 text-muted">A PayChangu prompt opens on your phone. Approve it with your PIN. Minimum MK 200.</p>
             </form>
           </div>
