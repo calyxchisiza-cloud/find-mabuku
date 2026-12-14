@@ -18,7 +18,7 @@ export default function LibraryScreen() {
   const [form, setForm] = useState("All forms");
   const [year, setYear] = useState("All years");
   const [visible, setVisible] = useState(PAGE_SIZE);
-  const catalogQuery = useQuery({ queryKey: ["mabuku-catalog"], queryFn: getCatalog, staleTime: 1000 * 60 * 30 });
+  const catalogQuery = useQuery({ queryKey: ["mabuku-catalog"], queryFn: getCatalog, staleTime: 1000 * 60 * 30, retry: 1, retryDelay: 800 });
   const savedQuery = useQuery({ queryKey: ["mabuku-saved-keys"], queryFn: getSavedKeys, staleTime: 1000 * 30 });
   const queryClient = useQueryClient();
   const [savedKeys, setSavedKeys] = useState<string[] | null>(null);

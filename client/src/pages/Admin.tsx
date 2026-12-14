@@ -436,6 +436,24 @@ export default function Admin() {
     },
     onError: (error) => toast.error(error.message),
   });
+  const [compose, setCompose] = useState({
+    subject: "",
+    body: "",
+    kind: "promo" as "admin" | "promo",
+    audience: "all" as "all" | "plus" | "specific",
+    emails: "",
+  });
+  const composeEmail = trpc.admin.email.compose.useMutation({
+    onSuccess: (result) => {
+      toast.success(`Queued ${result.queued} email${result.queued === 1 ? "" : "s"}`, {
+        description: "Click Send queued to deliver the next batch.",
+      });
+      setCompose({ subject: "", body: "", kind: "promo", audience: "all", emails: "" });
+      void outboxQuery.refetch();
+      void settingsQuery.refetch();
+    },
+    onError: (error) => toast.error(error.message),
+  });
 
   const [upload, setUpload] = useState(defaultUpload);
   const [resource, setResource] = useState(defaultResource);
@@ -1063,7 +1081,7 @@ export default function Admin() {
 
       {tab === "alerts" && (
         <>
-          <AppPageHeader eyebrow="News & email" title="Library alerts" description="Members choose a level, form or programme. When a book or paper is published, matching alerts are queued here and sent by email." actions={<div className="flex flex-wrap items-center gap-2"><Button variant="outline" onClick={() => sendTestEmail.mutate()} disabled={sendTestEmail.isPending}>{sendTestEmail.isPending ? <Loader2 size={15} className="animate-spin" /> : <Mail size={15} />} Send test email</Button><Button className="bg-green text-white hover:bg-green/90" onClick={() => sendEmails.mutate()} disabled={sendEmails.isPending}>{sendEmails.isPending ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} Send queued alerts</Button></div>} />
+          <AppPageHeader eyebrow="News & email" title="Library alerts" description="Members choose a level, form or programme. When a book or paper is published, matching alerts are queued here and sent by email. You can also compose a message to every account, Mabuku Plus members, or specific addresses." actions={<div className="flex flex-wrap items-center gap-2"><Button variant="outline" onClick={() => sendTestEmail.mutate()} disabled={sendTestEmail.isPending}>{sendTestEmail.isPending ? <Loader2 size={15} className="animate-spin" /> : <Mail size={15} />} Send test email</Button><Button className="bg-green text-white hover:bg-green/90" onClick={() => sendEmails.mutate()} disabled={sendEmails.isPending}>{sendEmails.isPending ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} Send queued</Button></div>} />
 
           <div className="app-kpi-grid">
             <div className="app-kpi"><span className="app-kpi-icon"><Bell size={18} /></span><div><p className="app-kpi-value">{newsQuery.data?.filter((item) => item.active).length ?? 0}</p><p className="app-kpi-label">Active subscribers</p><p className="app-kpi-hint">{newsQuery.data?.length ?? 0} total sign-ups</p></div></div>
@@ -1071,9 +1089,84 @@ export default function Admin() {
             <div className="app-kpi"><span className="app-kpi-icon"><Send size={18} /></span><div><p className="app-kpi-value">{settingsQuery.data?.email.configured ? "Live" : "Off"}</p><p className="app-kpi-label">Email delivery</p><p className="app-kpi-hint">{settingsQuery.data?.email.configured ? "Resend key is set" : "Add RESEND_API_KEY to send"}</p></div></div>
           </div>
 
+          <section className="app-panel mt-4">
+            <div className="flex items-start gap-3">
+              <span className="app-kpi-icon shrink-0"><Mail size={18} /></span>
+              <div>
+                <p className="app-panel-title">Compose a message</p>
+                <p className="mt-1 text-sm leading-6 text-muted">Queue an advert or admin email to all accounts, Mabuku Plus only, or specific addresses. Then click Send queued to deliver in batches of 25.</p>
+              </div>
+            </div>
+            <form
+              className="mt-5 space-y-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const emails = compose.emails.split(/[\s,;]+/).map((entry) => entry.trim()).filter(Boolean);
+                composeEmail.mutate({
+                  subject: compose.subject.trim(),
+                  body: compose.body.trim(),
+                  kind: compose.kind,
+                  audience: compose.audience,
+                  emails: compose.audience === "specific" ? emails : [],
+                  userIds: [],
+                });
+              }}
+            >
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="field-label">
+                  Type
+                  <select value={compose.kind} onChange={(event) => setCompose({ ...compose, kind: event.target.value as "admin" | "promo" })}>
+                    <option value="promo">Advert / library update</option>
+                    <option value="admin">Admin message</option>
+                  </select>
+                </label>
+                <div>
+                  <span className="field-label">Audience</span>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                    {([
+                      { id: "all" as const, label: "All users", hint: "Every account with an email" },
+                      { id: "plus" as const, label: "Mabuku Plus", hint: "Active paid subscribers" },
+                      { id: "specific" as const, label: "Specific", hint: "Paste email addresses" },
+                    ]).map((option) => (
+                      <button
+                        key={option.id}
+                        type="button"
+                        onClick={() => setCompose({ ...compose, audience: option.id })}
+                        className={`rounded-xl border p-3 text-left transition ${compose.audience === option.id ? "border-green bg-green/5" : "border-border bg-white hover:border-green/40"}`}
+                      >
+                        <span className="block text-sm font-semibold text-ink">{option.label}</span>
+                        <span className="mt-0.5 block text-[11px] leading-4 text-muted">{option.hint}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <label className="field-label">
+                Subject
+                <input required value={compose.subject} onChange={(event) => setCompose({ ...compose, subject: event.target.value })} placeholder="e.g. New MSCE papers just added" maxLength={250} />
+              </label>
+              <label className="field-label">
+                Message
+                <textarea required rows={5} value={compose.body} onChange={(event) => setCompose({ ...compose, body: event.target.value })} placeholder="Write the email body. Use blank lines between paragraphs." maxLength={20000} />
+              </label>
+              {compose.audience === "specific" ? (
+                <label className="field-label">
+                  Email addresses
+                  <textarea required rows={3} value={compose.emails} onChange={(event) => setCompose({ ...compose, emails: event.target.value })} placeholder="one@example.com, two@example.com" />
+                </label>
+              ) : null}
+              <div className="flex flex-wrap items-center gap-2">
+                <Button type="submit" className="bg-green text-white hover:bg-green/90" disabled={composeEmail.isPending}>
+                  {composeEmail.isPending ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} Queue message
+                </Button>
+                <p className="text-xs text-muted">Default audience is all users. Queued mail waits until you click Send queued.</p>
+              </div>
+            </form>
+          </section>
+
           <div className="mt-4 grid gap-4 xl:grid-cols-[1fr_1.2fr]">
             <section className="app-panel overflow-x-auto p-0">
-              <div className="flex items-center justify-between gap-2 px-5 pt-4"><p className="app-panel-title">Subscribers</p><span className="text-xs text-muted">newest first</span></div>
+              <div className="flex items-center justify-between gap-2 px-5 pt-4"><p className="app-panel-title">Alert subscribers</p><span className="text-xs text-muted">newest first</span></div>
               <table className="app-table mt-2">
                 <thead><tr><th>Email</th><th>Level</th><th>Focus</th><th className="text-right">Action</th></tr></thead>
                 <tbody>
@@ -1092,15 +1185,18 @@ export default function Admin() {
 
             <section className="app-panel">
               <div className="flex items-center justify-between gap-2"><p className="app-panel-title">Email outbox</p><Button size="sm" variant="ghost" onClick={() => clearEmails.mutate()} disabled={clearEmails.isPending || (outboxQuery.data?.length ?? 0) === 0}>Clear</Button></div>
-              <p className="mt-1 text-xs leading-5 text-muted">Queued alerts send in batches of 25. Delivery needs a free Resend key; until then the queue is kept safely and nothing is lost.</p>
+              <p className="mt-1 text-xs leading-5 text-muted">Queued messages send in batches of 25. Delivery needs a free Resend key; until then the queue is kept safely and nothing is lost.</p>
               <div className="mt-3 divide-y divide-border">
                 {outboxQuery.data?.map((mail) => (
                   <div key={mail.id} className="flex items-center justify-between gap-3 py-2.5">
-                    <div className="min-w-0"><p className="truncate text-sm font-semibold text-ink">{mail.subject}</p><p className="truncate text-xs text-muted">{mail.toEmail} · {formatDate(mail.createdAt)}{mail.error ? ` · ${mail.error.slice(0, 60)}` : ""}</p></div>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-ink">{mail.subject}</p>
+                      <p className="truncate text-xs text-muted">{mail.toEmail} · {mail.kind || "new_item"} · {formatDate(mail.createdAt)}{mail.error ? ` · ${mail.error.slice(0, 60)}` : ""}</p>
+                    </div>
                     <span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${mail.status === "sent" ? "bg-green/10 text-green" : mail.status === "failed" ? "bg-red-50 text-red-600" : "bg-yellow/20 text-[#8b641c]"}`}>{mail.status}</span>
                   </div>
                 ))}
-                {!outboxQuery.isLoading && (outboxQuery.data?.length ?? 0) === 0 && <p className="py-6 text-sm text-muted">Nothing queued. Publish a book or paper to queue matching alerts.</p>}
+                {!outboxQuery.isLoading && (outboxQuery.data?.length ?? 0) === 0 && <p className="py-6 text-sm text-muted">Nothing queued. Publish a book or paper, or compose a message above.</p>}
               </div>
             </section>
           </div>

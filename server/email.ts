@@ -420,6 +420,25 @@ export function sendLibraryAlert(to: string, input: { subject: string; text: str
   });
 }
 
+export function sendAdminMessage(to: string, input: { subject: string; text: string; kind: "admin" | "promo" }) {
+  const paragraphs = input.text
+    .split(/\n{2,}/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const promo = input.kind === "promo";
+  return sendBranded(to, {
+    subject: input.subject,
+    preheader: paragraphs[0]?.slice(0, 120) || input.subject,
+    eyebrow: promo ? "Library update" : "Message from Find Mabuku",
+    heading: input.subject,
+    paragraphs,
+    cta: { label: promo ? "Open Find Mabuku" : "Go to your dashboard", url: promo ? SITE : `${SITE}/dashboard` },
+    note: promo
+      ? "You are receiving this update because you have a Find Mabuku account or Mabuku Plus."
+      : "This message was sent by a Find Mabuku administrator.",
+  });
+}
+
 export function sendTestEmail(to: string) {
   return sendBranded(to, {
     subject: "Find Mabuku email is live",

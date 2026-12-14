@@ -1,8 +1,8 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { appSettings, educationalResources, emailOutbox, newsSubscriptions, papers } from "../drizzle/schema.js";
+import { and, desc, eq, gt, inArray, isNotNull, sql } from "drizzle-orm";
+import { appSettings, educationalResources, emailOutbox, newsSubscriptions, papers, subscriptions, users } from "../drizzle/schema.js";
 import { getDb } from "./db.js";
 import { ENV } from "./_core/env.js";
-import { sendLibraryAlert } from "./email.js";
+import { sendAdminMessage, sendLibraryAlert } from "./email.js";
 
 export const ADS_SETTING_KEY = "ads_enabled";
 export const ADS_MODE_KEY = "ads_mode";
@@ -257,11 +257,31 @@ function parseSubjects(value: string | null): string[] {
   }
 }
 
+function softMatch(haystack: string, needle: string) {
+  const a = haystack.trim().toLowerCase();
+  const b = needle.trim().toLowerCase();
+  if (!a || !b) return false;
+  return a === b || a.includes(b) || b.includes(a);
+}
+
+function subjectMatches(itemSubject: string, wanted: string[]) {
+  if (wanted.length === 0) return true;
+  return wanted.some((entry) => softMatch(itemSubject, entry));
+}
+
 function itemLevel(form: string | null | undefined, qualification: string | null | undefined): NewsLevel {
   const text = `${form ?? ""} ${qualification ?? ""}`.toLowerCase();
   if (/university|college|tertiary|semester|\byear\s?[1-6]\b/.test(text)) return "tertiary";
   if (/form|grade|secondary|jce|msce|primary/.test(text)) return "secondary";
   return "all";
+}
+
+function normalizeEmail(value: string) {
+  return value.trim().toLowerCase().slice(0, 320);
+}
+
+function isValidEmail(value: string) {
+  return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value);
 }
 
 export async function queueNewItemAlert(input: {
@@ -274,18 +294,37 @@ export async function queueNewItemAlert(input: {
 }) {
   const db = await getDb();
   if (!db) return { queued: 0 };
-  const subs = await db.select().from(newsSubscriptions).where(eq(newsSubscriptions.active, true)).limit(500);
-  if (subs.length === 0) return { queued: 0 };
+  const [subs, plusRows] = await Promise.all([
+    db.select().from(newsSubscriptions).where(eq(newsSubscriptions.active, true)).limit(5000),
+    db
+      .select({ email: users.email })
+      .from(subscriptions)
+      .innerJoin(users, eq(users.id, subscriptions.userId))
+      .where(and(gt(subscriptions.currentPeriodEnd, new Date()), isNotNull(users.email), eq(users.disabled, false)))
+      .limit(5000),
+  ]);
   const level = itemLevel(input.form, input.qualification);
   const subject = input.subject.trim().toLowerCase();
-  const link = input.itemType === "paper" ? `https://findmabuku.online/library?category=papers` : `https://findmabuku.online/library?category=books`;
+  const form = (input.form ?? "").trim().toLowerCase();
+  const link = input.itemType === "paper" ? "https://findmabuku.online/library?category=papers" : "https://findmabuku.online/library?category=books";
   const subjectLine = `New ${input.itemType === "paper" ? "past paper" : "book"} on Find Mabuku: ${input.title}`.slice(0, 250);
-  const targets = subs.filter((sub) => {
-    if (sub.level !== "all" && level !== "all" && sub.level !== level) return false;
-    const wanted = parseSubjects(sub.subjects).map((entry) => entry.toLowerCase());
-    return wanted.length === 0 || wanted.includes(subject);
-  });
-  if (targets.length === 0) return { queued: 0 };
+
+  const emails = new Set<string>();
+  for (const sub of subs) {
+    if (sub.level !== "all" && level !== "all" && sub.level !== level) continue;
+    const wanted = parseSubjects(sub.subjects);
+    if (!subjectMatches(subject, wanted)) continue;
+    if (sub.form?.trim() && form && !softMatch(form, sub.form)) continue;
+    const email = normalizeEmail(sub.email);
+    if (isValidEmail(email)) emails.add(email);
+  }
+  for (const row of plusRows) {
+    if (!row.email) continue;
+    const email = normalizeEmail(row.email);
+    if (isValidEmail(email)) emails.add(email);
+  }
+  if (emails.size === 0) return { queued: 0 };
+
   const body = [
     `Hello,`,
     "",
@@ -296,17 +335,19 @@ export async function queueNewItemAlert(input: {
     "",
     `Read it free: ${link}`,
     "",
-    "You receive this because you asked for library alerts on Find Mabuku. Turn alerts off from your dashboard at any time.",
+    "You receive this because you asked for library alerts on Find Mabuku, or you have Mabuku Plus. Turn alerts off from your dashboard at any time.",
   ].join("\n");
-  await db.insert(emailOutbox).values(targets.map((sub) => ({
-    toEmail: sub.email,
-    subject: subjectLine,
-    body,
-    kind: "new_item",
-    itemType: input.itemType,
-    itemId: input.itemId,
-  })));
-  return { queued: targets.length };
+  await db.insert(emailOutbox).values(
+    Array.from(emails).map((toEmail) => ({
+      toEmail,
+      subject: subjectLine,
+      body,
+      kind: "new_item",
+      itemType: input.itemType,
+      itemId: input.itemId,
+    })),
+  );
+  return { queued: emails.size };
 }
 
 export async function queueItemAlertById(itemType: "paper" | "resource", itemId: number) {
@@ -337,6 +378,89 @@ export async function listEmailOutbox(limit = 100) {
   return db.select().from(emailOutbox).orderBy(desc(emailOutbox.createdAt)).limit(Math.min(300, Math.max(1, limit)));
 }
 
+export type EmailAudience = "all" | "plus" | "specific";
+export type AdminEmailKind = "admin" | "promo";
+
+export async function resolveAudience(audience: EmailAudience, emails: string[] = [], userIds: number[] = []) {
+  const db = await getDb();
+  if (!db) return [] as string[];
+  const found = new Set<string>();
+
+  if (audience === "all") {
+    const rows = await db
+      .select({ email: users.email })
+      .from(users)
+      .where(and(isNotNull(users.email), eq(users.disabled, false)))
+      .limit(10_000);
+    for (const row of rows) {
+      if (!row.email) continue;
+      const email = normalizeEmail(row.email);
+      if (isValidEmail(email)) found.add(email);
+    }
+  } else if (audience === "plus") {
+    const rows = await db
+      .select({ email: users.email })
+      .from(subscriptions)
+      .innerJoin(users, eq(users.id, subscriptions.userId))
+      .where(and(gt(subscriptions.currentPeriodEnd, new Date()), isNotNull(users.email), eq(users.disabled, false)))
+      .limit(10_000);
+    for (const row of rows) {
+      if (!row.email) continue;
+      const email = normalizeEmail(row.email);
+      if (isValidEmail(email)) found.add(email);
+    }
+  } else {
+    for (const raw of emails) {
+      const email = normalizeEmail(raw);
+      if (isValidEmail(email)) found.add(email);
+    }
+    if (userIds.length) {
+      const rows = await db
+        .select({ email: users.email })
+        .from(users)
+        .where(and(inArray(users.id, userIds.slice(0, 500)), isNotNull(users.email), eq(users.disabled, false)));
+      for (const row of rows) {
+        if (!row.email) continue;
+        const email = normalizeEmail(row.email);
+        if (isValidEmail(email)) found.add(email);
+      }
+    }
+  }
+
+  return Array.from(found);
+}
+
+export async function queueAdminEmail(input: {
+  subject: string;
+  body: string;
+  kind: AdminEmailKind;
+  audience: EmailAudience;
+  emails?: string[];
+  userIds?: number[];
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const subject = input.subject.trim().slice(0, 250);
+  const body = input.body.trim().slice(0, 20_000);
+  if (subject.length < 3) throw new Error("Subject must be at least 3 characters.");
+  if (body.length < 3) throw new Error("Message must be at least 3 characters.");
+
+  const targets = await resolveAudience(input.audience, input.emails ?? [], input.userIds ?? []);
+  if (targets.length === 0) throw new Error("No matching email addresses were found for that audience.");
+
+  await db.insert(emailOutbox).values(
+    targets.map((toEmail) => ({
+      toEmail,
+      subject,
+      body,
+      kind: input.kind,
+      itemType: null,
+      itemId: null,
+    })),
+  );
+  return { queued: targets.length, audience: input.audience, kind: input.kind };
+}
+
 export async function sendPendingEmails(batchSize = 25) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
@@ -348,12 +472,16 @@ export async function sendPendingEmails(batchSize = 25) {
   let failed = 0;
   for (const mail of pending) {
     try {
-      const result = await sendLibraryAlert(mail.toEmail, {
-        subject: mail.subject,
-        text: mail.body,
-        itemType: mail.itemType,
-        itemId: mail.itemId,
-      });
+      const kind = (mail.kind || "new_item").toLowerCase();
+      const result =
+        kind === "admin" || kind === "promo"
+          ? await sendAdminMessage(mail.toEmail, { subject: mail.subject, text: mail.body, kind: kind as AdminEmailKind })
+          : await sendLibraryAlert(mail.toEmail, {
+              subject: mail.subject,
+              text: mail.body,
+              itemType: mail.itemType,
+              itemId: mail.itemId,
+            });
       if (!result.ok) throw new Error(result.error || "Send failed");
       await db.update(emailOutbox).set({ status: "sent", sentAt: new Date(), error: null }).where(eq(emailOutbox.id, mail.id));
       sent += 1;
@@ -362,7 +490,7 @@ export async function sendPendingEmails(batchSize = 25) {
       failed += 1;
     }
   }
-  return { configured: true, sent, failed, message: `Sent ${sent} alert email${sent === 1 ? "" : "s"}${failed ? `, ${failed} failed` : ""}.` };
+  return { configured: true, sent, failed, message: `Sent ${sent} email${sent === 1 ? "" : "s"}${failed ? `, ${failed} failed` : ""}.` };
 }
 
 export async function clearEmailOutbox() {

@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CATEGORY_LABELS, MabukuColors, type CatalogCategory, type CatalogItem } from "@/constants/mabuku";
 import { coverUrl } from "@/lib/mabuku-api";
@@ -10,8 +11,9 @@ const HERO_ART = require("../assets/images/reading-together.webp");
 const COMMUNITY_ART = require("../assets/images/learning-community.webp");
 
 export function Screen({ children, scroll = true }: { children: ReactNode; scroll?: boolean }) {
+  const insets = useSafeAreaInsets();
   const content = scroll ? <View style={styles.screenContent}>{children}</View> : children;
-  return <View style={styles.screen}>{content}</View>;
+  return <View style={[styles.screen, { paddingTop: insets.top }]}>{content}</View>;
 }
 
 export function LogoLockup({ compact = false }: { compact?: boolean }) {

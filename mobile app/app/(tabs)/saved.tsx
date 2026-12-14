@@ -13,7 +13,7 @@ import { formatBytes, getOfflineEntries } from "@/lib/offline-library";
 export default function SavedScreen() {
   const native = Platform.OS !== "web";
   const queryClient = useQueryClient();
-  const catalogQuery = useQuery({ queryKey: ["mabuku-catalog"], queryFn: getCatalog, staleTime: 1000 * 60 * 30, enabled: !native });
+  const catalogQuery = useQuery({ queryKey: ["mabuku-catalog"], queryFn: getCatalog, staleTime: 1000 * 60 * 30, retry: 1, retryDelay: 800, enabled: !native });
   const savedQuery = useQuery({ queryKey: ["mabuku-saved-keys"], queryFn: getSavedKeys, staleTime: 1000 * 30, enabled: !native });
   const offlineQuery = useQuery({ queryKey: ["mabuku-offline"], queryFn: getOfflineEntries, enabled: native });
   const [savedKeys, setSavedKeys] = useState<string[] | null>(null);

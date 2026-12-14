@@ -13,7 +13,7 @@ export default function BookDetailScreen() {
   const { key } = useLocalSearchParams<{ key: string }>();
   const parsed = parseItemKey((key ?? "").replace("-", ":"));
   const itemKey = parsed ? keyFor(parsed.itemType, parsed.id) : "";
-  const catalogQuery = useQuery({ queryKey: ["mabuku-catalog"], queryFn: getCatalog, staleTime: 1000 * 60 * 30 });
+  const catalogQuery = useQuery({ queryKey: ["mabuku-catalog"], queryFn: getCatalog, staleTime: 1000 * 60 * 30, retry: 1, retryDelay: 800 });
   const savedQuery = useQuery({ queryKey: ["mabuku-saved-keys"], queryFn: getSavedKeys, staleTime: 1000 * 30 });
   const offlineQuery = useQuery({ queryKey: ["mabuku-offline"], queryFn: getOfflineItems, enabled: Platform.OS !== "web" });
   const item =

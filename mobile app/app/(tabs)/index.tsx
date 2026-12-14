@@ -8,7 +8,7 @@ import { AvatarStrip, Heading, LogoLockup, MiniResourceRow, ReadingIllustration,
 import { getCatalog } from "@/lib/mabuku-api";
 
 export default function HomeScreen() {
-  const catalogQuery = useQuery({ queryKey: ["mabuku-catalog"], queryFn: getCatalog, staleTime: 1000 * 60 * 30 });
+  const catalogQuery = useQuery({ queryKey: ["mabuku-catalog"], queryFn: getCatalog, staleTime: 1000 * 60 * 30, retry: 1, retryDelay: 800 });
   const catalog = catalogQuery.data ?? [];
   const featured = catalog.slice(0, 5);
   const subjectCounts = catalog.reduce<Record<string, number>>((acc, item) => { acc[item.subject] = (acc[item.subject] ?? 0) + 1; return acc; }, {});

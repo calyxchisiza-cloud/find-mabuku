@@ -11,7 +11,7 @@ import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_
 import { approveStagingRecord, createEducationalResource, createPaper, createResourceSubmission, createSubmission, deletePaperRecord, deleteResourceRecord, deleteSavedAiWork, getAdminAnalytics, getPaperSubmission, getPublishedItemFile, getResourceSubmission, getStagingRecord, getUserById, getUserDashboard, incrementItemCounter, listAllPapers, listAllResources, listBackups, listMyUploads, listPublishedPapers, listPublishedResources, listResourceSubmissions, listSavedAiWork, listSavedItemKeys, listSavedLibrary, listStaging, listSubmissions, listUsersWithStats, moderateResourceSubmission, moderateSubmission, recordAiRun, recordLibraryEvent, rejectStagingRecord, saveAiWorkToLibrary, saveReadingProgress, setPaperStatus, setResourceStatus, setUserAdsDisabled, setUserDisabled, setUserRole, stagingCounts, toggleSavedItem, updatePaperRecord, updateResourceRecord, updateUserProfile } from "./db.js";
 import { storageGetSignedUrl, storagePutPrivate, storagePutPublic } from "./storage.js";
 import { adminListAllListings, adminMoneyOverview, adminRemoveListing, approveWithdrawal, checkPayment, createListing, getListingDetail, getSellerProfile, getSubscriptionStatus, getWalletSummary, listMyListings, listMyWithdrawals, listPublicListings, listWalletTransactions, purchaseListing, rejectWithdrawal, requestWithdrawal, saveSellerProfile, setListingStatus, startSubscription, startWalletTopup } from "./marketplace.js";
-import { adsMode, clearEmailOutbox, getAdsDecision, getDownloadPolicy, getEmailStatus, getNewsSubscriptionForUser, getPlanPrices, listEmailOutbox, listNewsSubscriptions, queueItemAlertById, removeNewsSubscription, saveNewsSubscription, sendPendingEmails, setAdsMode, setDownloadPolicy, setPlanPrices, unsubscribeNews } from "./settings.js";
+import { adsMode, clearEmailOutbox, getAdsDecision, getDownloadPolicy, getEmailStatus, getNewsSubscriptionForUser, getPlanPrices, listEmailOutbox, listNewsSubscriptions, queueAdminEmail, queueItemAlertById, removeNewsSubscription, saveNewsSubscription, sendPendingEmails, setAdsMode, setDownloadPolicy, setPlanPrices, unsubscribeNews } from "./settings.js";
 import { createDiscountCode, listDiscountCodes, listRecentRedemptions, quoteDiscount, removeDiscountCode, setDiscountActive, updateDiscountCode } from "./discounts.js";
 import { DEVELOPER_EVENTS, createDeveloperKey, createWebhook, dispatchCatalogEvent, getDeveloperOverview, listDevelopersForAdmin, listRecentDeliveries, removeWebhook, revokeDeveloperKey, saveDeveloperAccount, setDeveloperStatus, updateWebhook } from "./developers.js";
 import { createUserAccount, deleteUserAccount } from "./adminUsers.js";
@@ -696,6 +696,23 @@ export const appRouter = router({
       outbox: adminProcedure.input(z.object({ limit: z.number().int().min(1).max(300).default(100) }).optional()).query(({ input }) => listEmailOutbox(input?.limit ?? 100)),
       send: adminProcedure.mutation(() => sendPendingEmails()),
       clear: adminProcedure.mutation(() => clearEmailOutbox()),
+      compose: adminProcedure.input(z.object({
+        subject: z.string().min(3).max(250),
+        body: z.string().min(3).max(20_000),
+        kind: z.enum(["admin", "promo"]).default("admin"),
+        audience: z.enum(["all", "plus", "specific"]).default("all"),
+        emails: z.array(z.string().email().max(320)).max(500).default([]),
+        userIds: z.array(z.number().int().positive()).max(500).default([]),
+      })).mutation(async ({ input }) => {
+        if (input.audience === "specific" && input.emails.length === 0 && input.userIds.length === 0) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Add at least one email address or user id for a specific send." });
+        }
+        try {
+          return await queueAdminEmail(input);
+        } catch (error) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "Could not queue the email." });
+        }
+      }),
       test: adminProcedure.mutation(async ({ ctx }) => {
         if (!ctx.user.email) throw new TRPCError({ code: "BAD_REQUEST", message: "Your admin account has no email address." });
         const result = await sendTestEmail(ctx.user.email);

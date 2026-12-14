@@ -25,6 +25,7 @@ export type OfflineEntry = {
   fileName: string;
   bytes: number;
   savedAt: string;
+  mimeType?: string;
 };
 
 export function offlineSupported(): boolean {
@@ -89,7 +90,7 @@ function isOfflineEntry(value: unknown): value is OfflineEntry {
     typeof entry.key === "string" &&
     typeof entry.title === "string" &&
     typeof entry.fileName === "string" &&
-    /^[A-Za-z0-9_-]+\.pdf$/.test(entry.fileName) &&
+    /^[A-Za-z0-9_-]+\.(pdf|docx|doc)$/.test(entry.fileName) &&
     typeof entry.savedAt === "string" &&
     typeof entry.bytes === "number" &&
     !!entry.item &&
@@ -97,6 +98,20 @@ function isOfflineEntry(value: unknown): value is OfflineEntry {
     entry.item.key === entry.key &&
     typeof entry.item.title === "string"
   );
+}
+
+/** Determine file extension from a Content-Type header value. Defaults to "pdf". */
+function extFromContentType(contentType: string): "pdf" | "docx" | "doc" {
+  const ct = contentType.toLowerCase();
+  if (ct.includes("pdf")) return "pdf";
+  if (ct.includes("wordprocessingml") || ct.includes("openxmlformats")) return "docx";
+  if (ct.includes("msword")) return "doc";
+  return "pdf";
+}
+
+/** Returns true if the entry's file should be rendered by PDF.js (i.e. it's a PDF). */
+export function entryIsPdf(entry: OfflineEntry): boolean {
+  return entry.fileName.endsWith(".pdf");
 }
 
 async function readIndex(): Promise<Record<string, OfflineEntry>> {
@@ -211,11 +226,17 @@ let viewerPromise: Promise<string> | null = null;
 
 // The viewer is shared by every saved book; the book's file name rides in the
 // URL hash. Legacy per-book HTML (one giant file per book) is removed here.
+// For non-PDF files (DOCX, DOC) the raw file:// URI is returned so the caller
+// can open the document with a system viewer instead of PDF.js.
 export async function ensureOfflineViewer(entry: OfflineEntry): Promise<string | null> {
   try {
-    if (Platform.OS !== "android") return offlinePdfUri(entry);
-    const pdfUri = await offlinePdfUri(entry);
-    if (!pdfUri) return null;
+    const localUri = await offlinePdfUri(entry);
+    if (!localUri) return null;
+
+    // Non-PDF: return raw URI — the reader opens these with a native/system viewer
+    if (!entryIsPdf(entry)) return localUri;
+
+    if (Platform.OS !== "android") return localUri;
     void removePath(fileUri(htmlFileName(entry.item)));
     if (!viewerPromise) {
       viewerPromise = ensureViewerFile().catch((error) => {
@@ -276,9 +297,27 @@ export async function saveOffline(
     await removePath(pdfUri);
     throw new Error("The download did not complete. Check your connection and try again.");
   }
-  const info = await pathExists(pdfUri);
+
+  // Detect actual file type from Content-Type response header so DOCX/DOC files
+  // are saved with the right extension instead of always ".pdf".
+  const contentType =
+    result?.headers?.["content-type"] ??
+    result?.headers?.["Content-Type"] ??
+    (result as unknown as { mimeType?: string })?.mimeType ??
+    "";
+  const ext = extFromContentType(contentType);
+  const finalFileName = `${item.itemType}-${item.id}.${ext}`;
+  const finalUri = fileUri(finalFileName);
+
+  // Rename if the extension differs from the initial ".pdf" placeholder name
+  if (finalUri !== pdfUri) {
+    await removePath(finalUri); // clear any stale copy
+    await FileSystem.moveAsync({ from: pdfUri, to: finalUri });
+  }
+
+  const info = await pathExists(finalUri);
   if (!info.exists || info.size <= 10240) {
-    await removePath(pdfUri);
+    await removePath(finalUri);
     throw new Error("The downloaded file was empty. Check your connection and try again.");
   }
 
@@ -286,12 +325,14 @@ export async function saveOffline(
     key: item.key,
     title: item.title,
     item,
-    fileName: pdfFileName(item),
+    fileName: finalFileName,
     bytes: info.size,
     savedAt: new Date().toISOString(),
+    mimeType: contentType || undefined,
   };
 
-  if (Platform.OS === "android") {
+  // Pre-build the PDF.js viewer only for PDF files (not needed for DOCX/DOC)
+  if (Platform.OS === "android" && ext === "pdf") {
     try {
       await ensureViewerFile();
     } catch {

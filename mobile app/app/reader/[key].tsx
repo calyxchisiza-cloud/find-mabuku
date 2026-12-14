@@ -6,10 +6,12 @@ import { ActivityIndicator, Alert, Linking, Platform, Pressable, Text, View } fr
 import { WebView } from "react-native-webview";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
+import * as FileSystem from "expo-file-system/legacy";
+
 import { MabukuColors, MABUKU_BASE_URL } from "@/constants/mabuku";
 import { CoverArt, Screen, styles } from "@/components/mabuku";
 import { getCatalog, parseItemKey, readerUrl, resolveDocumentUrl, keyFor, toggleSaved } from "@/lib/mabuku-api";
-import { ensureOfflineViewer, ensurePdfjsVendor, getOfflineEntries } from "@/lib/offline-library";
+import { ensureOfflineViewer, ensurePdfjsVendor, getOfflineEntries, entryIsPdf, type OfflineEntry } from "@/lib/offline-library";
 import { buildPdfViewerHtml } from "@/lib/pdf-viewer-html";
 
 function LoadingState({ label = "Loading document…" }: { label?: string }) {
@@ -25,7 +27,7 @@ export default function ReaderScreen() {
   const { key } = useLocalSearchParams<{ key: string }>();
   const parsed = parseItemKey((key ?? "").replace("-", ":"));
   const itemKey = parsed ? keyFor(parsed.itemType, parsed.id) : "";
-  const catalogQuery = useQuery({ queryKey: ["mabuku-catalog"], queryFn: getCatalog, staleTime: 1000 * 60 * 30 });
+  const catalogQuery = useQuery({ queryKey: ["mabuku-catalog"], queryFn: getCatalog, staleTime: 1000 * 60 * 30, retry: 1, retryDelay: 800 });
   const offlineQuery = useQuery({ queryKey: ["mabuku-offline"], queryFn: getOfflineEntries, enabled: Platform.OS !== "web" });
   const offlineEntry = offlineQuery.data?.find((entry) => entry.key === itemKey) ?? null;
   const item =
@@ -162,6 +164,27 @@ export default function ReaderScreen() {
     if (await Linking.canOpenURL(target)) await Linking.openURL(target);
   }
 
+  /** Open a non-PDF offline file (DOCX/DOC) using the device's native document viewer. */
+  async function openOfflineDocumentNatively(entry: OfflineEntry, fileLocalUri: string) {
+    try {
+      let openUri = fileLocalUri;
+      if (Platform.OS === "android") {
+        // Android 7+ blocks file:// URIs for external apps; convert to content://
+        openUri = await (FileSystem as unknown as { getContentUriAsync: (uri: string) => Promise<string> }).getContentUriAsync(fileLocalUri);
+      }
+      if (await Linking.canOpenURL(openUri)) {
+        await Linking.openURL(openUri);
+      } else {
+        Alert.alert(
+          "No app found",
+          "Install a Word or document viewer app (e.g. Microsoft Word, WPS Office) to open this file.",
+        );
+      }
+    } catch {
+      Alert.alert("Could not open file", "No app is installed that can open this document type. Try installing a Word viewer.");
+    }
+  }
+
   function retry() {
     setEmbedFailed(false);
     setReloadNonce((n) => n + 1);
@@ -200,6 +223,29 @@ export default function ReaderScreen() {
     if (offlineEntry) {
       if (preparingOffline) return <LoadingState label="Opening your saved copy…" />;
       if (!offlineUri) return <LoadingState label="Preparing your saved copy…" />;
+
+      // DOCX / DOC files cannot be rendered inside the WebView — open externally
+      if (!entryIsPdf(offlineEntry)) {
+        const ext = offlineEntry.fileName.split(".").pop()?.toUpperCase() ?? "DOC";
+        return (
+          <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 16 }}>
+            <Ionicons name="document-text-outline" size={42} color={MabukuColors.muted} />
+            <Text style={[styles.headingBody, { textAlign: "center" }]}>
+              This {ext} document is saved on your device but needs an external app to view.
+            </Text>
+            <Pressable
+              onPress={() => void openOfflineDocumentNatively(offlineEntry, offlineUri)}
+              style={{ backgroundColor: MabukuColors.primary, borderRadius: 14, paddingHorizontal: 24, paddingVertical: 14 }}
+            >
+              <Text style={{ color: MabukuColors.paper, fontWeight: "900", fontSize: 15 }}>Open with system viewer</Text>
+            </Pressable>
+            <Text style={{ color: MabukuColors.muted, fontSize: 12, textAlign: "center", lineHeight: 17 }}>
+              Install Microsoft Word, WPS Office or a similar app if none is available.
+            </Text>
+          </View>
+        );
+      }
+
       return (
         <WebView
           key={`offline-${reloadNonce}`}
