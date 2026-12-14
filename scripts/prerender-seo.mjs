@@ -38,6 +38,18 @@ const pages = [
       "Why Find Mabuku exists, how it stays legal with open-licensed and permission-cleared books, and the team behind it: Calyx Chisiza and Data Factory Tech Hub.",
   },
   {
+    path: "/support",
+    title: "Support Find Mabuku — Buy the Library a Coffee",
+    description:
+      "Help keep Find Mabuku free for Malawi's learners. Give any amount with Airtel Money or TNM Mpamba through PayChangu.",
+  },
+  {
+    path: "/donate",
+    title: "Donate to Find Mabuku — Support Free Learning in Malawi",
+    description:
+      "Donate any amount to keep Find Mabuku online. Pay with Airtel Money or TNM Mpamba. Reading stays free for every learner.",
+  },
+  {
     path: "/developers",
     title: "Developers — Library API, API Explorer, SDKs & Webhooks | Find Mabuku",
     description:
@@ -196,6 +208,43 @@ const SHELLS = {
       [
         "Rights first",
         "A title is only published when it is openly licensed, in the public domain, or cleared with the rights holder. Where a paper can only be linked, the catalogue points to the original source instead of copying the file.",
+      ],
+    ],
+  },
+  "/support": {
+    eyebrow: "Support",
+    h1: "Keep the library free.",
+    lede:
+      "Reading stays free. If Find Mabuku has helped you revise, a small gift helps pay for hosting, past papers and the app — any amount you can manage with Airtel Money or TNM Mpamba.",
+    links: [
+      ["/support", "Give now"],
+      ["/library", "Browse the library"],
+      ["/about", "About Find Mabuku"],
+    ],
+    sections: [
+      [
+        "How to give",
+        "Open this page on your phone, choose an amount, pick Airtel Money or TNM Mpamba, enter your number and approve the PayChangu prompt. No account is required.",
+      ],
+      [
+        "Share this link",
+        "Send https://findmabuku.online/support to anyone who wants to contribute. The same page also lives at /donate.",
+      ],
+    ],
+  },
+  "/donate": {
+    eyebrow: "Donate",
+    h1: "Support Find Mabuku.",
+    lede:
+      "Donate any amount to keep Malawi's free learning library online. Pay with Airtel Money or TNM Mpamba — this is a gift, not a subscription.",
+    links: [
+      ["/support", "Open the support form"],
+      ["/library", "Browse the library"],
+    ],
+    sections: [
+      [
+        "What your gift pays for",
+        "Hosting, storage for past papers and books, and keeping the website and app available to learners across Malawi.",
       ],
     ],
   },

@@ -37,9 +37,20 @@ function ShopRedirect() {
   return null;
 }
 
+function NormalizeTrailingSlash() {
+  const [location, setLocation] = useLocation();
+  useEffect(() => {
+    if (location.length > 1 && location.endsWith("/")) {
+      setLocation(location.replace(/\/+$/, "") || "/", { replace: true });
+    }
+  }, [location, setLocation]);
+  return null;
+}
+
 function Router() {
   return (
     <Suspense fallback={<div className="flex min-h-[60vh] items-center justify-center bg-paper text-muted"><Loader2 className="animate-spin" /></div>}>
+      <NormalizeTrailingSlash />
       <Switch>
         <Route path="/" component={Home} />
         <Route path="/library" component={LibraryPage} />
