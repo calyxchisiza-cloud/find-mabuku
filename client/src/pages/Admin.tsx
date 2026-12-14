@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Ban, Banknote, Bell, BookOpen, Check, Code2, DatabaseBackup, Download, Eye, ExternalLink, FileText, HardDrive, Inbox, LayoutDashboard, Loader2, LogIn, Mail, MonitorSmartphone, Pencil, RefreshCw, Send, Settings, ShieldCheck, Star, Store, TicketPercent, Trash2, Upload, UserCheck, UserPlus, Users, Wallet, X } from "lucide-react";
+import { ArrowLeft, Ban, Banknote, Bell, BookOpen, Check, Code2, Coffee, DatabaseBackup, Download, Eye, ExternalLink, FileText, HardDrive, Inbox, LayoutDashboard, Loader2, LogIn, Mail, MonitorSmartphone, Pencil, RefreshCw, Send, Settings, ShieldCheck, Star, Store, TicketPercent, Trash2, Upload, UserCheck, UserPlus, Users, Wallet, X } from "lucide-react";
 import { toast } from "sonner";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -125,7 +125,15 @@ function moneyBadge(status: string) {
 const paymentPurposeLabels: Record<string, string> = {
   wallet_topup: "Wallet deposit",
   subscription: "Subscription",
+  support: "Support gift",
 };
+
+function paymentActorName(item: { name?: string | null; note?: string | null; phone?: string | null; purpose?: string }) {
+  if (item.name && item.name.trim()) return item.name;
+  if (item.purpose === "support" && item.note?.includes("@")) return item.note.trim();
+  if (item.purpose === "support" && item.phone) return item.phone;
+  return "Guest";
+}
 
 function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -612,7 +620,11 @@ export default function Admin() {
                 <div className="app-kpi"><span className="app-kpi-icon"><Inbox size={18} /></span><div><p className="app-kpi-value">{pendingReviews}</p><p className="app-kpi-label">Awaiting review</p><p className="app-kpi-hint">{analytics.data.submissions.papersTotal + analytics.data.submissions.booksTotal} submissions all time</p></div></div>
               </div>
 
-              <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+                <button type="button" onClick={() => setTab("money")} className="app-panel flex items-center justify-between gap-3 text-left transition hover:border-green/50">
+                  <div><p className="text-[10px] font-bold uppercase tracking-wider text-muted">Support gifts</p><p className="mt-1 font-display text-xl font-semibold text-ink">{money.data ? mwk(money.data.support?.totalMwk ?? 0) : "—"}</p><p className="text-xs text-muted">{money.data?.support?.count ?? 0} received · {money.data?.support?.pendingCount ?? 0} pending</p></div>
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-green/10 text-green"><Coffee size={18} /></span>
+                </button>
                 <button type="button" onClick={() => setTab("money")} className="app-panel flex items-center justify-between gap-3 text-left transition hover:border-green/50">
                   <div><p className="text-[10px] font-bold uppercase tracking-wider text-muted">Book sales</p><p className="mt-1 font-display text-xl font-semibold text-ink">{money.data ? mwk(money.data.marketplace.grossMwk) : "—"}</p><p className="text-xs text-muted">{money.data?.marketplace.orderCount ?? 0} purchases</p></div>
                   <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-green/10 text-green"><Store size={18} /></span>
@@ -892,6 +904,7 @@ export default function Admin() {
           {money.isLoading ? <div className="flex h-64 items-center justify-center text-muted"><Loader2 className="animate-spin" /></div> : money.data && (
             <>
               <div className="app-kpi-grid">
+                <div className="app-kpi"><span className="app-kpi-icon"><Coffee size={18} /></span><div><p className="app-kpi-value">{mwk(money.data.support?.totalMwk ?? 0)}</p><p className="app-kpi-label">Support gifts</p><p className="app-kpi-hint">{money.data.support?.count ?? 0} received · {money.data.support?.pendingCount ?? 0} pending ({mwk(money.data.support?.pendingMwk ?? 0)})</p></div></div>
                 <div className="app-kpi"><span className="app-kpi-icon"><Store size={18} /></span><div><p className="app-kpi-value">{mwk(money.data.marketplace.grossMwk)}</p><p className="app-kpi-label">Book sales</p><p className="app-kpi-hint">{money.data.marketplace.orderCount} purchases</p></div></div>
                 <div className="app-kpi"><span className="app-kpi-icon"><Banknote size={18} /></span><div><p className="app-kpi-value">{mwk(money.data.marketplace.commissionMwk)}</p><p className="app-kpi-label">Commission earned</p><p className="app-kpi-hint">{mwk(money.data.marketplace.sellerNetMwk)} paid to sellers</p></div></div>
                 <div className="app-kpi"><span className="app-kpi-icon"><Wallet size={18} /></span><div><p className="app-kpi-value">{mwk(money.data.subscriptions.revenueMwk)}</p><p className="app-kpi-label">Subscriptions</p><p className="app-kpi-hint">{money.data.subscriptions.active} active · {money.data.subscriptions.count} paid</p></div></div>
@@ -936,11 +949,11 @@ export default function Admin() {
 
               <div className="mt-4 grid gap-4 xl:grid-cols-2">
                 <section className="app-panel">
-                  <p className="app-panel-title">Recent deposits & subscriptions</p>
+                  <p className="app-panel-title">Recent support, deposits & subscriptions</p>
                   <div className="mt-3 divide-y divide-border">
                     {money.data.recentPayments.map((item) => (
                       <div key={item.id} className="flex items-center justify-between gap-3 py-2.5">
-                        <div className="min-w-0"><p className="truncate text-sm font-semibold text-ink">{item.name ?? "Learner"}</p><p className="text-xs text-muted">{paymentPurposeLabels[item.purpose] ?? item.purpose} · {formatDate(item.createdAt)}</p></div>
+                        <div className="min-w-0"><p className="truncate text-sm font-semibold text-ink">{paymentActorName(item)}</p><p className="text-xs text-muted">{paymentPurposeLabels[item.purpose] ?? item.purpose} · {formatDate(item.createdAt)}</p></div>
                         <div className="shrink-0 text-right"><p className="text-sm font-semibold text-ink">{mwk(item.amountMwk)}</p>{moneyBadge(item.status)}</div>
                       </div>
                     ))}

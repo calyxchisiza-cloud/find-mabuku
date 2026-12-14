@@ -833,8 +833,32 @@ export async function rejectWithdrawal(withdrawalId: number, adminId: number, no
   return { status: "rejected" as const };
 }
 
+/** Ask PayChangu again for recent pending support gifts so approved prompts
+ * show up as success in the admin totals instead of sitting on "pending". */
+async function reconcilePendingSupportPayments() {
+  const db = dbOrThrow(await getDb());
+  const pending = await db
+    .select({ chargeId: payments.chargeId })
+    .from(payments)
+    .where(and(eq(payments.purpose, "support"), eq(payments.status, "pending")))
+    .orderBy(desc(payments.createdAt))
+    .limit(20);
+  await Promise.allSettled(
+    pending.map(async (row) => {
+      try {
+        const state = await verifyMobileMoneyCharge(row.chargeId);
+        if (state.state !== "pending") await settlePayment(row.chargeId, state);
+      } catch {
+        // Leave the row pending; the next refresh will try again.
+      }
+    }),
+  );
+}
+
 export async function adminMoneyOverview() {
   const db = dbOrThrow(await getDb());
+  await reconcilePendingSupportPayments();
+
   const [sales] = await db
     .select({
       gross: sql<number>`coalesce(sum(${orders.amountMwk}), 0)`,
@@ -852,6 +876,14 @@ export async function adminMoneyOverview() {
     .select({ total: sql<number>`coalesce(sum(${payments.amountMwk}), 0)`, count: sql<number>`count(*)` })
     .from(payments)
     .where(and(eq(payments.purpose, "wallet_topup"), eq(payments.status, "success")));
+  const [supportSuccess] = await db
+    .select({ total: sql<number>`coalesce(sum(${payments.amountMwk}), 0)`, count: sql<number>`count(*)` })
+    .from(payments)
+    .where(and(eq(payments.purpose, "support"), eq(payments.status, "success")));
+  const [supportPending] = await db
+    .select({ total: sql<number>`coalesce(sum(${payments.amountMwk}), 0)`, count: sql<number>`count(*)` })
+    .from(payments)
+    .where(and(eq(payments.purpose, "support"), eq(payments.status, "pending")));
   const [paidOut] = await db
     .select({ total: sql<number>`coalesce(sum(${withdrawals.amountMwk}), 0)`, count: sql<number>`count(*)` })
     .from(withdrawals)
@@ -891,11 +923,20 @@ export async function adminMoneyOverview() {
     .orderBy(desc(orders.createdAt))
     .limit(20);
   const recentPayments = await db
-    .select({ id: payments.id, purpose: payments.purpose, amountMwk: payments.amountMwk, status: payments.status, createdAt: payments.createdAt, name: users.name })
+    .select({
+      id: payments.id,
+      purpose: payments.purpose,
+      amountMwk: payments.amountMwk,
+      status: payments.status,
+      createdAt: payments.createdAt,
+      name: users.name,
+      note: payments.note,
+      phone: payments.phone,
+    })
     .from(payments)
     .leftJoin(users, eq(users.id, payments.userId))
     .orderBy(desc(payments.createdAt))
-    .limit(20);
+    .limit(30);
   const recentWithdrawals = await db
     .select({ id: withdrawals.id, amountMwk: withdrawals.amountMwk, status: withdrawals.status, phone: withdrawals.phone, operator: withdrawals.operatorRef, createdAt: withdrawals.createdAt, name: users.name })
     .from(withdrawals)
@@ -913,6 +954,12 @@ export async function adminMoneyOverview() {
     subscriptions: { revenueMwk: Number(subs?.total ?? 0), count: Number(subs?.count ?? 0), active: Number(activeSubs?.count ?? 0), discountsMwk: Number(discountsGiven?.total ?? 0) },
     subscriptionPlans: subscriptionPlans.map((row) => ({ plan: row.plan ?? "plus", revenueMwk: Number(row.total), count: Number(row.count) })),
     topups: { totalMwk: Number(topups?.total ?? 0), count: Number(topups?.count ?? 0) },
+    support: {
+      totalMwk: Number(supportSuccess?.total ?? 0),
+      count: Number(supportSuccess?.count ?? 0),
+      pendingMwk: Number(supportPending?.total ?? 0),
+      pendingCount: Number(supportPending?.count ?? 0),
+    },
     withdrawals: { paidMwk: Number(paidOut?.total ?? 0), paidCount: Number(paidOut?.count ?? 0), pendingMwk: Number(pendingOut?.total ?? 0), pendingCount: Number(pendingOut?.count ?? 0) },
     walletLiability: { totalMwk: Number(liability?.total ?? 0), accounts: Number(liability?.count ?? 0) },
     recentOrders,
