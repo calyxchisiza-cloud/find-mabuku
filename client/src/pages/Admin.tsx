@@ -953,7 +953,13 @@ export default function Admin() {
                   <div className="mt-3 divide-y divide-border">
                     {money.data.recentPayments.map((item) => (
                       <div key={item.id} className="flex items-center justify-between gap-3 py-2.5">
-                        <div className="min-w-0"><p className="truncate text-sm font-semibold text-ink">{paymentActorName(item)}</p><p className="text-xs text-muted">{paymentPurposeLabels[item.purpose] ?? item.purpose} · {formatDate(item.createdAt)}</p></div>
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-ink">{paymentActorName(item)}</p>
+                          <p className="text-xs text-muted">{paymentPurposeLabels[item.purpose] ?? item.purpose} · {formatDate(item.createdAt)}</p>
+                          {item.status === "failed" && item.failureReason ? (
+                            <p className="mt-0.5 text-[11px] font-medium text-red-600">{item.failureReason === "[object Object]" ? "PayChangu rejected the phone number format (fixed now — retry with 099… or 088…)." : item.failureReason}</p>
+                          ) : null}
+                        </div>
                         <div className="shrink-0 text-right"><p className="text-sm font-semibold text-ink">{mwk(item.amountMwk)}</p>{moneyBadge(item.status)}</div>
                       </div>
                     ))}

@@ -932,6 +932,7 @@ export async function adminMoneyOverview() {
       name: users.name,
       note: payments.note,
       phone: payments.phone,
+      failureReason: payments.failureReason,
     })
     .from(payments)
     .leftJoin(users, eq(users.id, payments.userId))
