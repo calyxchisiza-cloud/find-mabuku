@@ -34,7 +34,15 @@ export function SupportCoffee() {
       setLastStatus("pending");
       toast.success("Approve the payment prompt on your phone.");
     },
-    onError: (error) => setFormError(error.message),
+    onError: (error) => {
+      const raw = error?.message;
+      const message =
+        typeof raw === "string" && raw && raw !== "[object Object]"
+          ? raw
+          : "Support payment could not be started. Check the number and try again.";
+      setFormError(message);
+      toast.error(message);
+    },
   });
 
   const paymentStatus = trpc.support.paymentStatus.useQuery(
@@ -78,11 +86,16 @@ export function SupportCoffee() {
               className="space-y-3"
               onSubmit={(event) => {
                 event.preventDefault();
+                setFormError(null);
                 const number = validMomoPhone(momo.phone);
                 if (!number) {
                   setFormError("Enter a valid Malawi mobile number, for example 0991234567.");
                   return;
                 }
+                // Prefer local 09… form for PayChangu; strip +265 / 265 prefixes.
+                const digits = number.replace(/\D/g, "");
+                const local = digits.replace(/^265/, "").replace(/^0+/, "");
+                const phone = local.length === 9 ? `0${local}` : number;
                 const value = Math.round(Number(amount));
                 if (!Number.isFinite(value) || value < 200) {
                   setFormError("Enter at least MK 200.");
@@ -91,7 +104,7 @@ export function SupportCoffee() {
                 start.mutate({
                   amountMwk: value,
                   operator: momo.operator,
-                  phone: number,
+                  phone,
                   email: email.trim() || undefined,
                 });
               }}

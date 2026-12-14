@@ -43,18 +43,30 @@ async function paychanguRequest(path: string, init: RequestInit) {
     body = null;
   }
   if (!response.ok) {
+    const raw = body?.message ?? body?.error ?? body?.data ?? null;
     const message =
-      body?.message || body?.error || `PayChangu returned ${response.status}. Please try again.`;
-    throw new Error(message);
+      typeof raw === "string"
+        ? raw
+        : raw && typeof raw === "object"
+          ? JSON.stringify(raw)
+          : `PayChangu returned ${response.status}. Please try again.`;
+    throw new Error(message.slice(0, 400));
   }
   return body;
 }
 
+/** Returns the 9-digit local Malawi mobile (e.g. 991234567). PayChangu's
+ * mobile-money initialize endpoint expects nine digits, not 265… */
 export function normalizePhone(raw: string) {
   const digits = raw.replace(/[^\d]/g, "").replace(/^265/, "");
   const local = digits.replace(/^0+/, "");
   if (!/^[89]\d{8}$/.test(local)) throw new Error("Enter a valid Malawi mobile number, for example 0991234567.");
-  return `265${local}`;
+  return local;
+}
+
+/** Legacy 265… form kept for display / receipts if needed. */
+export function normalizePhoneInternational(raw: string) {
+  return `265${normalizePhone(raw)}`;
 }
 
 export type ChargeStatus = "pending" | "success" | "failed";
