@@ -1,11 +1,15 @@
 import { Ionicons } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
+import { useEffect, useState } from "react";
 import { ActivityIndicator, Linking, Pressable, ScrollView, Text, View } from "react-native";
 
 import { MabukuColors } from "@/constants/mabuku";
 import { LogoLockup, Screen, styles } from "@/components/mabuku";
+import { setPromoEnabled } from "@/components/PromoNudges";
 import { useAuth } from "@/hooks/use-auth";
+import { PROMO_CHOICE_KEY } from "@/lib/promo-messages";
 import { getAccountSummary, webAccountUrl } from "@/lib/mabuku-api";
 
 function formatMwk(amount: number) {
@@ -14,6 +18,7 @@ function formatMwk(amount: number) {
 
 export default function ProfileScreen() {
   const { user, loading, logout } = useAuth();
+  const [tipsOn, setTipsOn] = useState(false);
   const accountQuery = useQuery({
     queryKey: ["mabuku-account"],
     queryFn: getAccountSummary,
@@ -23,6 +28,10 @@ export default function ProfileScreen() {
   });
   const subscription = accountQuery.data?.subscription;
   const wallet = accountQuery.data?.wallet;
+
+  useEffect(() => {
+    void AsyncStorage.getItem(PROMO_CHOICE_KEY).then((value) => setTipsOn(value === "on")).catch(() => undefined);
+  }, []);
 
   return (
     <Screen scroll={false}>
@@ -87,6 +96,21 @@ export default function ProfileScreen() {
           </>
         )}
 
+        <Pressable
+          onPress={() => {
+            const next = !tipsOn;
+            setTipsOn(next);
+            void setPromoEnabled(next);
+          }}
+          style={{ backgroundColor: MabukuColors.card, borderRadius: 15, borderWidth: 1, borderColor: MabukuColors.border, padding: 15, flexDirection: "row", alignItems: "center", gap: 12 }}
+        >
+          <Ionicons name={tipsOn ? "notifications" : "notifications-outline"} size={21} color={MabukuColors.primary} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.resourceTitle}>Library tips</Text>
+            <Text style={styles.resourceMeta}>{tipsOn ? "On — reminders about every six hours" : "Off — turn on for new books, Plus and support tips"}</Text>
+          </View>
+          <Text style={{ color: MabukuColors.primary, fontWeight: "800", fontSize: 12 }}>{tipsOn ? "ON" : "OFF"}</Text>
+        </Pressable>
         <Pressable onPress={() => router.push("/contribute")} style={{ backgroundColor: MabukuColors.accent, borderRadius: 15, minHeight: 54, paddingHorizontal: 18, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}><View><Text style={{ color: MabukuColors.ink, fontWeight: "900", fontSize: 11, letterSpacing: 1 }}>CONTRIBUTE</Text><Text style={{ color: MabukuColors.ink, fontFamily: "Georgia", fontSize: 18, fontWeight: "700", marginTop: 2 }}>Share a paper</Text></View><Ionicons name="arrow-forward" size={22} color={MabukuColors.ink} /></Pressable>
         <View style={{ gap: 13 }}><Text style={styles.sectionTitle}>About the library</Text><Text style={styles.headingBody}>Find Mabuku gathers rights-reviewed textbooks, revision guides, syllabi, and MANEB papers for Form 1–4 learners across Malawi. Reading stays free — a subscription adds downloads and removes ads.</Text><View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}><View style={styles.pill}><Text style={styles.pillText}>Rights-reviewed files</Text></View><View style={styles.pill}><Text style={styles.pillText}>Free to read</Text></View><View style={styles.pill}><Text style={styles.pillText}>Built for Malawi</Text></View></View></View>
       </ScrollView>

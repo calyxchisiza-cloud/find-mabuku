@@ -59,7 +59,8 @@ export function SiteFooter() {
             © {new Date().getFullYear()} Find Mabuku. Free for every learner.{" "}
             <Link href="/terms" className="underline underline-offset-4 hover:text-white/70">Terms</Link>{" "}
             <Link href="/privacy" className="underline underline-offset-4 hover:text-white/70">Privacy</Link>{" "}
-            <button type="button" onClick={() => window.dispatchEvent(new Event("mabuku:cookie-settings"))} className="underline underline-offset-4 hover:text-white/70">Cookies</button>
+            <button type="button" onClick={() => window.dispatchEvent(new Event("mabuku:cookie-settings"))} className="underline underline-offset-4 hover:text-white/70">Cookies</button>{" "}
+            <button type="button" onClick={() => window.dispatchEvent(new Event("mabuku:promo-settings"))} className="underline underline-offset-4 hover:text-white/70">Notifications</button>
           </p>
           <p className="inline-flex items-center gap-2"><Mail size={13} /> Study smart · keep going</p>
         </div>

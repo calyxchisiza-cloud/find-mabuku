@@ -11,6 +11,7 @@ import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
 import LibraryPage from "./pages/Library";
 import { CookieConsent } from "./components/site/CookieConsent";
+import { PromoNudges } from "./components/site/PromoNudges";
 import { AdMomentHost } from "./components/site/AdMoment";
 
 // Only the landing page and the library ship in the first bundle; the rest
@@ -95,6 +96,7 @@ function App() {
           <Toaster />
           <Router />
           <CookieConsent />
+          <PromoNudges />
           <AdMomentHost />
         </TooltipProvider>
       </ThemeProvider>
