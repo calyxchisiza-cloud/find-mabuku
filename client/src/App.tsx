@@ -22,6 +22,7 @@ const DevelopersPage = lazy(() => import("./pages/Developers"));
 const PrivacyPage = lazy(() => import("./pages/Privacy"));
 const TermsPage = lazy(() => import("./pages/Terms"));
 const AboutPage = lazy(() => import("./pages/About"));
+const SupportPage = lazy(() => import("./pages/Support"));
 const SignInPage = lazy(() => import("./pages/SignIn"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Admin = lazy(() => import("./pages/Admin"));
@@ -50,6 +51,8 @@ function Router() {
         <Route path="/privacy" component={PrivacyPage} />
         <Route path="/terms" component={TermsPage} />
         <Route path="/about" component={AboutPage} />
+        <Route path="/support" component={SupportPage} />
+        <Route path="/donate" component={SupportPage} />
         <Route path="/shop" component={ShopRedirect} />
         <Route path="/signin" component={SignInPage} />
         <Route path="/account" component={Account} />

@@ -34,6 +34,7 @@ export function SiteFooter() {
               <a href="/jce-past-papers" className="footer-link">JCE past papers</a>
               <a href="/maneb-past-papers" className="footer-link">MANEB past papers</a>
               <Link href="/about" className="footer-link">About Find Mabuku</Link>
+              <Link href="/support" className="footer-link">Support / donate</Link>
               <Link href="/ai-lab" className="footer-link">AI study lab</Link>
               <Link href="/how-it-works" className="footer-link">How it works</Link>
               <Link href="/developers" className="footer-link">Developers &amp; API</Link>
@@ -47,6 +48,7 @@ export function SiteFooter() {
             <p className="footer-heading">Contribute</p>
             <div className="mt-4 space-y-2.5">
               <Link href="/how-it-works#share" className="footer-link">Share material</Link>
+              <Link href="/support" className="footer-link">Buy us a coffee</Link>
               <Link href="/how-it-works#rights" className="footer-link">Rights & licensing</Link>
               <Link href="/how-it-works#faq" className="footer-link">Common questions</Link>
             </div>
