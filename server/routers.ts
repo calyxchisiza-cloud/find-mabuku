@@ -10,7 +10,7 @@ import { systemRouter } from "./_core/systemRouter.js";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc.js";
 import { approveStagingRecord, createEducationalResource, createPaper, createResourceSubmission, createSubmission, deletePaperRecord, deleteResourceRecord, deleteSavedAiWork, getAdminAnalytics, getPaperSubmission, getPublishedItemFile, getResourceSubmission, getStagingRecord, getUserById, getUserDashboard, incrementItemCounter, listAllPapers, listAllResources, listBackups, listMyUploads, listPublishedPapers, listPublishedResources, listResourceSubmissions, listSavedAiWork, listSavedItemKeys, listSavedLibrary, listStaging, listSubmissions, listUsersWithStats, moderateResourceSubmission, moderateSubmission, recordAiRun, recordLibraryEvent, rejectStagingRecord, saveAiWorkToLibrary, saveReadingProgress, setPaperStatus, setResourceStatus, setUserAdsDisabled, setUserDisabled, setUserRole, stagingCounts, toggleSavedItem, updatePaperRecord, updateResourceRecord, updateUserProfile } from "./db.js";
 import { storageGetSignedUrl, storagePutPrivate, storagePutPublic } from "./storage.js";
-import { adminListAllListings, adminMoneyOverview, adminRemoveListing, approveWithdrawal, checkPayment, createListing, getListingDetail, getSellerProfile, getSubscriptionStatus, getWalletSummary, listMyListings, listMyWithdrawals, listPublicListings, listWalletTransactions, purchaseListing, rejectWithdrawal, requestWithdrawal, saveSellerProfile, setListingStatus, startSubscription, startWalletTopup } from "./marketplace.js";
+import { adminListAllListings, adminMoneyOverview, adminRemoveListing, approveWithdrawal, checkPayment, checkSupportPayment, createListing, getListingDetail, getSellerProfile, getSubscriptionStatus, getWalletSummary, listMyListings, listMyWithdrawals, listPublicListings, listWalletTransactions, purchaseListing, rejectWithdrawal, requestWithdrawal, saveSellerProfile, setListingStatus, startSubscription, startSupportDonation, startWalletTopup } from "./marketplace.js";
 import { adsMode, clearEmailOutbox, getAdsDecision, getDownloadPolicy, getEmailStatus, getNewsSubscriptionForUser, getPlanPrices, listEmailOutbox, listNewsSubscriptions, queueAdminEmail, queueItemAlertById, removeNewsSubscription, saveNewsSubscription, sendPendingEmails, setAdsMode, setDownloadPolicy, setPlanPrices, unsubscribeNews } from "./settings.js";
 import { createDiscountCode, listDiscountCodes, listRecentRedemptions, quoteDiscount, removeDiscountCode, setDiscountActive, updateDiscountCode } from "./discounts.js";
 import { DEVELOPER_EVENTS, createDeveloperKey, createWebhook, dispatchCatalogEvent, getDeveloperOverview, listDevelopersForAdmin, listRecentDeliveries, removeWebhook, revokeDeveloperKey, saveDeveloperAccount, setDeveloperStatus, updateWebhook } from "./developers.js";
@@ -574,6 +574,33 @@ export const appRouter = router({
       const payment = await checkPayment(input.chargeId, ctx.user.id);
       const status = await getSubscriptionStatus(ctx.user.id);
       return { payment, subscription: status, priceMwk: status.priceMwk };
+    }),
+  }),
+
+  support: router({
+    start: publicProcedure.input(z.object({
+      amountMwk: z.number().int().min(200).max(500_000),
+      operator: momoOperatorSchema,
+      phone: mwkPhoneSchema,
+      email: z.string().email().max(320).optional().or(z.literal("")),
+    })).mutation(async ({ input, ctx }) => {
+      try {
+        return await startSupportDonation(ctx.user ?? null, {
+          amountMwk: input.amountMwk,
+          operator: input.operator,
+          phone: input.phone,
+          email: input.email || undefined,
+        });
+      } catch (error) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "Support payment could not be started." });
+      }
+    }),
+    paymentStatus: publicProcedure.input(z.object({ chargeId: z.string().min(4).max(64) })).query(async ({ input }) => {
+      try {
+        return await checkSupportPayment(input.chargeId);
+      } catch (error) {
+        throw new TRPCError({ code: "NOT_FOUND", message: error instanceof Error ? error.message : "Support payment not found." });
+      }
     }),
   }),
 

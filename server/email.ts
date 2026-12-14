@@ -439,6 +439,25 @@ export function sendAdminMessage(to: string, input: { subject: string; text: str
   });
 }
 
+export function sendSupportThanks(user: { email: string; name?: string | null }, input: { amountMwk: number; reference: string }) {
+  return sendBranded(user.email, {
+    subject: `Thank you for supporting Find Mabuku — ${formatMwk(input.amountMwk)}`,
+    preheader: "Your gift helps keep Malawi's free learning library online.",
+    eyebrow: "Thank you",
+    heading: `Thank you, ${firstName(user.name, user.email)}.`,
+    paragraphs: [
+      `Your gift of ${formatMwk(input.amountMwk)} helps keep Find Mabuku free for learners across Malawi — hosting, papers, books and the app.`,
+      "This is a thank-you only. It is not a Mabuku Plus subscription. If you also want ad-free reading and downloads, you can unlock Plus from your dashboard.",
+    ],
+    details: [
+      { label: "Amount", value: formatMwk(input.amountMwk) },
+      { label: "Reference", value: input.reference },
+      { label: "Date", value: formatDay(new Date()) },
+    ],
+    cta: { label: "Open Find Mabuku", url: SITE },
+  });
+}
+
 export function sendTestEmail(to: string) {
   return sendBranded(to, {
     subject: "Find Mabuku email is live",

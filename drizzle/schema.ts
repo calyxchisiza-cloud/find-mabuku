@@ -310,7 +310,7 @@ export const walletTransactions = mysqlTable("walletTransactions", {
 export const payments = mysqlTable("payments", {
   id: int("id").autoincrement().primaryKey(),
   userId: int("userId").notNull(),
-  purpose: mysqlEnum("purpose", ["wallet_topup", "subscription"]).notNull(),
+  purpose: mysqlEnum("purpose", ["wallet_topup", "subscription", "support"]).notNull(),
   plan: mysqlEnum("plan", ["plus", "developer"]),
   amountMwk: int("amountMwk").notNull(),
   discountCodeId: int("discountCodeId"),
@@ -319,6 +319,7 @@ export const payments = mysqlTable("payments", {
   providerRef: varchar("providerRef", { length: 64 }),
   operatorRef: varchar("operatorRef", { length: 64 }),
   phone: varchar("phone", { length: 32 }),
+  note: varchar("note", { length: 320 }),
   status: mysqlEnum("status", ["pending", "success", "failed"]).notNull().default("pending"),
   failureReason: varchar("failureReason", { length: 255 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),

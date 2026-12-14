@@ -284,6 +284,15 @@ export function SubscriptionPanel() {
   const [lastStatus, setLastStatus] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const fromUrl = new URLSearchParams(window.location.search).get("code")?.trim().toUpperCase() ?? "";
+    if (fromUrl.length >= 3) {
+      setCode(fromUrl);
+      setAppliedCode(fromUrl);
+    }
+  }, []);
+
   const quoteQuery = trpc.subscription.quote.useQuery(
     { plan, code: appliedCode },
     { enabled: appliedCode.trim().length >= 3, retry: false, refetchOnWindowFocus: false },

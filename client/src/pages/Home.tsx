@@ -14,6 +14,7 @@ import { SiteFooter } from "@/components/site/SiteFooter";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { NewsSignup } from "@/components/site/NewsSignup";
 import { RatingShowcase } from "@/components/site/RatingShowcase";
+import { SupportCoffee } from "@/components/site/SupportCoffee";
 import { trpc } from "@/lib/trpc";
 import { useSeo } from "@/lib/seo";
 
@@ -82,8 +83,8 @@ export default function Home() {
   const { user } = useAuth();
   const adFree = typeof document !== "undefined" && /(^|;\s*)fm_sub=1(;|$)/.test(document.cookie);
   const subscribeHref = user
-    ? "/dashboard?tab=money&money=plan"
-    : `/signin?returnTo=${encodeURIComponent("/dashboard?tab=money&money=plan")}`;
+    ? "/dashboard?tab=money&money=plan&code=MABUKU20"
+    : `/signin?returnTo=${encodeURIComponent("/dashboard?tab=money&money=plan&code=MABUKU20")}`;
   const { data: pricing } = trpc.subscription.plans.useQuery(undefined, { staleTime: 5 * 60_000 });
   const plusPrice = pricing?.prices.plus ?? 5_000;
   const developerPrice = pricing?.prices.developer ?? 15_000;
@@ -423,7 +424,7 @@ export default function Home() {
                   ))}
                 </ul>
                 <Button asChild className="mt-7 h-11 rounded-lg bg-white text-green hover:bg-white/90"><Link href={subscribeHref}><BadgeCheck size={16} /> Go ad-free with Plus</Link></Button>
-                <p className="mt-3 text-center text-[11px] leading-5 text-white/50">Cancel by not renewing. Selling and wallet payouts are free extras at every plan.</p>
+                <p className="mt-3 text-center text-[11px] leading-5 text-white/50">Use code <span className="font-bold text-white">MABUKU20</span> for 20% off. Cancel by not renewing.</p>
               </div>
 
               <div className="relative flex flex-col overflow-hidden rounded-3xl border border-ink/10 bg-ink p-7 text-white">
@@ -452,7 +453,9 @@ export default function Home() {
           </div>
         </section>
 
-        <div className="pt-16 sm:pt-20">
+        <SupportCoffee />
+
+        <div className="pt-8 sm:pt-12">
           <NewsSignup />
         </div>
 

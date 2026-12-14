@@ -16,6 +16,7 @@ import {
   sendPurchaseReceipt,
   sendSaleNotice,
   sendSubscriptionReceipt,
+  sendSupportThanks,
   sendTopupReceipt,
   sendWithdrawalFailed,
   sendWithdrawalRejected,
@@ -32,6 +33,8 @@ const COMMISSION_PERCENT = Number(process.env.MARKETPLACE_COMMISSION_PERCENT ?? 
 const SUBSCRIPTION_DAYS = 30;
 const MIN_TOPUP_MWK = 500;
 const MAX_TOPUP_MWK = 500_000;
+const MIN_SUPPORT_MWK = 200;
+const MAX_SUPPORT_MWK = 500_000;
 const MIN_WITHDRAWAL_MWK = 5_000;
 
 export async function subscriptionPriceMwk(plan: PlanKey = "plus") {
@@ -394,10 +397,29 @@ export async function getListingFileAccess(listingId: number, userId: number, is
   return purchased ? listing : null;
 }
 
-async function createPayment(userId: number, purpose: "wallet_topup" | "subscription", amountMwk: number, operator: OperatorKey, phone: string, plan?: PlanKey) {
+async function createPayment(
+  userId: number,
+  purpose: "wallet_topup" | "subscription" | "support",
+  amountMwk: number,
+  operator: OperatorKey,
+  phone: string,
+  plan?: PlanKey,
+  note?: string | null,
+) {
   const db = dbOrThrow(await getDb());
-  const chargeId = newChargeId(purpose === "subscription" ? (plan === "developer" ? "FMD" : "FMS") : "FMT", userId);
-  await db.insert(payments).values({ userId, purpose, plan: plan ?? null, amountMwk, chargeId, operatorRef: operator, phone, status: "pending" });
+  const prefix = purpose === "subscription" ? (plan === "developer" ? "FMD" : "FMS") : purpose === "support" ? "FMC" : "FMT";
+  const chargeId = newChargeId(prefix, userId || 1);
+  await db.insert(payments).values({
+    userId,
+    purpose,
+    plan: plan ?? null,
+    amountMwk,
+    chargeId,
+    operatorRef: operator,
+    phone,
+    note: note?.trim().slice(0, 320) || null,
+    status: "pending",
+  });
   return chargeId;
 }
 
@@ -455,9 +477,10 @@ export async function settlePayment(chargeId: string, state: ChargeState) {
 
     if (payment.purpose === "wallet_topup") {
       await creditWallet(tx, payment.userId, payment.amountMwk, "topup", `payment:${payment.id}`, "Wallet top-up");
-    } else {
+    } else if (payment.purpose === "subscription") {
       await extendSubscription(tx, payment.userId, payment.plan === "developer" ? "developer" : "plus", payment.id);
     }
+    // support donations settle as success with no wallet/subscription side effects
     return { settled: true, purpose: payment.purpose, userId: payment.userId, amountMwk: payment.amountMwk };
   });
 
@@ -468,27 +491,37 @@ export async function settlePayment(chargeId: string, state: ChargeState) {
   if (outcome.settled) {
     try {
       const [payment] = await db.select().from(payments).where(eq(payments.chargeId, chargeId)).limit(1);
-      const contact = payment ? await userContact(payment.userId) : null;
-      if (payment && contact) {
+      if (payment) {
         const operator = operatorLabel(payment.operatorRef ?? "mobile money");
-        if (payment.purpose === "wallet_topup") {
-          const [wallet] = await db.select().from(wallets).where(eq(wallets.userId, payment.userId)).limit(1);
-          await sendTopupReceipt(contact, {
-            amountMwk: payment.amountMwk,
-            balanceMwk: wallet?.balanceMwk ?? payment.amountMwk,
-            reference: chargeId,
-            operator,
-            phone: payment.phone ?? "your mobile money number",
-          });
+        if (payment.purpose === "support") {
+          const email = payment.note?.includes("@") ? payment.note.trim() : null;
+          const contact = payment.userId > 0 ? await userContact(payment.userId) : email ? { email, name: null } : null;
+          if (contact?.email) {
+            await sendSupportThanks(contact, { amountMwk: payment.amountMwk, reference: chargeId });
+          }
         } else {
-          const status = await getSubscriptionStatus(payment.userId);
-          await sendSubscriptionReceipt(contact, {
-            amountMwk: payment.amountMwk,
-            endsOn: status.currentPeriodEnd ?? new Date(Date.now() + SUBSCRIPTION_DAYS * 86_400_000),
-            operator,
-            phone: payment.phone ?? "your mobile money number",
-            reference: chargeId,
-          });
+          const contact = await userContact(payment.userId);
+          if (contact) {
+            if (payment.purpose === "wallet_topup") {
+              const [wallet] = await db.select().from(wallets).where(eq(wallets.userId, payment.userId)).limit(1);
+              await sendTopupReceipt(contact, {
+                amountMwk: payment.amountMwk,
+                balanceMwk: wallet?.balanceMwk ?? payment.amountMwk,
+                reference: chargeId,
+                operator,
+                phone: payment.phone ?? "your mobile money number",
+              });
+            } else {
+              const status = await getSubscriptionStatus(payment.userId);
+              await sendSubscriptionReceipt(contact, {
+                amountMwk: payment.amountMwk,
+                endsOn: status.currentPeriodEnd ?? new Date(Date.now() + SUBSCRIPTION_DAYS * 86_400_000),
+                operator,
+                phone: payment.phone ?? "your mobile money number",
+                reference: chargeId,
+              });
+            }
+          }
         }
       }
     } catch (error) {
@@ -497,6 +530,51 @@ export async function settlePayment(chargeId: string, state: ChargeState) {
   }
 
   return outcome;
+}
+
+export async function startSupportDonation(
+  user: { id: number; email?: string | null; name?: string | null } | null,
+  input: { amountMwk: number; operator: OperatorKey; phone: string; email?: string },
+) {
+  if (!Number.isInteger(input.amountMwk) || input.amountMwk < MIN_SUPPORT_MWK || input.amountMwk > MAX_SUPPORT_MWK) {
+    throw new Error(`Support gifts must be between MK ${MIN_SUPPORT_MWK} and MK ${MAX_SUPPORT_MWK}.`);
+  }
+  const userId = user?.id ?? 0;
+  const email = (input.email ?? user?.email ?? "").trim().toLowerCase().slice(0, 320) || null;
+  const chargeId = await createPayment(userId, "support", input.amountMwk, input.operator, input.phone, undefined, email);
+  try {
+    const state = await initiateMobileMoneyCharge({
+      chargeId,
+      amountMwk: input.amountMwk,
+      operator: input.operator,
+      phone: input.phone,
+      email: email ?? undefined,
+      name: user?.name ?? "Find Mabuku supporter",
+    });
+    await markPaymentPendingData(chargeId, state);
+    if (state.state === "success") await settlePayment(chargeId, state);
+    if (state.state === "failed") await finishFailedPayment(chargeId, state.message);
+    return { chargeId, state: state.state, message: state.message, amountMwk: input.amountMwk };
+  } catch (error) {
+    await finishFailedPayment(chargeId, error instanceof Error ? error.message : "The payment could not be started.");
+    throw error;
+  }
+}
+
+export async function checkSupportPayment(chargeId: string) {
+  const db = dbOrThrow(await getDb());
+  const [payment] = await db.select().from(payments).where(and(eq(payments.chargeId, chargeId), eq(payments.purpose, "support"))).limit(1);
+  if (!payment) throw new Error("Support payment not found.");
+  if (payment.status !== "pending") {
+    return { status: payment.status, message: payment.status === "success" ? "Thank you — your support was received." : payment.failureReason || "Payment failed.", amountMwk: payment.amountMwk };
+  }
+  const state = await verifyMobileMoneyCharge(chargeId);
+  if (state.state !== "pending") await settlePayment(chargeId, state);
+  return {
+    status: state.state === "success" ? "success" : state.state === "failed" ? "failed" : "pending",
+    message: state.message,
+    amountMwk: payment.amountMwk,
+  };
 }
 
 export async function startWalletTopup(user: { id: number; email?: string | null; name?: string | null }, input: { amountMwk: number; operator: OperatorKey; phone: string }) {
