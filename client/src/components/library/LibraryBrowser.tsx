@@ -7,7 +7,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { BookCard } from "./BookCard";
 import { ListingDialog } from "./ListingDialog";
-import { categories, formMatches, levels, levelMatches, searchHaystack, useLibraryCatalog, useMarketplaceItems, type CategoryId, type LevelId, type LibraryItem } from "./catalog";
+import { categories, formMatches, levels, levelMatches, resourceToItem, searchHaystack, useLibraryCatalog, useMarketplaceItems, type CategoryId, type LevelId, type LibraryItem } from "./catalog";
 import { faculties, programmeFaculty, programmes, type FacultyId, type ProgrammeId } from "./programmes";
 import { ShareDialog } from "./ShareDialog";
 import { readerPath } from "./useBookActions";
@@ -31,9 +31,6 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
   const [, navigate] = useLocation();
   const catalog = useLibraryCatalog();
   const marketplace = useMarketplaceItems();
-  const items = useMemo(() => [...catalog.items, ...marketplace.items], [catalog.items, marketplace.items]);
-  const isLoading = catalog.isLoading || marketplace.isLoading;
-
   const [category, setCategory] = useState<CategoryId>(initialCategory ?? "all");
   const [faculty, setFaculty] = useState<FacultyId | "all">(initialFaculty ?? (initialProgramme ? programmeFaculty(initialProgramme) : "all"));
   const [programme, setProgramme] = useState<ProgrammeId | "all">(initialProgramme ?? "all");
@@ -45,6 +42,23 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
   const [sort, setSort] = useState<(typeof sortOptions)[number]["id"]>("newest");
   const [query, setQuery] = useState(initialQuery ?? "");
   const [visible, setVisible] = useState(PAGE_SIZE);
+
+  // Premium series (Excel and Succeed / Arise) only for Plus members, and only while searching.
+  const premiumQuery = trpc.resources.premiumSearch.useQuery(
+    { q: query.trim() },
+    { enabled: Boolean(user) && query.trim().length >= 2, staleTime: 30_000, retry: false },
+  );
+  const premiumItems = useMemo(
+    () => (premiumQuery.data ?? []).map((row) => resourceToItem(row as Parameters<typeof resourceToItem>[0])),
+    [premiumQuery.data],
+  );
+  const items = useMemo(() => {
+    const base = [...catalog.items, ...marketplace.items];
+    if (!premiumItems.length) return base;
+    const seen = new Set(base.map((item) => item.key));
+    return [...base, ...premiumItems.filter((item) => !seen.has(item.key))];
+  }, [catalog.items, marketplace.items, premiumItems]);
+  const isLoading = catalog.isLoading || marketplace.isLoading;
   const [filtersOpen, setFiltersOpen] = useState(Boolean(initialFaculty || initialProgramme || initialPrice === "sale"));
   const [shareItem, setShareItem] = useState<LibraryItem | null>(null);
   const [buyListingId, setBuyListingId] = useState<number | null>(initialListingId ?? null);

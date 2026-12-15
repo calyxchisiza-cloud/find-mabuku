@@ -8,7 +8,7 @@ import { getSessionCookieOptions } from "./_core/cookies.js";
 import { assertStorageHeadroom, getStorageUsage, storageLimitBytes } from "./_core/storageUsage.js";
 import { systemRouter } from "./_core/systemRouter.js";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc.js";
-import { approveStagingRecord, createEducationalResource, createPaper, createResourceSubmission, createSubmission, deletePaperRecord, deleteResourceRecord, deleteSavedAiWork, getAdminAnalytics, getPaperSubmission, getPublishedItemFile, getResourceSubmission, getStagingRecord, getUserById, getUserDashboard, incrementItemCounter, listAllPapers, listAllResources, listBackups, listMyUploads, listPublishedPapers, listPublishedResources, listResourceSubmissions, listSavedAiWork, listSavedItemKeys, listSavedLibrary, listStaging, listSubmissions, listUsersWithStats, moderateResourceSubmission, moderateSubmission, recordAiRun, recordLibraryEvent, rejectStagingRecord, saveAiWorkToLibrary, saveReadingProgress, setPaperStatus, setResourceStatus, setUserAdsDisabled, setUserDisabled, setUserRole, stagingCounts, toggleSavedItem, updatePaperRecord, updateResourceRecord, updateUserProfile } from "./db.js";
+import { approveStagingRecord, createEducationalResource, createPaper, createResourceSubmission, createSubmission, deletePaperRecord, deleteResourceRecord, deleteSavedAiWork, getAdminAnalytics, getPaperSubmission, getPublishedItemFile, getResourceSubmission, getStagingRecord, getUserById, getUserDashboard, incrementItemCounter, listAllPapers, listAllResources, listBackups, listMyUploads, listPlusSearchResources, listPublishedPapers, listPublishedResources, listResourceSubmissions, listSavedAiWork, listSavedItemKeys, listSavedLibrary, listStaging, listSubmissions, listUsersWithStats, moderateResourceSubmission, moderateSubmission, recordAiRun, recordLibraryEvent, rejectStagingRecord, saveAiWorkToLibrary, saveReadingProgress, setPaperStatus, setResourceStatus, setUserAdsDisabled, setUserDisabled, setUserRole, stagingCounts, toggleSavedItem, updatePaperRecord, updateResourceRecord, updateUserProfile } from "./db.js";
 import { storageGetSignedUrl, storagePutPrivate, storagePutPublic } from "./storage.js";
 import { adminListAllListings, adminMoneyOverview, adminRemoveListing, approveWithdrawal, checkPayment, checkSupportPayment, createListing, getListingDetail, getSellerProfile, getSubscriptionStatus, getWalletSummary, listMyListings, listMyWithdrawals, listPublicListings, listWalletTransactions, purchaseListing, rejectWithdrawal, requestWithdrawal, saveSellerProfile, setListingStatus, startSubscription, startSupportDonation, startWalletTopup } from "./marketplace.js";
 import { adsMode, clearEmailOutbox, getAdsDecision, getDownloadPolicy, getEmailStatus, getNewsSubscriptionForUser, getPlanPrices, listEmailOutbox, listNewsSubscriptions, queueAdminEmail, queueItemAlertById, removeNewsSubscription, saveNewsSubscription, sendPendingEmails, setAdsMode, setDownloadPolicy, setPlanPrices, unsubscribeNews } from "./settings.js";
@@ -226,6 +226,14 @@ export const appRouter = router({
 
   resources: router({
     list: publicProcedure.query(async () => listPublishedResources()),
+    /** Excel and Succeed / Arise — Mabuku Plus subscribers only, and only when searching. */
+    premiumSearch: publicProcedure.input(z.object({ q: z.string().min(2).max(120) })).query(async ({ input, ctx }) => {
+      if (!ctx.user) return [];
+      if (ctx.user.role === "admin") return listPlusSearchResources(input.q);
+      const status = await getSubscriptionStatus(ctx.user.id).catch(() => null);
+      if (!status?.active) return [];
+      return listPlusSearchResources(input.q);
+    }),
   }),
 
   library: router({

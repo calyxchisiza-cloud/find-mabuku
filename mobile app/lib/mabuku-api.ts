@@ -196,6 +196,18 @@ export async function getCatalog(): Promise<CatalogItem[]> {
   );
 }
 
+/** Excel and Succeed / Arise — only for Mabuku Plus, and only when searching. */
+export async function searchPremiumCatalog(q: string): Promise<CatalogItem[]> {
+  const needle = q.trim();
+  if (needle.length < 2) return [];
+  try {
+    const rows = await trpc<any[]>("resources.premiumSearch", "GET", { q: needle });
+    return (rows ?? []).map(normalizeResource);
+  } catch {
+    return [];
+  }
+}
+
 export function coverUrl(item: Pick<CatalogItem, "itemType" | "id">) {
   return `${MABUKU_BASE_URL}/covers/${item.itemType}-${item.id}.jpg`;
 }

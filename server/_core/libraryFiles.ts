@@ -73,6 +73,30 @@ function sendBlocked(res: Response) {
   res.status(403).json({ error: BLOCKED_MESSAGE, code: "blocked" });
 }
 
+async function viewerHasPlus(req: Request, knownUser?: { id: number; role: string } | null) {
+  const user = knownUser ?? (await resolveViewer(req));
+  if (!user) return { user: null, ok: false };
+  if (user.role === "admin") return { user, ok: true };
+  const subscription = await getSubscriptionStatus(user.id).catch(() => null);
+  return { user, ok: Boolean(subscription?.active) };
+}
+
+/** Excel and Succeed / Arise stay behind Mabuku Plus even for direct file URLs. */
+async function assertPremiumCatalogAccess(
+  req: Request,
+  res: Response,
+  item: { catalogAccess?: string | null },
+) {
+  if (item.catalogAccess !== "plus_search") return true;
+  const { ok } = await viewerHasPlus(req);
+  if (ok) return true;
+  res.status(403).json({
+    error: "This book is included with Mabuku Plus. Subscribe, then search for it in the library.",
+    code: "plus_required",
+  });
+  return false;
+}
+
 async function resolveDownloadAccess(req: Request, itemType: LibraryFileItemType, id: number, resourceType?: string | null) {  const policy = await getDownloadPolicy();
   const user = await resolveViewer(req);
   let subscriber = false;
@@ -130,6 +154,7 @@ export function registerLibraryFileRoutes(app: Express) {
       res.status(404).json({ error: "This document is not available." });
       return;
     }
+    if (!(await assertPremiumCatalogAccess(req, res, item))) return;
     const { user, access, policy } = await resolveDownloadAccess(req, target.itemType, target.id, item.resourceType);
     if (await isRequestBlocked(req, user)) {
       sendBlocked(res);
@@ -168,6 +193,7 @@ export function registerLibraryFileRoutes(app: Express) {
       res.status(404).json({ error: "This document is not available." });
       return;
     }
+    if (!(await assertPremiumCatalogAccess(req, res, item))) return;
     if (item.mirrorUrl) {
       serveMirror(res, item.mirrorUrl, "public, max-age=300");
       return;
@@ -212,6 +238,7 @@ export function registerLibraryFileRoutes(app: Express) {
       res.status(404).json({ error: "This document is not available." });
       return;
     }
+    if (!(await assertPremiumCatalogAccess(req, res, item))) return;
     const { user, access, policy } = await resolveDownloadAccess(req, target.itemType, target.id, item.resourceType);
     if (await isRequestBlocked(req, user)) {
       sendBlocked(res);

@@ -98,16 +98,53 @@ export async function listPublishedResources() {
   const db = await getDb();
   if (!db) return [];
   // Only hosted files are public: catalogue entries without a copy we serve
-  // are not shown at all.
+  // are not shown at all. Plus-search books (Excel and Succeed / Arise) stay
+  // out of the open shelf — subscribers find them only via search.
   return db
     .select()
     .from(educationalResources)
     .where(and(
       eq(educationalResources.status, "published"),
+      eq(educationalResources.catalogAccess, "public"),
       inArray(educationalResources.rightsStatus, [...PUBLIC_RIGHTS_STATUSES]),
       isNotNull(educationalResources.storageKey),
     ))
     .orderBy(desc(educationalResources.createdAt));
+}
+
+/** Mabuku Plus only: premium series that appear when the learner searches. */
+export async function listPlusSearchResources(query: string) {
+  const db = await getDb();
+  if (!db) return [];
+  const needle = query.trim().toLowerCase();
+  if (needle.length < 2) return [];
+  const rows = await db
+    .select()
+    .from(educationalResources)
+    .where(and(
+      eq(educationalResources.status, "published"),
+      eq(educationalResources.catalogAccess, "plus_search"),
+      inArray(educationalResources.rightsStatus, [...PUBLIC_RIGHTS_STATUSES]),
+      isNotNull(educationalResources.storageKey),
+    ))
+    .orderBy(desc(educationalResources.createdAt));
+  return rows.filter((row) => {
+    const haystack = [row.title, row.subject, row.form, row.publisher ?? "", row.qualification ?? "", row.description ?? ""]
+      .join(" ")
+      .toLowerCase();
+    return haystack.includes(needle);
+  });
+}
+
+export async function resourceRequiresPlus(id: number) {
+  const db = await getDb();
+  if (!db) return false;
+  const [row] = await db
+    .select({ catalogAccess: educationalResources.catalogAccess })
+    .from(educationalResources)
+    .where(eq(educationalResources.id, id))
+    .limit(1);
+  return row?.catalogAccess === "plus_search";
 }
 
 // Single-row lookup for server-rendered <head> tags on /read/... routes.
@@ -151,6 +188,7 @@ export async function getPublishedItemSeo(itemType: "paper" | "resource", id: nu
     .where(and(
       eq(educationalResources.id, id),
       eq(educationalResources.status, "published"),
+      eq(educationalResources.catalogAccess, "public"),
       inArray(educationalResources.rightsStatus, [...PUBLIC_RIGHTS_STATUSES]),
       isNotNull(educationalResources.storageKey),
     ))
@@ -538,17 +576,33 @@ export async function getPublishedItemFile(itemType: LibraryFileItemType, id: nu
       .limit(1);
     const item = rows[0];
     return item?.storageKey
-      ? { id: item.id, title: item.title, storageKey: item.storageKey, sourceUrl: item.sourceUrl, mirrorUrl: item.mirrorUrl, resourceType: null }
+      ? { id: item.id, title: item.title, storageKey: item.storageKey, sourceUrl: item.sourceUrl, mirrorUrl: item.mirrorUrl, resourceType: null, catalogAccess: "public" as const }
       : null;
   }
   const rows = await db
-    .select({ id: educationalResources.id, title: educationalResources.title, storageKey: educationalResources.storageKey, sourceUrl: educationalResources.sourceUrl, mirrorUrl: educationalResources.mirrorUrl, resourceType: educationalResources.resourceType })
+    .select({
+      id: educationalResources.id,
+      title: educationalResources.title,
+      storageKey: educationalResources.storageKey,
+      sourceUrl: educationalResources.sourceUrl,
+      mirrorUrl: educationalResources.mirrorUrl,
+      resourceType: educationalResources.resourceType,
+      catalogAccess: educationalResources.catalogAccess,
+    })
     .from(educationalResources)
     .where(and(eq(educationalResources.id, id), eq(educationalResources.status, "published"), inArray(educationalResources.rightsStatus, [...PUBLIC_RIGHTS_STATUSES]), isNotNull(educationalResources.storageKey)))
     .limit(1);
   const item = rows[0];
   return item?.storageKey
-    ? { id: item.id, title: item.title, storageKey: item.storageKey, sourceUrl: item.sourceUrl, mirrorUrl: item.mirrorUrl, resourceType: item.resourceType }
+    ? {
+        id: item.id,
+        title: item.title,
+        storageKey: item.storageKey,
+        sourceUrl: item.sourceUrl,
+        mirrorUrl: item.mirrorUrl,
+        resourceType: item.resourceType,
+        catalogAccess: item.catalogAccess ?? "public",
+      }
     : null;
 }
 

@@ -6,7 +6,7 @@ import { Alert, Pressable, ScrollView, Text, TextInput, View } from "react-nativ
 
 import { CATEGORY_FILTERS, CATEGORY_LABELS, FORM_FILTERS, LEVEL_FILTERS, MabukuColors, YEAR_FILTERS, formMatchesYear, levelFor, type CatalogCategory } from "@/constants/mabuku";
 import { CategoryPill, ResourceCard, Screen, styles } from "@/components/mabuku";
-import { getCatalog, getSavedKeys, toggleSaved } from "@/lib/mabuku-api";
+import { getCatalog, getSavedKeys, searchPremiumCatalog, toggleSaved } from "@/lib/mabuku-api";
 
 const PAGE_SIZE = 40;
 
@@ -19,12 +19,25 @@ export default function LibraryScreen() {
   const [year, setYear] = useState("All years");
   const [visible, setVisible] = useState(PAGE_SIZE);
   const catalogQuery = useQuery({ queryKey: ["mabuku-catalog"], queryFn: getCatalog, staleTime: 1000 * 60 * 30, retry: 1, retryDelay: 800 });
+  const premiumQuery = useQuery({
+    queryKey: ["mabuku-premium-search", query.trim()],
+    queryFn: () => searchPremiumCatalog(query),
+    enabled: query.trim().length >= 2,
+    staleTime: 1000 * 30,
+    retry: false,
+  });
   const savedQuery = useQuery({ queryKey: ["mabuku-saved-keys"], queryFn: getSavedKeys, staleTime: 1000 * 30 });
   const queryClient = useQueryClient();
   const [savedKeys, setSavedKeys] = useState<string[] | null>(null);
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const effectiveSavedKeys = savedKeys ?? savedQuery.data ?? [];
-  const catalog = useMemo(() => catalogQuery.data ?? [], [catalogQuery.data]);
+  const catalog = useMemo(() => {
+    const base = catalogQuery.data ?? [];
+    const premium = premiumQuery.data ?? [];
+    if (!premium.length) return base;
+    const seen = new Set(base.map((item) => item.key));
+    return [...base, ...premium.filter((item) => !seen.has(item.key))];
+  }, [catalogQuery.data, premiumQuery.data]);
   const tertiaryCount = useMemo(() => catalog.filter((item) => levelFor(item) === "tertiary").length, [catalog]);
 
   useEffect(() => {
