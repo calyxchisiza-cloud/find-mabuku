@@ -77,7 +77,11 @@ export function SupportCoffee() {
       toast.success("Approve the payment prompt on your phone.");
     },
     onError: (error) => {
-      const message = readableError(error, "Support payment could not be started. Check the number and try again.");
+      let message = readableError(error, "Support payment could not be started. Check the number and try again.");
+      if (/could not be completed|could not be started/i.test(message)) {
+        message =
+          "PayChangu could not finish that charge. Use 088… for TNM or 099… for Airtel, match the network, then approve the prompt on your phone.";
+      }
       setFormError(message);
       toast.error(message);
     },
