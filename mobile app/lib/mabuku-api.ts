@@ -208,6 +208,23 @@ export async function searchPremiumCatalog(q: string): Promise<CatalogItem[]> {
   }
 }
 
+export type LibraryGate =
+  | { status: "missing" }
+  | { status: "plus_required"; title: string | null }
+  | { status: "ok"; item: CatalogItem };
+
+/** Used when a shared /read link is not on the open shelf (e.g. Plus-only books). */
+export async function getLibraryGate(itemType: "paper" | "resource", itemId: number): Promise<LibraryGate> {
+  const data = await trpc<{
+    status: "missing" | "ok" | "plus_required";
+    item?: any;
+  }>("library.gate", "GET", { itemType, itemId });
+  if (data.status === "missing" || !data.item) return { status: "missing" };
+  if (data.status === "plus_required") return { status: "plus_required", title: data.item.title ?? null };
+  const item = data.item.itemType === "paper" ? normalizePaper(data.item) : normalizeResource(data.item);
+  return { status: "ok", item };
+}
+
 export function coverUrl(item: Pick<CatalogItem, "itemType" | "id">) {
   return `${MABUKU_BASE_URL}/covers/${item.itemType}-${item.id}.jpg`;
 }

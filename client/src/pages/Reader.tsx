@@ -6,9 +6,10 @@ import { SiteFooter } from "@/components/site/SiteFooter";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { BookCard } from "@/components/library/BookCard";
 import { ModalShell } from "@/components/library/ModalShell";
+import { PlusGatePanel } from "@/components/library/PlusGatePanel";
 import { RatingCard } from "@/components/library/RatingCard";
 import { ShareDialog } from "@/components/library/ShareDialog";
-import { downloadUrl, formatCount, hostedIsPdf, itemKey, useLibraryCatalog, type LibraryItem } from "@/components/library/catalog";
+import { downloadUrl, formatCount, hostedIsPdf, itemKey, paperToItem, resourceToItem, useLibraryCatalog, type LibraryItem } from "@/components/library/catalog";
 import { enableForcedAds, showAdMoment } from "@/components/site/AdMoment";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
@@ -21,7 +22,7 @@ function readerPath(item: Pick<LibraryItem, "itemType" | "id">) {
 }
 
 type DownloadGate = {
-  code: "signin_required" | "subscription_required";
+  code: "signin_required" | "subscription_required" | "plus_required";
   reason: string;
   limit: number | null;
   used: number;
@@ -48,7 +49,59 @@ export default function ReaderPage() {
   const kind = params.kind === "paper" || params.kind === "resource" ? params.kind : null;
   const id = Number(params.id);
   const key = kind && Number.isInteger(id) && id > 0 ? itemKey(kind, id) : "";
-  const item = useMemo(() => (key ? items.find((entry) => entry.key === key) : undefined), [items, key]);
+  const catalogItem = useMemo(() => (key ? items.find((entry) => entry.key === key) : undefined), [items, key]);
+
+  const gateQuery = trpc.library.gate.useQuery(
+    { itemType: kind ?? "resource", itemId: id },
+    { enabled: Boolean(kind && Number.isInteger(id) && id > 0 && !isLoading && !catalogItem), retry: false, staleTime: 30_000 },
+  );
+
+  const gatedItem = useMemo(() => {
+    if (gateQuery.data?.status !== "ok" || !gateQuery.data.item) return undefined;
+    const row = gateQuery.data.item;
+    if (row.itemType === "paper") {
+      return paperToItem({
+        id: row.id,
+        title: row.title,
+        paperType: row.paperType ?? "question_paper",
+        form: row.form,
+        subject: row.subject,
+        year: row.year,
+        qualification: row.qualification ?? "",
+        description: row.description,
+        sourceUrl: row.sourceUrl,
+        sourceLabel: row.sourceLabel,
+        storageKey: row.storageKey,
+        rightsStatus: row.rightsStatus,
+        viewCount: row.viewCount,
+        downloadCount: row.downloadCount,
+        createdAt: row.createdAt,
+      });
+    }
+    return resourceToItem({
+      id: row.id,
+      title: row.title,
+      resourceType: row.resourceType ?? "textbook",
+      form: row.form,
+      subject: row.subject,
+      year: row.year,
+      qualification: row.qualification,
+      publisher: row.publisher,
+      curriculum: row.curriculum,
+      description: row.description,
+      sourceUrl: row.sourceUrl,
+      sourceLabel: row.sourceLabel,
+      storageKey: row.storageKey,
+      rightsStatus: row.rightsStatus,
+      viewCount: row.viewCount,
+      downloadCount: row.downloadCount,
+      createdAt: row.createdAt,
+    });
+  }, [gateQuery.data]);
+
+  const item = catalogItem ?? gatedItem;
+  const plusGateTitle = gateQuery.data?.status === "plus_required" ? gateQuery.data.item?.title : null;
+  const needsPlus = gateQuery.data?.status === "plus_required";
 
   const initialPage = useMemo(() => {
     const requested = Number(new URLSearchParams(search).get("page"));
@@ -71,7 +124,7 @@ export default function ReaderPage() {
     setShareItem(null);
     setDownloadGate(null);
     setActionNotice(null);
-  }, [item?.key]);
+  }, [item?.key, needsPlus]);
 
   useEffect(() => {
     let alive = true;
@@ -204,9 +257,9 @@ export default function ReaderPage() {
       }
       return;
     }
-    if (decision && (decision.code === "signin_required" || decision.code === "subscription_required")) {
+    if (decision && (decision.code === "signin_required" || decision.code === "subscription_required" || decision.code === "plus_required")) {
       setDownloadGate({
-        code: decision.code,
+        code: decision.code as DownloadGate["code"],
         reason: decision.reason ?? "",
         limit: decision.limit ?? null,
         used: decision.used ?? 0,
@@ -248,12 +301,36 @@ export default function ReaderPage() {
     ? "/dashboard?tab=money&money=plan"
     : `/signin?returnTo=${encodeURIComponent("/dashboard?tab=money&money=plan")}`;
 
-  if (isLoading && !item) {
+  const returnPath = kind && id ? `/read/${kind}/${id}` : "/library";
+  const gatePlanHref = user
+    ? `/dashboard?tab=money&money=plan&code=MABUKU20&returnTo=${encodeURIComponent(returnPath)}`
+    : `/signin?returnTo=${encodeURIComponent(`/dashboard?tab=money&money=plan&code=MABUKU20&returnTo=${encodeURIComponent(returnPath)}`)}`;
+  const gateSignInHref = `/signin?returnTo=${encodeURIComponent(returnPath)}`;
+
+  if ((isLoading || gateQuery.isLoading) && !item && !needsPlus) {
     return (
       <div className="min-h-screen bg-paper text-ink">
         <SiteHeader />
         <main className="container flex min-h-[60vh] items-center justify-center py-16">
           <div className="text-center text-muted"><Loader2 className="mx-auto animate-spin" /><p className="mt-3 text-sm">Opening the document…</p></div>
+        </main>
+        <SiteFooter />
+      </div>
+    );
+  }
+
+  if (needsPlus) {
+    return (
+      <div className="min-h-screen bg-paper text-ink">
+        <SiteHeader />
+        <main className="container flex min-h-[70vh] items-center justify-center py-16">
+          <PlusGatePanel
+            title={plusGateTitle}
+            planHref={gatePlanHref}
+            signInHref={gateSignInHref}
+            signedIn={Boolean(user)}
+            priceMwk={policyInfo?.priceMwk ?? planStatus.data?.priceMwk ?? 5000}
+          />
         </main>
         <SiteFooter />
       </div>
@@ -380,6 +457,16 @@ export default function ReaderPage() {
               <div className="mt-6 flex flex-col gap-2 sm:flex-row">
                 <Button asChild className="bg-green text-white hover:bg-green/90"><Link href={signInHref}>Sign in or create an account</Link></Button>
                 <Button variant="outline" onClick={() => { enableForcedAds(); setDownloadGate(null); void showAdMoment(true); }}>Keep browsing without signing in</Button>
+              </div>
+            </>
+          ) : downloadGate.code === "plus_required" ? (
+            <>
+              <h2 id="download-gate-title" className="mt-4 font-display text-2xl font-semibold text-ink">Subscribe to unlock this premium book</h2>
+              <p className="mt-3 text-sm leading-6 text-muted">{downloadGate.message || `“${item.title}” is part of Mabuku Plus — along with Excel and Succeed, Arise and other premium titles.`}</p>
+              <p className="mt-2 text-sm leading-6 text-muted">MK {priceMwk.toLocaleString("en-US")} for 30 days. Use code MABUKU20 for 20% off, then search for the book in the library.</p>
+              <div className="mt-6 flex flex-col gap-2 sm:flex-row">
+                <Button asChild className="bg-green text-white hover:bg-green/90"><Link href={planHref}>Get Mabuku Plus</Link></Button>
+                <Button variant="outline" onClick={() => setDownloadGate(null)}>Not now</Button>
               </div>
             </>
           ) : (

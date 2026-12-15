@@ -147,6 +147,73 @@ export async function resourceRequiresPlus(id: number) {
   return row?.catalogAccess === "plus_search";
 }
 
+/** Metadata for direct /read links — includes Plus-only books so we can show a subscribe gate. */
+export async function getPublishedItemMeta(itemType: "paper" | "resource", id: number) {
+  const db = await getDb();
+  if (!db) return null;
+  if (itemType === "paper") {
+    const [row] = await db
+      .select({
+        id: papers.id,
+        title: papers.title,
+        subject: papers.subject,
+        form: papers.form,
+        year: papers.year,
+        qualification: papers.qualification,
+        description: papers.description,
+        storageKey: papers.storageKey,
+        sourceUrl: papers.sourceUrl,
+        sourceLabel: papers.sourceLabel,
+        rightsStatus: papers.rightsStatus,
+        viewCount: papers.viewCount,
+        downloadCount: papers.downloadCount,
+        createdAt: papers.createdAt,
+        paperType: papers.paperType,
+      })
+      .from(papers)
+      .where(and(
+        eq(papers.id, id),
+        eq(papers.status, "published"),
+        or(
+          and(inArray(papers.rightsStatus, [...PUBLIC_RIGHTS_STATUSES]), isNotNull(papers.storageKey)),
+          and(eq(papers.rightsStatus, "link_only"), isNotNull(papers.sourceUrl), isNull(papers.storageKey)),
+        ),
+      ))
+      .limit(1);
+    return row ? { ...row, itemType: "paper" as const, catalogAccess: "public" as const, resourceType: null as string | null, publisher: null as string | null, curriculum: null as string | null } : null;
+  }
+  const [row] = await db
+    .select({
+      id: educationalResources.id,
+      title: educationalResources.title,
+      subject: educationalResources.subject,
+      form: educationalResources.form,
+      year: educationalResources.year,
+      qualification: educationalResources.qualification,
+      description: educationalResources.description,
+      storageKey: educationalResources.storageKey,
+      sourceUrl: educationalResources.sourceUrl,
+      sourceLabel: educationalResources.sourceLabel,
+      rightsStatus: educationalResources.rightsStatus,
+      viewCount: educationalResources.viewCount,
+      downloadCount: educationalResources.downloadCount,
+      createdAt: educationalResources.createdAt,
+      resourceType: educationalResources.resourceType,
+      publisher: educationalResources.publisher,
+      curriculum: educationalResources.curriculum,
+      catalogAccess: educationalResources.catalogAccess,
+    })
+    .from(educationalResources)
+    .where(and(
+      eq(educationalResources.id, id),
+      eq(educationalResources.status, "published"),
+      inArray(educationalResources.rightsStatus, [...PUBLIC_RIGHTS_STATUSES]),
+      isNotNull(educationalResources.storageKey),
+    ))
+    .limit(1);
+  return row ? { ...row, itemType: "resource" as const, paperType: null as string | null } : null;
+}
+
 // Single-row lookup for server-rendered <head> tags on /read/... routes.
 export async function getPublishedItemSeo(itemType: "paper" | "resource", id: number) {
   const db = await getDb();

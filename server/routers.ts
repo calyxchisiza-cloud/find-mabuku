@@ -8,7 +8,7 @@ import { getSessionCookieOptions } from "./_core/cookies.js";
 import { assertStorageHeadroom, getStorageUsage, storageLimitBytes } from "./_core/storageUsage.js";
 import { systemRouter } from "./_core/systemRouter.js";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc.js";
-import { approveStagingRecord, createEducationalResource, createPaper, createResourceSubmission, createSubmission, deletePaperRecord, deleteResourceRecord, deleteSavedAiWork, getAdminAnalytics, getPaperSubmission, getPublishedItemFile, getResourceSubmission, getStagingRecord, getUserById, getUserDashboard, incrementItemCounter, listAllPapers, listAllResources, listBackups, listMyUploads, listPlusSearchResources, listPublishedPapers, listPublishedResources, listResourceSubmissions, listSavedAiWork, listSavedItemKeys, listSavedLibrary, listStaging, listSubmissions, listUsersWithStats, moderateResourceSubmission, moderateSubmission, recordAiRun, recordLibraryEvent, rejectStagingRecord, saveAiWorkToLibrary, saveReadingProgress, setPaperStatus, setResourceStatus, setUserAdsDisabled, setUserDisabled, setUserRole, stagingCounts, toggleSavedItem, updatePaperRecord, updateResourceRecord, updateUserProfile } from "./db.js";
+import { approveStagingRecord, createEducationalResource, createPaper, createResourceSubmission, createSubmission, deletePaperRecord, deleteResourceRecord, deleteSavedAiWork, getAdminAnalytics, getPaperSubmission, getPublishedItemFile, getPublishedItemMeta, getResourceSubmission, getStagingRecord, getUserById, getUserDashboard, incrementItemCounter, listAllPapers, listAllResources, listBackups, listMyUploads, listPlusSearchResources, listPublishedPapers, listPublishedResources, listResourceSubmissions, listSavedAiWork, listSavedItemKeys, listSavedLibrary, listStaging, listSubmissions, listUsersWithStats, moderateResourceSubmission, moderateSubmission, recordAiRun, recordLibraryEvent, rejectStagingRecord, saveAiWorkToLibrary, saveReadingProgress, setPaperStatus, setResourceStatus, setUserAdsDisabled, setUserDisabled, setUserRole, stagingCounts, toggleSavedItem, updatePaperRecord, updateResourceRecord, updateUserProfile } from "./db.js";
 import { storageGetSignedUrl, storagePutPrivate, storagePutPublic } from "./storage.js";
 import { adminListAllListings, adminMoneyOverview, adminRemoveListing, approveWithdrawal, checkPayment, checkSupportPayment, createListing, getListingDetail, getSellerProfile, getSubscriptionStatus, getWalletSummary, listMyListings, listMyWithdrawals, listPublicListings, listWalletTransactions, purchaseListing, rejectWithdrawal, requestWithdrawal, saveSellerProfile, setListingStatus, startSubscription, startSupportDonation, startWalletTopup } from "./marketplace.js";
 import { adsMode, clearEmailOutbox, getAdsDecision, getDownloadPolicy, getEmailStatus, getNewsSubscriptionForUser, getPlanPrices, listEmailOutbox, listNewsSubscriptions, queueAdminEmail, queueItemAlertById, removeNewsSubscription, saveNewsSubscription, sendPendingEmails, setAdsMode, setDownloadPolicy, setPlanPrices, unsubscribeNews } from "./settings.js";
@@ -237,6 +237,45 @@ export const appRouter = router({
   }),
 
   library: router({
+    /** Direct link gate: tells the reader whether a book is missing or needs Mabuku Plus. */
+    gate: publicProcedure.input(z.object({ itemType: z.enum(["paper", "resource"]), itemId: z.number().int().positive() })).query(async ({ input, ctx }) => {
+      const meta = await getPublishedItemMeta(input.itemType, input.itemId);
+      if (!meta) return { status: "missing" as const };
+      const plusOnly = meta.catalogAccess === "plus_search";
+      let allowed = !plusOnly;
+      if (plusOnly) {
+        if (ctx.user?.role === "admin") allowed = true;
+        else if (ctx.user) {
+          const status = await getSubscriptionStatus(ctx.user.id).catch(() => null);
+          allowed = Boolean(status?.active);
+        }
+      }
+      return {
+        status: allowed ? "ok" as const : "plus_required" as const,
+        item: {
+          id: meta.id,
+          itemType: meta.itemType,
+          title: meta.title,
+          subject: meta.subject,
+          form: meta.form,
+          year: meta.year,
+          qualification: meta.qualification,
+          description: meta.description,
+          storageKey: meta.storageKey,
+          sourceUrl: meta.sourceUrl,
+          sourceLabel: meta.sourceLabel,
+          rightsStatus: meta.rightsStatus,
+          viewCount: meta.viewCount,
+          downloadCount: meta.downloadCount,
+          createdAt: meta.createdAt,
+          paperType: meta.paperType,
+          resourceType: meta.resourceType,
+          publisher: meta.publisher,
+          curriculum: meta.curriculum,
+          catalogAccess: meta.catalogAccess,
+        },
+      };
+    }),
     recordView: publicProcedure.input(z.object({ itemType: z.enum(["paper", "resource"]), itemId: z.number().int().positive() })).mutation(async ({ input, ctx }) => {
       const item = await getPublishedItemFile(input.itemType, input.itemId);
       if (item) {

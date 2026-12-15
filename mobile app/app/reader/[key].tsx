@@ -10,7 +10,7 @@ import * as FileSystem from "expo-file-system/legacy";
 
 import { MabukuColors, MABUKU_BASE_URL } from "@/constants/mabuku";
 import { CoverArt, Screen, styles } from "@/components/mabuku";
-import { getCatalog, parseItemKey, readerUrl, resolveDocumentUrl, keyFor, toggleSaved } from "@/lib/mabuku-api";
+import { getCatalog, getLibraryGate, parseItemKey, readerUrl, resolveDocumentUrl, keyFor, toggleSaved } from "@/lib/mabuku-api";
 import { ensureOfflineViewer, ensurePdfjsVendor, getOfflineEntries, entryIsPdf, type OfflineEntry } from "@/lib/offline-library";
 import { buildPdfViewerHtml } from "@/lib/pdf-viewer-html";
 
@@ -30,9 +30,19 @@ export default function ReaderScreen() {
   const catalogQuery = useQuery({ queryKey: ["mabuku-catalog"], queryFn: getCatalog, staleTime: 1000 * 60 * 30, retry: 1, retryDelay: 800 });
   const offlineQuery = useQuery({ queryKey: ["mabuku-offline"], queryFn: getOfflineEntries, enabled: Platform.OS !== "web" });
   const offlineEntry = offlineQuery.data?.find((entry) => entry.key === itemKey) ?? null;
-  const item =
+  const catalogItem =
     catalogQuery.data?.find((entry) => parsed && entry.itemType === parsed.itemType && entry.id === parsed.id) ??
     offlineEntry?.item;
+  const gateQuery = useQuery({
+    queryKey: ["mabuku-library-gate", parsed?.itemType, parsed?.id],
+    queryFn: () => getLibraryGate(parsed!.itemType, parsed!.id),
+    enabled: Boolean(parsed && !catalogQuery.isLoading && !catalogItem),
+    retry: false,
+    staleTime: 30_000,
+  });
+  const item = catalogItem ?? (gateQuery.data?.status === "ok" ? gateQuery.data.item : undefined);
+  const needsPlus = gateQuery.data?.status === "plus_required";
+  const plusTitle = gateQuery.data?.status === "plus_required" ? gateQuery.data.title : null;
   const url = item ? readerUrl(item) : "";
   const [androidHtml, setAndroidHtml] = useState("");
   const [offlineUri, setOfflineUri] = useState<string | null>(null);
@@ -324,7 +334,28 @@ export default function ReaderScreen() {
     <Screen scroll={false}>
       <View style={{ flex: 1, padding: 20, paddingTop: 14, gap: 12 }}>
         <Pressable onPress={() => router.back()} hitSlop={12} style={{ alignSelf: "flex-start" }}><Ionicons name="arrow-back" size={22} color={MabukuColors.ink} /></Pressable>
-        {!item ? <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><Text style={styles.sectionTitle}>Preparing the reading room…</Text></View> : <>
+        {needsPlus ? (
+          <View style={{ flex: 1, justifyContent: "center", gap: 14, paddingHorizontal: 8 }}>
+            <View style={{ alignSelf: "center", width: 56, height: 56, borderRadius: 28, backgroundColor: MabukuColors.mint, alignItems: "center", justifyContent: "center" }}>
+              <Ionicons name="lock-closed" size={24} color={MabukuColors.primary} />
+            </View>
+            <Text style={[styles.sectionTitle, { textAlign: "center" }]}>Subscribe to unlock this premium book</Text>
+            {plusTitle ? <Text style={{ textAlign: "center", color: MabukuColors.ink, fontWeight: "700" }}>“{plusTitle}”</Text> : null}
+            <Text style={[styles.headingBody, { textAlign: "center" }]}>
+              Excel and Succeed, Arise and other premium titles are part of Mabuku Plus. Subscribe, then search for the book in the library.
+            </Text>
+            <Pressable onPress={() => router.push("/subscribe")} style={{ backgroundColor: MabukuColors.primary, borderRadius: 14, minHeight: 50, alignItems: "center", justifyContent: "center" }}>
+              <Text style={{ color: MabukuColors.paper, fontWeight: "900" }}>Get Mabuku Plus</Text>
+            </Pressable>
+            <Pressable onPress={() => router.push("/sign-in")} style={{ borderRadius: 14, minHeight: 48, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: MabukuColors.border }}>
+              <Text style={{ color: MabukuColors.ink, fontWeight: "800" }}>Sign in</Text>
+            </Pressable>
+          </View>
+        ) : !item ? (
+          <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+            <Text style={styles.sectionTitle}>{catalogQuery.isLoading || gateQuery.isLoading ? "Preparing the reading room…" : "That document is not on the shelf."}</Text>
+          </View>
+        ) : <>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}><CoverArt item={item} size="small" /><View style={{ flex: 1 }}><Text style={styles.eyebrow}>{isSaved ? "SAVED OFFLINE" : "READING ROOM"}</Text><Text numberOfLines={2} style={{ color: MabukuColors.ink, fontFamily: "Georgia", fontSize: 21, lineHeight: 25, fontWeight: "700", marginTop: 3 }}>{item.title}</Text></View>
             <Pressable onPress={handleSavePress} disabled={saving} hitSlop={10} accessibilityRole="button" accessibilityLabel={isSaved ? "Remove offline copy" : "Save for offline reading"} style={{ alignItems: "center", gap: 3, paddingHorizontal: 6, paddingVertical: 4, borderRadius: 12, backgroundColor: isSaved ? MabukuColors.mint : MabukuColors.card, borderWidth: 1, borderColor: isSaved ? MabukuColors.mint : MabukuColors.border, minWidth: 58 }}>{saving ? <ActivityIndicator size="small" color={MabukuColors.primary} /> : <Ionicons name={isSaved ? "cloud-done" : "cloud-download-outline"} size={22} color={isSaved ? MabukuColors.primary : MabukuColors.ink} />}<Text style={{ fontSize: 8, fontWeight: "900", letterSpacing: 0.6, color: isSaved ? MabukuColors.primary : MabukuColors.muted }}>{saving ? "SAVING" : isSaved ? "OFFLINE" : "SAVE"}</Text></Pressable>
           </View>
