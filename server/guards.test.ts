@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { appRouter } from "./routers.js";
 import { isStorageGatewayKeyAllowed } from "./_core/storageProxy.js";
-import { consume, limitFromEnv, resetRateLimits } from "./_core/rateLimit.js";
+import { clientIp, consume, consumeShared, limitFromEnv, resetRateLimits } from "./_core/rateLimit.js";
 import type { TrpcContext } from "./_core/context.js";
 
 afterEach(() => { vi.unstubAllEnvs(); });
@@ -42,6 +42,20 @@ describe("rate limiter", () => {
     expect(consume("a", { limit: 1, windowMs: 60_000 })).toBe(true);
     expect(consume("b", { limit: 1, windowMs: 60_000 })).toBe(true);
     expect(consume("a", { limit: 1, windowMs: 60_000 })).toBe(false);
+  });
+
+  it("prefers the IP Vercel sets over the client-controlled x-forwarded-for", () => {
+    const req = { headers: { "x-forwarded-for": "1.2.3.4", "x-vercel-forwarded-for": "41.70.0.9" }, ip: "10.0.0.1" };
+    expect(clientIp(req)).toBe("41.70.0.9");
+    expect(clientIp({ headers: { "x-real-ip": "41.70.0.8", "x-forwarded-for": "1.2.3.4" }, ip: "" })).toBe("41.70.0.8");
+    expect(clientIp({ headers: { "x-forwarded-for": "1.2.3.4, 10.0.0.1" }, ip: "" })).toBe("1.2.3.4");
+    expect(clientIp({ headers: {}, ip: "::ffff:10.0.0.5" })).toBe("10.0.0.5");
+  });
+
+  it("falls back to in-memory counting when there is no shared store", async () => {
+    const options = { limit: 1, windowMs: 60_000 };
+    expect(await consumeShared("shared-client", options)).toBe(true);
+    expect(await consumeShared("shared-client", options)).toBe(false);
   });
 
   it("is disabled when the limit is zero", () => {
