@@ -1,4 +1,4 @@
-import { boolean, index, int, mysqlEnum, mysqlTable, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/mysql-core";
+import { bigint, boolean, index, int, mysqlEnum, mysqlTable, primaryKey, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/mysql-core";
 
 export const users = mysqlTable("users", {
   id: int("id").autoincrement().primaryKey(),
@@ -502,6 +502,17 @@ export type TrackedDevice = typeof trackedDevices.$inferSelect;
 export type Rating = typeof ratings.$inferSelect;
 export type InsertRating = typeof ratings.$inferInsert;
 export type ReadingProgress = typeof readingProgress.$inferSelect;
+/** Fixed-window request counters shared by every server instance (see server/_core/rateLimit.ts). */
+export const rateLimitHits = mysqlTable("rateLimitHits", {
+  bucketKey: varchar("bucketKey", { length: 191 }).notNull(),
+  windowStart: bigint("windowStart", { mode: "number" }).notNull(),
+  hits: int("hits").notNull().default(1),
+  expiresAt: bigint("expiresAt", { mode: "number" }).notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.bucketKey, table.windowStart] }),
+  index("rateLimitHits_expiresAt_idx").on(table.expiresAt),
+]);
+
 export type SavedAiWork = typeof savedAiWork.$inferSelect;
 export type InsertSavedAiWork = typeof savedAiWork.$inferInsert;
 export type SellerProfile = typeof sellerProfiles.$inferSelect;
