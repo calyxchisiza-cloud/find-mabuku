@@ -1,6 +1,6 @@
 ALTER TABLE `educationalResources`
   ADD COLUMN `catalogAccess` ENUM('public','plus_search') NOT NULL DEFAULT 'public';
-
+--> statement-breakpoint
 UPDATE `educationalResources`
 SET `catalogAccess` = 'plus_search'
 WHERE

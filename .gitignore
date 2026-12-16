@@ -130,3 +130,9 @@ storage/
 .env*
 
 .owner-account.txt
+
+# Local-only working files: DB row backups (may contain user data), one-off
+# maintenance scripts, logs and page snapshots. Never commit these.
+.local/
+scripts/_*
+tmp-shrink/

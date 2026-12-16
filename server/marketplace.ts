@@ -746,6 +746,19 @@ export async function listMyWithdrawals(userId: number) {
   return db.select().from(withdrawals).where(eq(withdrawals.userId, userId)).orderBy(desc(withdrawals.createdAt)).limit(30);
 }
 
+/** Moves a withdrawal out of "requested" only if it is still there. Returns false if another request got it first. */
+async function claimWithdrawal(
+  db: Pick<Tx, "update">,
+  withdrawalId: number,
+  values: { status: "processing" | "rejected"; processedBy: number; note?: string },
+) {
+  const [result] = await db
+    .update(withdrawals)
+    .set(values)
+    .where(and(eq(withdrawals.id, withdrawalId), eq(withdrawals.status, "requested")));
+  return Number((result as { affectedRows?: number } | undefined)?.affectedRows ?? 0) === 1;
+}
+
 export async function approveWithdrawal(withdrawalId: number, adminId: number) {
   const db = dbOrThrow(await getDb());
   const [withdrawal] = await db.select().from(withdrawals).where(eq(withdrawals.id, withdrawalId));
@@ -753,7 +766,11 @@ export async function approveWithdrawal(withdrawalId: number, adminId: number) {
   if (withdrawal.status !== "requested") throw new Error("This withdrawal has already been handled.");
   const [user] = await db.select().from(users).where(eq(users.id, withdrawal.userId));
 
-  await db.update(withdrawals).set({ status: "processing", processedBy: adminId }).where(eq(withdrawals.id, withdrawalId));
+  // Claim the withdrawal atomically: only the request that moves it out of
+  // "requested" may pay it, so two admins clicking at once cannot pay twice.
+  if (!(await claimWithdrawal(db, withdrawalId, { status: "processing", processedBy: adminId }))) {
+    throw new Error("This withdrawal has already been handled.");
+  }
 
   const chargeId = newChargeId("FMW", withdrawal.userId);
   try {
@@ -820,11 +837,11 @@ export async function rejectWithdrawal(withdrawalId: number, adminId: number, no
   if (!withdrawal) throw new Error("Withdrawal not found.");
   if (withdrawal.status !== "requested") throw new Error("This withdrawal has already been handled.");
   await db.transaction(async (tx) => {
+    // Same atomic claim as approval, so a reject racing an approve cannot both
+    // refund the wallet and pay out.
+    const claimed = await claimWithdrawal(tx, withdrawalId, { status: "rejected", processedBy: adminId, note: note?.slice(0, 250) ?? "Rejected by admin" });
+    if (!claimed) throw new Error("This withdrawal has already been handled.");
     await creditWallet(tx, withdrawal.userId, withdrawal.amountMwk, "withdrawal_refund", `withdrawal:${withdrawalId}`, "Withdrawal rejected");
-    await tx
-      .update(withdrawals)
-      .set({ status: "rejected", processedBy: adminId, note: note?.slice(0, 250) ?? "Rejected by admin" })
-      .where(eq(withdrawals.id, withdrawalId));
   });
   const contact = await userContact(withdrawal.userId);
   if (contact) {

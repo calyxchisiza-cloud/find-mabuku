@@ -11,14 +11,7 @@ export type DeviceInfo = {
   label: string;
 };
 
-export function clientIp(req: Request): string {
-  const forwarded = req.headers["x-forwarded-for"];
-  const raw = Array.isArray(forwarded) ? forwarded[0] : forwarded;
-  const first = (raw ?? "").split(",")[0].trim();
-  const socket = req.socket?.remoteAddress ?? "";
-  const ip = first || req.ip || socket;
-  return ip.replace(/^::ffff:/i, "").slice(0, 64);
-}
+export { clientIp } from "./rateLimit.js";
 
 export function readDeviceId(req: Request): string {
   const header = req.headers["x-device-id"];

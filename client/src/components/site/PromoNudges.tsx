@@ -81,12 +81,14 @@ async function ensureBrowserPermission() {
 function showSystemNotification(message: PromoMessage) {
   if (typeof window === "undefined" || !("Notification" in window) || Notification.permission !== "granted") return;
   try {
-    const note = new Notification(message.title, {
+    // `renotify` is supported by Chromium but missing from TypeScript's DOM types.
+    const options: NotificationOptions & { renotify?: boolean } = {
       body: message.body,
       icon: "/brand/find-mabuku-mark.png",
       tag: `mabuku-promo-${message.id}`,
       renotify: true,
-    });
+    };
+    const note = new Notification(message.title, options);
     note.onclick = () => {
       window.focus();
       window.location.assign(message.href);

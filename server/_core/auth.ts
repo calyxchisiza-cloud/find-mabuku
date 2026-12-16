@@ -2,7 +2,7 @@ import type { Express, Request, Response } from "express";
 import { COOKIE_NAME, ONE_YEAR_MS } from "../../shared/const.js";
 import * as db from "../db.js";
 import { getSessionCookieOptions } from "./cookies.js";
-import { clientIp, consume, limitFromEnv } from "./rateLimit.js";
+import { clientIp, consumeShared, limitFromEnv } from "./rateLimit.js";
 import { sdk } from "./sdk.js";
 import { ENV } from "./env.js";
 import { verifySupabaseToken, type SupabaseIdentity } from "./supabaseAuth.js";
@@ -91,7 +91,7 @@ async function handleSessionExchange(req: Request, res: Response) {
     return;
   }
 
-  const allowed = consume(`auth:${clientIp(req)}`, {
+  const allowed = await consumeShared(`auth:${clientIp(req)}`, {
     limit: limitFromEnv("AUTH_RATE_LIMIT_MAX", 30),
     windowMs: limitFromEnv("AUTH_RATE_LIMIT_WINDOW_MS", 10 * 60 * 1000),
   });
@@ -127,7 +127,7 @@ async function handleSignIn(req: Request, res: Response) {
     res.status(400).json({ error: "Enter your email and password." });
     return;
   }
-  const allowed = consume(`mobile-signin:${clientIp(req)}`, {
+  const allowed = await consumeShared(`mobile-signin:${clientIp(req)}`, {
     limit: limitFromEnv("AUTH_RATE_LIMIT_MAX", 30),
     windowMs: limitFromEnv("AUTH_RATE_LIMIT_WINDOW_MS", 10 * 60 * 1000),
   });
@@ -162,7 +162,7 @@ async function handleSignUp(req: Request, res: Response) {
     res.status(400).json({ error: "Use a password with at least 8 characters." });
     return;
   }
-  const allowed = consume(`mobile-signup:${clientIp(req)}`, {
+  const allowed = await consumeShared(`mobile-signup:${clientIp(req)}`, {
     limit: limitFromEnv("AUTH_RATE_LIMIT_MAX", 30),
     windowMs: limitFromEnv("AUTH_RATE_LIMIT_WINDOW_MS", 10 * 60 * 1000),
   });
