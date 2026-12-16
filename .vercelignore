@@ -6,3 +6,13 @@ dist
 node_modules
 imports
 storage
+# Local-only files: DB row backups (may contain user data), logs, secrets
+.local
+.env
+.env.*
+!.env.example
+*.log
+scripts/_*
+tmp-shrink
+vibe_images
+mobile app
