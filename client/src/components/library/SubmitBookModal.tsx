@@ -5,19 +5,22 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { resourceTypeLabels } from "./catalog";
+import { BookCatalogFields, catalogPlacement, type CatalogFieldsValue } from "./BookCatalogFields";
 import { ModalShell } from "./ModalShell";
 
 const MAX_BYTES = 30 * 1024 * 1024;
-const resourceForms = ["Form 1", "Form 2", "Form 3", "Form 4", "Grade 7", "All levels"];
+const emptyCatalog: CatalogFieldsValue = {
+  level: "secondary",
+  form: "Form 1",
+  programme: "computer-science",
+  subject: "",
+  year: "2024",
+};
 const emptyForm = {
   title: "",
   resourceType: "textbook",
   curriculum: "Malawi curriculum",
-  qualification: "",
-  form: "Form 1",
-  subject: "",
   publisher: "",
-  year: "2024",
   description: "",
   sourceUrl: "",
   listingMode: "free" as "free" | "sale",
@@ -39,6 +42,7 @@ export function SubmitBookModal({ onClose }: { onClose: () => void }) {
   const [, setLocation] = useLocation();
   const fileRef = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState(emptyForm);
+  const [catalog, setCatalog] = useState(emptyCatalog);
   const [fileName, setFileName] = useState("");
   const [fileError, setFileError] = useState("");
   const [success, setSuccess] = useState("");
@@ -59,6 +63,11 @@ export function SubmitBookModal({ onClose }: { onClose: () => void }) {
       setFileError("A book for sale needs a PDF file.");
       return;
     }
+    const placement = catalogPlacement(catalog);
+    if (!Number.isFinite(placement.year) || placement.year < 1900) {
+      setFileError("Add the year this book is for.");
+      return;
+    }
     let fileBase64: string | undefined;
     let mimeType: "application/pdf" | "image/jpeg" | "image/png" | undefined;
     if (file) {
@@ -66,16 +75,15 @@ export function SubmitBookModal({ onClose }: { onClose: () => void }) {
       fileBase64 = dataUrl.split(",")[1];
       mimeType = file.type as typeof mimeType;
     }
-    const year = Number(form.year);
     await submit.mutateAsync({
       title: form.title,
       resourceType: form.resourceType as "textbook" | "workbook" | "revision_guide" | "teacher_guide" | "dictionary" | "syllabus" | "course_material" | "other",
       curriculum: form.curriculum,
-      qualification: form.qualification || undefined,
-      form: form.form,
-      subject: form.subject,
+      qualification: placement.qualification,
+      form: placement.form,
+      subject: placement.subject,
       publisher: form.publisher || undefined,
-      year: Number.isFinite(year) && year > 0 ? year : undefined,
+      year: placement.year,
       description: form.description || undefined,
       sourceUrl: form.sourceUrl,
       listingMode: form.listingMode,
@@ -120,21 +128,18 @@ export function SubmitBookModal({ onClose }: { onClose: () => void }) {
         <div>
           <p className="eyebrow">Contribute to the library</p>
           <h2 id="submit-book-title" className="mt-2 font-display text-2xl font-semibold text-ink">Add a book or guide</h2>
-          <p className="mt-2 text-sm leading-6 text-muted">Upload a file you own or have permission to share, or link the original source. Everything goes to a private moderation queue first.</p>
+          <p className="mt-2 text-sm leading-6 text-muted">Choose secondary school or university first, then fill in the class or programme details. Everything goes to a private moderation queue first.</p>
         </div>
         <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close upload form"><X size={18} /></Button>
       </div>
 
       <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+        <label className="field-label">Title<input required value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} placeholder="e.g. Siyavula Mathematics" /></label>
+        <BookCatalogFields value={catalog} onChange={setCatalog} />
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className="field-label">Title<input required value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} placeholder="e.g. Siyavula Mathematics Grade 10" /></label>
-          <label className="field-label">Subject<input required value={form.subject} onChange={(event) => setForm({ ...form, subject: event.target.value })} placeholder="Mathematics" /></label>
           <label className="field-label">Resource type<select value={form.resourceType} onChange={(event) => setForm({ ...form, resourceType: event.target.value })}>{Object.entries(resourceTypeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-          <label className="field-label">Form / level<select value={form.form} onChange={(event) => setForm({ ...form, form: event.target.value })}>{resourceForms.map((item) => <option key={item}>{item}</option>)}</select></label>
           <label className="field-label">Curriculum<input value={form.curriculum} onChange={(event) => setForm({ ...form, curriculum: event.target.value })} placeholder="Malawi curriculum" /></label>
-          <label className="field-label">Sector <span className="font-normal text-muted">(optional)</span><select value={form.qualification} onChange={(event) => setForm({ ...form, qualification: event.target.value })}><option value="">Not specified</option><option>Primary school</option><option>Secondary school</option><option>Tertiary education</option><option>TVET</option><option>Teacher education</option><option>Cambridge</option><option>Other</option></select></label>
           <label className="field-label">Publisher <span className="font-normal text-muted">(optional)</span><input value={form.publisher} onChange={(event) => setForm({ ...form, publisher: event.target.value })} placeholder="Publisher or author" /></label>
-          <label className="field-label">Year <span className="font-normal text-muted">(optional)</span><input type="number" min="1900" max="2100" value={form.year} onChange={(event) => setForm({ ...form, year: event.target.value })} /></label>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="field-label">How should this book be listed?
@@ -162,7 +167,7 @@ export function SubmitBookModal({ onClose }: { onClose: () => void }) {
         <Button type="submit" disabled={submit.isPending} className="w-full bg-green text-white hover:bg-green/90">
           {submit.isPending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />} Send to moderation
         </Button>
-        <p className="flex items-center gap-2 text-xs text-muted"><BookOpen size={14} /> Approved free books appear in the public library under your name. Books for sale go live in the shop after moderation.</p>
+        <p className="flex items-center gap-2 text-xs text-muted"><BookOpen size={14} /> Approved free books appear in the public library under your name, filed by class or programme. Books for sale go live in the shop after moderation.</p>
       </form>
     </ModalShell>
   );

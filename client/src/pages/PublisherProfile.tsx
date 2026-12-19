@@ -1,8 +1,8 @@
 import { useMemo } from "react";
 import { Link, useParams, useRoute } from "wouter";
-import { BookCard } from "@/components/library/BookCard";
 import { collectionMatches, useLibraryCatalog, useMarketplaceItems, type LibraryItem } from "@/components/library/catalog";
 import { PublisherAvatar } from "@/components/library/PublisherAvatar";
+import { PublisherShelf } from "@/components/library/PublisherShelf";
 import { ShareDialog } from "@/components/library/ShareDialog";
 import { useBookActions } from "@/components/library/useBookActions";
 import { SiteFooter } from "@/components/site/SiteFooter";
@@ -49,8 +49,6 @@ export default function PublisherProfilePage() {
   const comments = isPerson
     ? (personQuery.data?.comments ?? [])
     : (collectionComments.data ?? []).map((comment) => ({ ...comment, itemTitle: titles.get(`${comment.itemType}:${comment.itemId}`) ?? comment.itemTitle }));
-  const books = items.filter((item) => item.category !== "papers");
-  const papers = items.filter((item) => item.category === "papers");
   const name = personQuery.data?.name ?? (collectionName || items[0]?.uploaderName || items[0]?.publisher || "Publisher");
   const avatarUrl = personQuery.data?.avatarUrl ?? items.find((item) => item.uploaderAvatarUrl)?.uploaderAvatarUrl ?? null;
   const catalogLoading = catalog.isLoading || marketplace.isLoading;
@@ -87,27 +85,13 @@ export default function PublisherProfilePage() {
             <div>
               <p className="eyebrow">{isPerson ? "Publisher profile" : "Collection"}</p>
               <h1 className="mt-2 font-display text-4xl font-semibold tracking-tight">{name}</h1>
-              <p className="mt-3 text-sm text-muted">{catalogLoading ? "Loading titles…" : `${items.length} titles · ${books.length} books and guides · ${papers.length} past papers`}</p>
+              <p className="mt-3 text-sm text-muted">{catalogLoading ? "Loading titles…" : `${items.length} titles, filed by class, programme and year`}</p>
             </div>
           </div>
         </section>
 
         <section className="container py-10">
-          <h2 className="font-display text-2xl font-semibold text-ink">Books and guides</h2>
-          <div className="book-grid mt-5">
-            {books.map((item) => (
-              <BookCard key={item.key} item={item} saved={savedKeys.has(item.key)} onOpen={openItem} onToggleSave={handleToggleSave} onShare={() => setShareItem(item)} />
-            ))}
-          </div>
-          {books.length === 0 && <p className="mt-4 text-sm text-muted">No books on this profile yet.</p>}
-
-          <h2 className="mt-12 font-display text-2xl font-semibold text-ink">Past papers</h2>
-          <div className="book-grid mt-5">
-            {papers.map((item) => (
-              <BookCard key={item.key} item={item} saved={savedKeys.has(item.key)} onOpen={openItem} onToggleSave={handleToggleSave} onShare={() => setShareItem(item)} />
-            ))}
-          </div>
-          {papers.length === 0 && <p className="mt-4 text-sm text-muted">No past papers on this profile yet.</p>}
+          <PublisherShelf items={items} loading={catalogLoading} savedKeys={savedKeys} onOpen={openItem} onToggleSave={handleToggleSave} onShare={setShareItem} />
 
           <h2 className="mt-12 font-display text-2xl font-semibold text-ink">Comments on their books</h2>
           <div className="mt-5 space-y-4">

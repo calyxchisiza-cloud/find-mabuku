@@ -4,6 +4,7 @@ import { z } from "zod";
 import { COOKIE_NAME } from "../../shared/const.js";
 import { users } from "../../drizzle/schema.js";
 import { publicAvatarUrl, sniffImage } from "../avatars.js";
+import { getBookRatingSummary, getMyBookRating, submitBookRating } from "../bookRatings.js";
 import { addBookComment, listBookComments, listCommentsForItems, listPublisherComments } from "../comments.js";
 import { assertStorageHeadroom } from "../_core/storageUsage.js";
 import { getSessionCookieOptions } from "../_core/cookies.js";
@@ -103,6 +104,30 @@ export const accountRoutes = {
         deviceId: ctx.deviceId,
         displayName: input.displayName ?? ctx.user?.name ?? null,
         message: input.message,
+      });
+    }),
+  }),
+  bookRatings: router({
+    summary: publicProcedure.input(z.object({
+      itemType: z.enum(["paper", "resource"]),
+      itemId: z.number().int().positive(),
+    })).query(({ input }) => getBookRatingSummary(input.itemType, input.itemId)),
+    mine: publicProcedure.input(z.object({
+      itemType: z.enum(["paper", "resource"]),
+      itemId: z.number().int().positive(),
+    })).query(({ input, ctx }) => getMyBookRating({ itemType: input.itemType, itemId: input.itemId, userId: ctx.user?.id ?? null, deviceId: ctx.deviceId })),
+    submit: publicProcedure.input(z.object({
+      itemType: z.enum(["paper", "resource"]),
+      itemId: z.number().int().positive(),
+      stars: z.number().int().min(1).max(5),
+    })).mutation(async ({ input, ctx }) => {
+      await enforceRateLimit(ctx.req, "book-ratings", "BOOK_RATING_RATE_LIMIT_MAX", "BOOK_RATING_RATE_LIMIT_WINDOW_MS", 20, 60 * 60 * 1000);
+      return submitBookRating({
+        itemType: input.itemType,
+        itemId: input.itemId,
+        userId: ctx.user?.id ?? null,
+        deviceId: ctx.deviceId,
+        stars: input.stars,
       });
     }),
   }),

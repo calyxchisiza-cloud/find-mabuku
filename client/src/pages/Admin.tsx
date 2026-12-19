@@ -11,10 +11,12 @@ import { ActivityChart, ChartLegend } from "@/components/dashboard/ActivityChart
 import { BlockedAccessPanel, UserDevicesPanel } from "@/components/admin/DevicesPanel";
 import { DeviceRegistryPanel } from "@/components/admin/DeviceRegistry";
 import { RatingsPanel } from "@/components/admin/RatingsPanel";
-import { CategoryAccess, DownloadForm, downloadCategoryLabels, PaperItem, ResourceItem, Row, paperTypeLabels, defaultUpload, defaultResource, resourceForms, formatBytes, formatDate, visitDayLabels, mwk, moneyBadge, paymentPurposeLabels, paymentActorName, readFileAsDataUrl, statusBadge } from "@/components/admin/adminFormat";
+import { CategoryAccess, DownloadForm, downloadCategoryLabels, PaperItem, ResourceItem, Row, paperTypeLabels, defaultUpload, defaultResource, formatBytes, formatDate, visitDayLabels, mwk, moneyBadge, paymentPurposeLabels, paymentActorName, readFileAsDataUrl, statusBadge } from "@/components/admin/adminFormat";
 import { StagingPreview, AdminFileLink, EditModal } from "@/components/admin/AdminItemModals";
 import { AdminDiscountsPanel, AdminDevelopersPanel, PlanPricesPanel } from "@/components/admin/AdminMoneySettings";
 import { AvatarUpload } from "@/components/account/AvatarUpload";
+import { BookCatalogFields, catalogPlacement, type CatalogFieldsValue } from "@/components/library/BookCatalogFields";
+import type { ProgrammeId } from "@/components/library/programmes";
 
 type Tab = "overview" | "library" | "submissions" | "money" | "developers" | "users" | "devices" | "ratings" | "settings" | "alerts" | "backups" | "uploads";
 
@@ -273,11 +275,24 @@ export default function Admin() {
     const file = fileRef.current?.files?.[0];
     if (!file) return;
     const dataUrl = await readFileAsDataUrl(file);
+    const placement = catalogPlacement({
+      level: upload.level,
+      form: upload.form,
+      programme: upload.programme as ProgrammeId,
+      subject: upload.subject,
+      year: upload.year,
+    });
     await directUpload.mutateAsync({
-      ...upload,
-      year: Number(upload.year),
+      title: upload.title,
+      qualification: placement.qualification,
+      form: placement.form,
+      subject: placement.subject,
+      year: placement.year,
       paperType: upload.paperType as "question_paper" | "answer_key" | "marking_scheme" | "mock_paper" | "study_notes",
       sourceUrl: upload.sourceUrl,
+      sourceLabel: upload.sourceLabel,
+      description: upload.description,
+      rightsStatus: upload.rightsStatus,
       fileName: file.name,
       mimeType: file.type as "application/pdf" | "image/jpeg" | "image/png",
       fileBase64: dataUrl.split(",")[1] ?? "",
@@ -286,7 +301,18 @@ export default function Admin() {
 
   const handleResourceUpload = async (event: React.FormEvent) => {
     event.preventDefault();
-    const year = Number(resource.year);
+    const placement = catalogPlacement({
+      level: resource.level,
+      form: resource.form,
+      programme: resource.programme as ProgrammeId,
+      subject: resource.subject,
+      year: resource.year,
+    });
+    const year = placement.year;
+    if (!Number.isFinite(year) || year < 1900) {
+      toast.error("Add the year this book is for.");
+      return;
+    }
     if (resource.linkOnly) {
       if (!resource.sourceUrl) {
         toast.error("Add the original source link to publish without using storage.");
@@ -296,11 +322,11 @@ export default function Admin() {
         title: resource.title,
         resourceType: resource.resourceType,
         curriculum: resource.curriculum,
-        qualification: resource.qualification || null,
-        form: resource.form,
-        subject: resource.subject,
+        qualification: placement.qualification,
+        form: placement.form,
+        subject: placement.subject,
         publisher: resource.publisher || undefined,
-        year: Number.isFinite(year) && year > 0 ? year : null,
+        year,
         sourceUrl: resource.sourceUrl,
         sourceLabel: resource.sourceLabel || undefined,
         description: resource.description || undefined,
@@ -315,11 +341,11 @@ export default function Admin() {
       title: resource.title,
       resourceType: resource.resourceType,
       curriculum: resource.curriculum,
-      qualification: resource.qualification || null,
-      form: resource.form,
-      subject: resource.subject,
+      qualification: placement.qualification,
+      form: placement.form,
+      subject: placement.subject,
       publisher: resource.publisher,
-      year: Number.isFinite(year) && year > 0 ? year : null,
+      year,
       sourceUrl: resource.sourceUrl,
       sourceLabel: resource.sourceLabel,
       description: resource.description,
@@ -1234,14 +1260,13 @@ export default function Admin() {
           <section className="app-panel">
             <div className="flex items-start gap-3"><span className="app-kpi-icon shrink-0"><FileText size={18} /></span><div><p className="app-panel-title">Add a paper</p><p className="mt-1 text-sm leading-6 text-muted">Use only when the selected rights status has been checked.</p></div></div>
             <form onSubmit={handleUpload} className="mt-5 space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                <label className="field-label">Paper title<input required value={upload.title} onChange={(event) => setUpload({ ...upload, title: event.target.value })} placeholder="e.g. JCE Mathematics Paper 1" /></label>
-                <label className="field-label">Subject<input required value={upload.subject} onChange={(event) => setUpload({ ...upload, subject: event.target.value })} placeholder="Mathematics" /></label>
-                <label className="field-label">Sector / curriculum<select value={upload.qualification} onChange={(event) => setUpload({ ...upload, qualification: event.target.value })}><option>Primary school</option><option>Secondary school</option><option>Tertiary education</option><option>TVET</option><option>Teacher education</option><option>Cambridge</option><option>Other</option></select></label>
-                <label className="field-label">Form<select value={upload.form} onChange={(event) => setUpload({ ...upload, form: event.target.value })}>{["Form 1", "Form 2", "Form 3", "Form 4"].map((item) => <option key={item}>{item}</option>)}</select></label>
-                <label className="field-label">Year<input required type="number" min="1950" max="2100" value={upload.year} onChange={(event) => setUpload({ ...upload, year: event.target.value })} /></label>
-                <label className="field-label">Paper type<select value={upload.paperType} onChange={(event) => setUpload({ ...upload, paperType: event.target.value })}>{Object.entries(paperTypeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-              </div>
+              <label className="field-label">Paper title<input required value={upload.title} onChange={(event) => setUpload({ ...upload, title: event.target.value })} placeholder="e.g. JCE Mathematics Paper 1" /></label>
+              <BookCatalogFields
+                value={{ level: upload.level, form: upload.form, programme: upload.programme as CatalogFieldsValue["programme"], subject: upload.subject, year: upload.year }}
+                onChange={(next) => setUpload({ ...upload, ...next })}
+                yearMin={1950}
+              />
+              <label className="field-label">Paper type<select value={upload.paperType} onChange={(event) => setUpload({ ...upload, paperType: event.target.value })}>{Object.entries(paperTypeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="field-label">Rights status<select value={upload.rightsStatus} onChange={(event) => setUpload({ ...upload, rightsStatus: event.target.value as typeof upload.rightsStatus })}><option value="permission_cleared">Permission cleared</option><option value="user_owned">Uploader-owned</option><option value="public_domain">Public domain</option></select></label>
                 <label className="field-label">File <span className="font-normal text-muted">(PDF, JPG or PNG, max 30 MB)</span><input ref={fileRef} required type="file" accept="application/pdf,image/jpeg,image/png" className="file-input" /></label>
@@ -1257,15 +1282,15 @@ export default function Admin() {
             <form onSubmit={handleResourceUpload} className="mt-5 space-y-4">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <label className="field-label">Title<input required value={resource.title} onChange={(event) => setResource({ ...resource, title: event.target.value })} placeholder="e.g. Siyavula Mathematics Grade 7" /></label>
-                <label className="field-label">Subject<input required value={resource.subject} onChange={(event) => setResource({ ...resource, subject: event.target.value })} placeholder="Mathematics" /></label>
                 <label className="field-label">Resource type<select value={resource.resourceType} onChange={(event) => setResource({ ...resource, resourceType: event.target.value as typeof resource.resourceType })}>{["textbook", "workbook", "revision_guide", "teacher_guide", "dictionary", "syllabus", "course_material", "other"].map((value) => <option key={value} value={value}>{value.replace(/_/g, " ")}</option>)}</select></label>
                 <label className="field-label">Curriculum<input value={resource.curriculum} onChange={(event) => setResource({ ...resource, curriculum: event.target.value })} placeholder="Malawi curriculum" /></label>
-                <label className="field-label">Sector / qualification <span className="font-normal text-muted">(optional)</span><select value={resource.qualification} onChange={(event) => setResource({ ...resource, qualification: event.target.value })}><option value="">Not specified</option><option>Primary school</option><option>Secondary school</option><option>Tertiary education</option><option>TVET</option><option>Teacher education</option><option>Cambridge</option><option>Other</option></select></label>
-                <label className="field-label">Form / level<select value={resource.form} onChange={(event) => setResource({ ...resource, form: event.target.value })}>{resourceForms.map((item) => <option key={item}>{item}</option>)}</select></label>
                 <label className="field-label">Publisher <span className="font-normal text-muted">(optional)</span><input value={resource.publisher} onChange={(event) => setResource({ ...resource, publisher: event.target.value })} placeholder="Siyavula Education" /></label>
-                <label className="field-label">Year <span className="font-normal text-muted">(optional)</span><input type="number" min="1900" max="2100" value={resource.year} onChange={(event) => setResource({ ...resource, year: event.target.value })} /></label>
                 <label className="field-label">Rights status<select value={resource.rightsStatus} onChange={(event) => setResource({ ...resource, rightsStatus: event.target.value as typeof resource.rightsStatus })}><option value="permission_cleared">Permission cleared</option><option value="user_owned">Uploader-owned</option><option value="public_domain">Public domain</option></select></label>
               </div>
+              <BookCatalogFields
+                value={{ level: resource.level, form: resource.form, programme: resource.programme as CatalogFieldsValue["programme"], subject: resource.subject, year: resource.year }}
+                onChange={(next) => setResource({ ...resource, ...next })}
+              />
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="field-label">Source link <span className="font-normal text-muted">(optional)</span><input type="url" value={resource.sourceUrl} onChange={(event) => setResource({ ...resource, sourceUrl: event.target.value })} placeholder="https://..." /></label>
                 <label className="field-label">Source label <span className="font-normal text-muted">(optional)</span><input value={resource.sourceLabel} onChange={(event) => setResource({ ...resource, sourceLabel: event.target.value })} placeholder="Siyavula official PDF" /></label>

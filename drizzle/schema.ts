@@ -227,6 +227,20 @@ export const bookComments = mysqlTable("bookComments", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 }, (table) => [index("bookComments_item").on(table.itemType, table.itemId, table.createdAt), index("bookComments_user").on(table.userId)]);
 
+export const bookRatings = mysqlTable("bookRatings", {
+  id: int("id").autoincrement().primaryKey(),
+  itemType: mysqlEnum("itemType", ["paper", "resource"]).notNull(),
+  itemId: int("itemId").notNull(),
+  userId: int("userId"),
+  deviceId: varchar("deviceId", { length: 64 }).notNull(),
+  stars: int("stars").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("bookRatings_device_item").on(table.deviceId, table.itemType, table.itemId),
+  uniqueIndex("bookRatings_user_item").on(table.userId, table.itemType, table.itemId),
+  index("bookRatings_item").on(table.itemType, table.itemId),
+]);
+
 export const readingProgress = mysqlTable("readingProgress", {
   id: int("id").autoincrement().primaryKey(),
   userId: int("userId").notNull(),

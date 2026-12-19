@@ -3,9 +3,10 @@ import { Check, Loader2, Send, ShieldCheck, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
 import { ModalShell } from "./ModalShell";
+import { BookCatalogFields, catalogPlacement, type CatalogFieldsValue } from "./BookCatalogFields";
 
-const forms = ["Form 1", "Form 2", "Form 3", "Form 4"];
 const MAX_BYTES = 30 * 1024 * 1024;
+const emptyCatalog: CatalogFieldsValue = { level: "secondary", form: "Form 2", programme: "computer-science", subject: "", year: "2024" };
 
 function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -18,7 +19,8 @@ function readFileAsDataUrl(file: File): Promise<string> {
 
 export function SubmitPaperModal({ onClose }: { onClose: () => void }) {
   const fileRef = useRef<HTMLInputElement>(null);
-  const [form, setForm] = useState({ title: "", qualification: "Secondary school", level: "Form 2", subject: "", year: "2024", paperType: "question_paper", sourceUrl: "", note: "", rightsConfirmed: false });
+  const [form, setForm] = useState({ title: "", paperType: "question_paper", sourceUrl: "", note: "", rightsConfirmed: false });
+  const [catalog, setCatalog] = useState(emptyCatalog);
   const [fileName, setFileName] = useState("");
   const [fileError, setFileError] = useState("");
   const [success, setSuccess] = useState("");
@@ -38,7 +40,8 @@ export function SubmitPaperModal({ onClose }: { onClose: () => void }) {
       fileBase64 = dataUrl.split(",")[1];
       mimeType = file.type;
     }
-    await submit.mutateAsync({ title: form.title, qualification: form.qualification, form: form.level, subject: form.subject, year: Number(form.year), paperType: form.paperType as "question_paper", sourceUrl: form.sourceUrl, note: form.note, rightsConfirmed: form.rightsConfirmed, fileName: file?.name, mimeType, fileBase64 });
+    const placement = catalogPlacement(catalog);
+    await submit.mutateAsync({ title: form.title, qualification: placement.qualification, form: placement.form, subject: placement.subject, year: placement.year, paperType: form.paperType as "question_paper", sourceUrl: form.sourceUrl, note: form.note, rightsConfirmed: form.rightsConfirmed, fileName: file?.name, mimeType, fileBase64 });
   };
 
   if (success) {
@@ -64,14 +67,9 @@ export function SubmitPaperModal({ onClose }: { onClose: () => void }) {
       </div>
 
       <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <label className="field-label">Paper title<input required value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} placeholder="e.g. JCE Mathematics Paper 1" /></label>
-          <label className="field-label">Subject<input required value={form.subject} onChange={(event) => setForm({ ...form, subject: event.target.value })} placeholder="Mathematics" /></label>
-          <label className="field-label">Sector / curriculum<select value={form.qualification} onChange={(event) => setForm({ ...form, qualification: event.target.value })}><option>Primary school</option><option>Secondary school</option><option>Tertiary education</option><option>TVET</option><option>Teacher education</option><option>Cambridge</option><option>Other</option></select></label>
-          <label className="field-label">Form<select value={form.level} onChange={(event) => setForm({ ...form, level: event.target.value })}>{forms.map((item) => <option key={item}>{item}</option>)}</select></label>
-          <label className="field-label">Year<input required type="number" min="1950" max="2100" value={form.year} onChange={(event) => setForm({ ...form, year: event.target.value })} /></label>
-          <label className="field-label">Paper type<select value={form.paperType} onChange={(event) => setForm({ ...form, paperType: event.target.value })}><option value="question_paper">Question paper</option><option value="answer_key">Answer key</option><option value="marking_scheme">Marking scheme</option><option value="mock_paper">Mock paper</option><option value="study_notes">Study notes</option></select></label>
-        </div>
+        <label className="field-label">Paper title<input required value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} placeholder="e.g. JCE Mathematics Paper 1" /></label>
+        <BookCatalogFields value={catalog} onChange={setCatalog} subjectLabel={catalog.level === "university" ? "Course" : "Subject"} yearMin={1950} />
+        <label className="field-label">Paper type<select value={form.paperType} onChange={(event) => setForm({ ...form, paperType: event.target.value })}><option value="question_paper">Question paper</option><option value="answer_key">Answer key</option><option value="marking_scheme">Marking scheme</option><option value="mock_paper">Mock paper</option><option value="study_notes">Study notes</option></select></label>
         <label className="field-label">Original source link <span className="font-normal text-muted">(optional)</span><input type="url" value={form.sourceUrl} onChange={(event) => setForm({ ...form, sourceUrl: event.target.value })} placeholder="https://..." /></label>
         <label className="field-label">File <span className="font-normal text-muted">(PDF, JPG or PNG, max 30 MB)</span>
           <input ref={fileRef} type="file" accept="application/pdf,image/jpeg,image/png" onChange={(event) => { setFileError(""); setFileName(event.target.files?.[0]?.name ?? ""); }} className="file-input" />

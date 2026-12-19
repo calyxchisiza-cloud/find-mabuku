@@ -9,6 +9,7 @@ import { getSubscriptionStatus } from "../marketplace.js";
 import { getAdsDecision, getNewsSubscriptionForUser, saveNewsSubscription, unsubscribeNews } from "../settings.js";
 import { touchTrackedDevice, touchUserDevice } from "../devices.js";
 import { paperTypeSchema, qualificationSchema, enforceRateLimit } from "./shared.js";
+import { assertBookPlacement } from "../catalogPlacement.js";
 
 export const libraryRoutes = {
   papers: router({
@@ -32,6 +33,7 @@ export const libraryRoutes = {
       await enforceRateLimit(ctx.req, "submit", "SUBMIT_RATE_LIMIT_MAX", "SUBMIT_RATE_LIMIT_WINDOW_MS", 5, 60 * 60 * 1000);
       if (!input.rightsConfirmed) throw new Error("Please confirm that you have permission to share this file.");
       if (!input.fileBase64 && !input.sourceUrl) throw new Error("Add a file or a link to the original source so a moderator can verify it.");
+      assertBookPlacement({ qualification: input.qualification, form: input.form, subject: input.subject, year: input.year });
       let storageKey: string | undefined;
       if (input.fileBase64) {
         const mime = input.mimeType ?? "application/pdf";
@@ -187,11 +189,11 @@ export const libraryRoutes = {
       title: z.string().min(3).max(255),
       resourceType: z.enum(["textbook", "workbook", "revision_guide", "teacher_guide", "dictionary", "syllabus", "course_material", "other"]),
       curriculum: z.string().max(120).default("Malawi curriculum"),
-      qualification: z.string().max(120).optional(),
+      qualification: z.string().min(2).max(120),
       form: z.string().min(1).max(32),
       subject: z.string().min(2).max(120),
       publisher: z.string().max(255).optional(),
-      year: z.number().int().min(1900).max(2100).optional(),
+      year: z.number().int().min(1900).max(2100),
       description: z.string().max(5000).optional(),
       sourceUrl: z.string().url().max(1000).optional().or(z.literal("")),
       listingMode: z.enum(["free", "sale"]).default("free"),
@@ -204,6 +206,7 @@ export const libraryRoutes = {
       await enforceRateLimit(ctx.req, "submit", "SUBMIT_RATE_LIMIT_MAX", "SUBMIT_RATE_LIMIT_WINDOW_MS", 5, 60 * 60 * 1000);
       if (!input.rightsConfirmed) throw new Error("Please confirm that you have permission to share this file.");
       if (!input.fileBase64 && !input.sourceUrl) throw new Error("Add a file or a link to the original source so a moderator can verify it.");
+      assertBookPlacement({ qualification: input.qualification, form: input.form, subject: input.subject, year: input.year });
       if (input.listingMode === "sale") {
         if (!input.fileBase64) throw new Error("A book for sale needs a PDF file.");
         if ((input.mimeType ?? "application/pdf") !== "application/pdf") throw new Error("Only PDF files can be sold.");

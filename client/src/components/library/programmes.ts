@@ -486,6 +486,8 @@ export function programmeForSubject(subject: string): ProgrammeId {
 
 export function programmeForItem(input: { subject: string; qualification?: string | null; form?: string }): ProgrammeId {
   if (isSecondaryItem(input)) return "school";
+  const fromQualification = programmeByLabel.get(normalise(input.qualification ?? ""));
+  if (fromQualification && fromQualification !== "school") return fromQualification;
   if (isTertiaryItem(input)) return programmeForSubject(input.subject);
   return programmeForSubject(input.subject);
 }

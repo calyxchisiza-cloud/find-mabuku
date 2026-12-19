@@ -8,6 +8,7 @@ import { approveStagingRecord, createEducationalResource, createPaper, deletePap
 import { storageGetSignedUrl, storagePutPrivate, storagePutPublic } from "../storage.js";
 import { adminListAllListings, adminMoneyOverview, adminRemoveListing, approveWithdrawal, createListing, getSellerProfile, rejectWithdrawal, saveSellerProfile } from "../marketplace.js";
 import { nextCatalogDistributor } from "../distributors.js";
+import { assertBookPlacement } from "../catalogPlacement.js";
 import { adsMode, clearEmailOutbox, getDownloadPolicy, getEmailStatus, getPlanPrices, listEmailOutbox, listNewsSubscriptions, queueAdminEmail, queueItemAlertById, removeNewsSubscription, sendPendingEmails, setAdsMode, setDownloadPolicy, setPlanPrices } from "../settings.js";
 import { createDiscountCode, listDiscountCodes, listRecentRedemptions, removeDiscountCode, setDiscountActive, updateDiscountCode } from "../discounts.js";
 import { listDevelopersForAdmin, setDeveloperStatus } from "../developers.js";
@@ -223,8 +224,12 @@ export const adminRoutes = {
         await notifyCatalog("item.removed", "paper", input.id, title);
         return result;
       }),
-      create: adminProcedure.input(z.object({ title: z.string().min(3), qualification: qualificationSchema, form: z.string(), subject: z.string(), year: z.number().int(), paperType: paperTypeSchema, sourceUrl: z.string().url().optional(), sourceLabel: z.string().optional(), storageKey: z.string().optional(), rightsStatus: z.enum(["link_only", "permission_cleared", "user_owned", "public_domain", "pending_review", "rejected"]), status: z.enum(["draft", "published", "pending", "rejected"]), description: z.string().optional() })).mutation(async ({ input }) => createPaper({ ...input, uploaderUserId: await nextCatalogDistributor("paper"), sourceUrl: input.sourceUrl ?? null, sourceLabel: input.sourceLabel ?? null, storageKey: input.storageKey ?? null, description: input.description ?? null })),
+      create: adminProcedure.input(z.object({ title: z.string().min(3), qualification: qualificationSchema, form: z.string(), subject: z.string(), year: z.number().int(), paperType: paperTypeSchema, sourceUrl: z.string().url().optional(), sourceLabel: z.string().optional(), storageKey: z.string().optional(), rightsStatus: z.enum(["link_only", "permission_cleared", "user_owned", "public_domain", "pending_review", "rejected"]), status: z.enum(["draft", "published", "pending", "rejected"]), description: z.string().optional() })).mutation(async ({ input }) => {
+        assertBookPlacement({ qualification: input.qualification, form: input.form, subject: input.subject, year: input.year });
+        return createPaper({ ...input, uploaderUserId: await nextCatalogDistributor("paper"), sourceUrl: input.sourceUrl ?? null, sourceLabel: input.sourceLabel ?? null, storageKey: input.storageKey ?? null, description: input.description ?? null });
+      }),
       upload: adminProcedure.input(z.object({ title: z.string().min(3).max(255), qualification: qualificationSchema, form: z.string().min(1).max(32), subject: z.string().min(2).max(120), year: z.number().int().min(1950).max(2100), paperType: paperTypeSchema, sourceUrl: z.string().url().max(1000).optional().or(z.literal("")), sourceLabel: z.string().max(255).optional(), description: z.string().max(5000).optional(), rightsStatus: z.enum(["permission_cleared", "user_owned", "public_domain"]), fileName: z.string().max(255), mimeType: z.enum(["application/pdf", "image/jpeg", "image/png"]), fileBase64: z.string().max(45_000_000) })).mutation(async ({ input, ctx }) => {
+        assertBookPlacement({ qualification: input.qualification, form: input.form, subject: input.subject, year: input.year });
         if (Buffer.byteLength(input.fileBase64, "base64") > 30 * 1024 * 1024) throw new Error("Files must be 30 MB or smaller.");
         await assertStorageHeadroom(Buffer.byteLength(input.fileBase64, "base64"));
         const safeName = input.fileName.replace(/[^a-zA-Z0-9._-]/g, "-").slice(-180) || "paper";
@@ -260,6 +265,7 @@ export const adminRoutes = {
     }),
     resources: router({
       create: adminProcedure.input(z.object({ title: z.string().min(3).max(255), resourceType: z.enum(["textbook", "workbook", "revision_guide", "teacher_guide", "dictionary", "syllabus", "course_material", "other"]), curriculum: z.string().max(120).default("Malawi curriculum"), qualification: qualificationSchema.nullable().optional(), form: z.string().min(1).max(32), subject: z.string().min(2).max(120), publisher: z.string().max(255).optional(), year: z.number().int().min(1900).max(2100).nullable().optional(), sourceUrl: z.string().url().max(1000).optional().or(z.literal("")), sourceLabel: z.string().max(255).optional(), description: z.string().max(5000).optional(), rightsStatus: z.enum(["link_only", "permission_cleared", "user_owned", "public_domain"]), storageKey: z.string().max(512).optional() })).mutation(async ({ input, ctx }) => {
+        assertBookPlacement({ qualification: input.qualification, form: input.form, subject: input.subject, year: input.year });
         const id = await createEducationalResource({ ...input, qualification: input.qualification ?? null, year: input.year ?? null, sourceUrl: input.sourceUrl || null, sourceLabel: input.sourceLabel || null, description: input.description || null, storageKey: input.storageKey || null, status: "published", uploaderUserId: await nextCatalogDistributor("book") });
         await notifyCatalog("item.published", "resource", id, input.title);
         return id;
@@ -320,6 +326,7 @@ export const adminRoutes = {
         listingMode: z.enum(["free", "sale"]).default("free"),
         priceMwk: z.number().int().min(500).max(200_000).optional(),
       })).mutation(async ({ input }) => {
+        assertBookPlacement({ qualification: input.qualification, form: input.form, subject: input.subject, year: input.year });
         if (Buffer.byteLength(input.fileBase64, "base64") > 30 * 1024 * 1024) throw new Error("Files must be 30 MB or smaller.");
         await assertStorageHeadroom(Buffer.byteLength(input.fileBase64, "base64"));
         const distributorId = await nextCatalogDistributor("book");

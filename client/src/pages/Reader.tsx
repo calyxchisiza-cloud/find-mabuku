@@ -7,7 +7,7 @@ import { SiteHeader } from "@/components/site/SiteHeader";
 import { BookCard } from "@/components/library/BookCard";
 import { ModalShell } from "@/components/library/ModalShell";
 import { PlusGatePanel } from "@/components/library/PlusGatePanel";
-import { RatingCard } from "@/components/library/RatingCard";
+import { BookRating } from "@/components/library/BookRating";
 import { BookComments } from "@/components/library/BookComments";
 import { PublisherAvatar } from "@/components/library/PublisherAvatar";
 import { ShareDialog } from "@/components/library/ShareDialog";
@@ -437,9 +437,9 @@ export default function ReaderPage() {
         {item.description && <p className="mt-5 max-w-3xl text-sm leading-7 text-muted">{item.description}</p>}
         <p className="mt-3 flex items-start gap-2 text-xs leading-5 text-muted"><Info size={13} className="mt-0.5 shrink-0" /> {hosted ? "Hosted after rights review and moderation." : "Source-linked: the original site controls access."}</p>
 
-        {!item.listingId && <BookComments itemType={item.itemType} itemId={item.id} />}
+        {!item.listingId && <BookRating itemType={item.itemType} itemId={item.id} itemTitle={item.title} />}
 
-        <RatingCard itemTitle={item.title} />
+        {!item.listingId && <BookComments itemType={item.itemType} itemId={item.id} />}
 
         {related.length > 0 && (
           <section className="mt-14">
