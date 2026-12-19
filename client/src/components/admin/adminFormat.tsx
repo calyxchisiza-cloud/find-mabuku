@@ -65,6 +65,9 @@ export const defaultResource = {
   sourceLabel: "",
   description: "",
   rightsStatus: "permission_cleared" as "permission_cleared" | "user_owned" | "public_domain",
+  listingMode: "free" as "free" | "sale",
+  priceMwk: "1500",
+  linkOnly: false,
 };
 
 export const resourceForms = ["Form 1", "Form 2", "Form 3", "Form 4", "Grade 7", "All levels"];

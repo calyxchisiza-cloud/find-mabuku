@@ -76,6 +76,7 @@ export default function ReaderPage() {
         viewCount: row.viewCount,
         downloadCount: row.downloadCount,
         createdAt: row.createdAt,
+        uploaderName: "uploaderName" in row ? row.uploaderName : null,
       });
     }
     return resourceToItem({
@@ -96,6 +97,7 @@ export default function ReaderPage() {
       viewCount: row.viewCount,
       downloadCount: row.downloadCount,
       createdAt: row.createdAt,
+      uploaderName: "uploaderName" in row ? row.uploaderName : null,
     });
   }, [gateQuery.data]);
 
@@ -368,7 +370,13 @@ export default function ReaderPage() {
         <header className="mt-4 border-b border-border pb-5">
           <p className="eyebrow">{item.kindLabel}{item.qualification ? ` · ${item.qualification}` : ""} · {item.form}</p>
           <h1 className="mt-2 max-w-4xl font-display text-3xl font-semibold leading-tight text-ink sm:text-4xl">{item.title}</h1>
-          <p className="mt-2 text-sm text-muted">{item.subject}{item.year ? ` · ${item.year}` : ""}{item.publisher ? ` · ${item.publisher}` : ""}</p>
+          <p className="mt-2 text-sm text-muted">{item.subject}{item.year ? ` · ${item.year}` : ""}</p>
+          {item.publisher && (
+            <p className="mt-1 text-sm text-ink">
+              Published by{" "}
+              <Link href={`/library?publisher=${encodeURIComponent(item.publisher)}`} className="font-semibold text-green">{item.publisher}</Link>
+            </p>
+          )}
           <p className="book-stats mt-3">
             <span className="inline-flex items-center gap-1"><Eye size={13} /> {formatCount(item.viewCount)} views</span>
             <span className="inline-flex items-center gap-1"><Download size={13} /> {formatCount(item.downloadCount)} downloads</span>

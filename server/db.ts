@@ -4,6 +4,7 @@ import mysql from "mysql2/promise";
 import { InsertAiRun, InsertEducationalResource, InsertPaper, InsertPaperStaging, InsertPaperSubmission, InsertResourceSubmission, InsertUser, aiRuns, educationalResources, libraryEvents, marketplaceListings, newsSubscriptions, paperStaging, paperSubmissions, papers, readingProgress, resourceSubmissions, savedAiWork, savedItems, subscriptions, userDevices, users } from "../drizzle/schema.js";
 import { ENV } from './_core/env.js';
 import { storagePutPublic, storageRead, storageDelete, storageList } from "./storage.js";
+import { attachUploaderNames, nextCatalogDistributor } from "./distributors.js";
 
 const IDLE_TIMEOUT_MS = 240_000;
 const CONNECTION_LOST_CODES = new Set(["PROTOCOL_CONNECTION_LOST", "ECONNRESET", "EPIPE"]);
@@ -91,7 +92,8 @@ export async function listPublishedPapers() {
         and(eq(papers.rightsStatus, "link_only"), isNotNull(papers.sourceUrl), isNull(papers.storageKey)),
       ),
     ))
-    .orderBy(desc(papers.year), papers.qualification, papers.form, papers.subject);
+    .orderBy(desc(papers.year), papers.qualification, papers.form, papers.subject)
+    .then((rows) => attachUploaderNames(rows));
 }
 
 export async function listPublishedResources() {
@@ -100,16 +102,19 @@ export async function listPublishedResources() {
   // Only hosted files are public: catalogue entries without a copy we serve
   // are not shown at all. Plus-search books (Excel and Succeed / Arise) stay
   // out of the open shelf — subscribers find them only via search.
-  return db
+  const rows = await db
     .select()
     .from(educationalResources)
     .where(and(
       eq(educationalResources.status, "published"),
       eq(educationalResources.catalogAccess, "public"),
-      inArray(educationalResources.rightsStatus, [...PUBLIC_RIGHTS_STATUSES]),
-      isNotNull(educationalResources.storageKey),
+      or(
+        and(inArray(educationalResources.rightsStatus, [...PUBLIC_RIGHTS_STATUSES]), isNotNull(educationalResources.storageKey)),
+        and(eq(educationalResources.rightsStatus, "link_only"), isNotNull(educationalResources.sourceUrl), isNull(educationalResources.storageKey)),
+      ),
     ))
     .orderBy(desc(educationalResources.createdAt));
+  return attachUploaderNames(rows);
 }
 
 /** Mabuku Plus only: premium series that appear when the learner searches. */
@@ -128,8 +133,9 @@ export async function listPlusSearchResources(query: string) {
       isNotNull(educationalResources.storageKey),
     ))
     .orderBy(desc(educationalResources.createdAt));
-  return rows.filter((row) => {
-    const haystack = [row.title, row.subject, row.form, row.publisher ?? "", row.qualification ?? "", row.description ?? ""]
+  const named = await attachUploaderNames(rows);
+  return named.filter((row) => {
+    const haystack = [row.title, row.subject, row.form, row.publisher ?? "", row.uploaderName ?? "", row.sourceLabel ?? "", row.qualification ?? "", row.description ?? ""]
       .join(" ")
       .toLowerCase();
     return haystack.includes(needle);
@@ -169,6 +175,7 @@ export async function getPublishedItemMeta(itemType: "paper" | "resource", id: n
         downloadCount: papers.downloadCount,
         createdAt: papers.createdAt,
         paperType: papers.paperType,
+        uploaderUserId: papers.uploaderUserId,
       })
       .from(papers)
       .where(and(
@@ -180,7 +187,9 @@ export async function getPublishedItemMeta(itemType: "paper" | "resource", id: n
         ),
       ))
       .limit(1);
-    return row ? { ...row, itemType: "paper" as const, catalogAccess: "public" as const, resourceType: null as string | null, publisher: null as string | null, curriculum: null as string | null } : null;
+    if (!row) return null;
+    const [named] = await attachUploaderNames([row]);
+    return { ...named, itemType: "paper" as const, catalogAccess: "public" as const, resourceType: null as string | null, publisher: null as string | null, curriculum: null as string | null };
   }
   const [row] = await db
     .select({
@@ -202,16 +211,21 @@ export async function getPublishedItemMeta(itemType: "paper" | "resource", id: n
       publisher: educationalResources.publisher,
       curriculum: educationalResources.curriculum,
       catalogAccess: educationalResources.catalogAccess,
+      uploaderUserId: educationalResources.uploaderUserId,
     })
     .from(educationalResources)
     .where(and(
       eq(educationalResources.id, id),
       eq(educationalResources.status, "published"),
-      inArray(educationalResources.rightsStatus, [...PUBLIC_RIGHTS_STATUSES]),
-      isNotNull(educationalResources.storageKey),
+      or(
+        and(inArray(educationalResources.rightsStatus, [...PUBLIC_RIGHTS_STATUSES]), isNotNull(educationalResources.storageKey)),
+        and(eq(educationalResources.rightsStatus, "link_only"), isNotNull(educationalResources.sourceUrl)),
+      ),
     ))
     .limit(1);
-  return row ? { ...row, itemType: "resource" as const, paperType: null as string | null } : null;
+  if (!row) return null;
+  const [named] = await attachUploaderNames([row]);
+  return { ...named, itemType: "resource" as const, paperType: null as string | null };
 }
 
 // Single-row lookup for server-rendered <head> tags on /read/... routes.
@@ -320,14 +334,16 @@ export async function setResourceStatus(id: number, status: "draft" | "published
 export async function createPaper(input: InsertPaper) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
-  const result = await db.insert(papers).values(input);
+  const uploaderUserId = input.uploaderUserId ?? await nextCatalogDistributor("paper");
+  const result = await db.insert(papers).values({ ...input, uploaderUserId });
   return Number(result[0].insertId);
 }
 
 export async function createEducationalResource(input: InsertEducationalResource) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
-  const result = await db.insert(educationalResources).values(input);
+  const uploaderUserId = input.uploaderUserId ?? await nextCatalogDistributor("book");
+  const result = await db.insert(educationalResources).values({ ...input, uploaderUserId });
   return Number(result[0].insertId);
 }
 
@@ -364,7 +380,7 @@ export async function moderateSubmission(id: number, status: "approved" | "rejec
     const extension = item.storageKey.toLowerCase().split(".").pop();
     const mimeType = extension === "png" ? "image/png" : extension === "jpg" || extension === "jpeg" ? "image/jpeg" : "application/pdf";
     const stored = await storagePutPublic(`papers/${Date.now()}-${item.id}.${extension || "pdf"}`, file, mimeType);
-    createdPaperId = await createPaper({ title: item.title, qualification: item.qualification, form: item.form, subject: item.subject, year: item.year, paperType: item.paperType, sourceUrl: item.sourceUrl, storageKey: stored.key, sourceLabel: "Community submission", rightsStatus: "permission_cleared", status: "published", description: item.note });
+    createdPaperId = await createPaper({ title: item.title, qualification: item.qualification, form: item.form, subject: item.subject, year: item.year, paperType: item.paperType, sourceUrl: item.sourceUrl, storageKey: stored.key, sourceLabel: "Community submission", rightsStatus: "permission_cleared", status: "published", description: item.note, uploaderUserId: item.uploaderUserId });
   }
   await db.update(paperSubmissions).set({ status, moderationNote, reviewedBy: reviewerId, reviewedAt: new Date() }).where(eq(paperSubmissions.id, id));
   return { ...item, createdPaperId };
@@ -462,6 +478,34 @@ export async function moderateResourceSubmission(id: number, status: "approved" 
   }
   if (!item.storageKey) {
     throw new Error("This submission has no uploaded file. Ask the member to resubmit the file before approving.");
+  }
+  const priceMwk = item.priceMwk && item.priceMwk >= 500 ? item.priceMwk : null;
+  if (priceMwk) {
+    if (!item.uploaderUserId) throw new Error("A paid book needs a signed-in publisher before it can be listed for sale.");
+    const file = await storageRead(item.storageKey);
+    if (file.subarray(0, 5).toString("utf8") !== "%PDF-") throw new Error("Only PDF files can be sold.");
+    const { createListing, getSellerProfile, saveSellerProfile } = await import("./marketplace.js");
+    const seller = await getUserById(item.uploaderUserId);
+    const existing = await getSellerProfile(item.uploaderUserId);
+    if (!existing) {
+      await saveSellerProfile(item.uploaderUserId, { displayName: seller?.name?.trim() || item.submitterLabel || "Find Mabuku seller" });
+    }
+    await createListing({
+      sellerUserId: item.uploaderUserId,
+      title: item.title,
+      itemType: item.resourceType === "textbook" || item.resourceType === "workbook" ? "book" : "other",
+      description: item.description,
+      qualification: item.qualification,
+      form: item.form,
+      subject: item.subject,
+      priceMwk,
+      storageKey: item.storageKey,
+      fileName: `${item.title}.pdf`,
+      mimeType: "application/pdf",
+      rightsDeclaration: true,
+    });
+    await db.update(resourceSubmissions).set({ status, moderationNote, reviewedBy: reviewerId, reviewedAt: new Date() }).where(eq(resourceSubmissions.id, id));
+    return { ...item, createdResourceId: null };
   }
   const file = await storageRead(item.storageKey);
   const extension = item.storageKey.toLowerCase().split(".").pop();

@@ -213,7 +213,17 @@ export default function Admin() {
   });
   const resourceUpload = trpc.admin.resources.upload.useMutation({
     onSuccess: () => {
-      toast.success("Book uploaded and published");
+      toast.success(resource.listingMode === "sale" ? "Book listed for sale" : "Book uploaded and published");
+      setResource(defaultResource);
+      if (resourceFileRef.current) resourceFileRef.current.value = "";
+      void resourcesQuery.refetch();
+      void utils.admin.analytics.invalidate();
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const resourceCreate = trpc.admin.resources.create.useMutation({
+    onSuccess: () => {
+      toast.success("Book published as a source link");
       setResource(defaultResource);
       if (resourceFileRef.current) resourceFileRef.current.value = "";
       void resourcesQuery.refetch();
@@ -275,18 +285,49 @@ export default function Admin() {
 
   const handleResourceUpload = async (event: React.FormEvent) => {
     event.preventDefault();
+    const year = Number(resource.year);
+    if (resource.linkOnly) {
+      if (!resource.sourceUrl) {
+        toast.error("Add the original source link to publish without using storage.");
+        return;
+      }
+      await resourceCreate.mutateAsync({
+        title: resource.title,
+        resourceType: resource.resourceType,
+        curriculum: resource.curriculum,
+        qualification: resource.qualification || null,
+        form: resource.form,
+        subject: resource.subject,
+        publisher: resource.publisher || undefined,
+        year: Number.isFinite(year) && year > 0 ? year : null,
+        sourceUrl: resource.sourceUrl,
+        sourceLabel: resource.sourceLabel || undefined,
+        description: resource.description || undefined,
+        rightsStatus: "link_only",
+      });
+      return;
+    }
     const file = resourceFileRef.current?.files?.[0];
     if (!file) return;
     const dataUrl = await readFileAsDataUrl(file);
-    const year = Number(resource.year);
     await resourceUpload.mutateAsync({
-      ...resource,
+      title: resource.title,
+      resourceType: resource.resourceType,
+      curriculum: resource.curriculum,
       qualification: resource.qualification || null,
+      form: resource.form,
+      subject: resource.subject,
+      publisher: resource.publisher,
       year: Number.isFinite(year) && year > 0 ? year : null,
       sourceUrl: resource.sourceUrl,
+      sourceLabel: resource.sourceLabel,
+      description: resource.description,
+      rightsStatus: resource.rightsStatus,
       fileName: file.name,
       mimeType: file.type as "application/pdf" | "image/jpeg" | "image/png",
       fileBase64: dataUrl.split(",")[1] ?? "",
+      listingMode: resource.listingMode,
+      priceMwk: resource.listingMode === "sale" ? Number(resource.priceMwk) : undefined,
     });
   };
 
@@ -1153,6 +1194,11 @@ export default function Admin() {
                   <p className="text-sm text-muted">{formatBytes(storage.data.bytes)} of {formatBytes(storage.data.limit)} used · {storage.data.objects} files</p>
                   <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-paper"><div className={`h-full ${storage.data.percent >= 90 ? "bg-red-500" : storage.data.percent >= 75 ? "bg-amber-500" : "bg-green"}`} style={{ width: `${Math.max(2, storage.data.percent)}%` }} /></div>
                   <p className="mt-3 text-xs leading-5 text-muted">New uploads pause automatically when the bucket is full so the library never loses files to a silent overflow. Backups are stored separately under private/backups.</p>
+                  <ul className="mt-3 list-disc space-y-1.5 pl-4 text-xs leading-5 text-muted">
+                    <li>Stay on free storage: this project already counts Backblaze B2 (10 GB free) and Cloudflare R2 (10 GB free) when those keys are set.</li>
+                    <li>If the bucket fills up, compress the PDF, then publish the book as a source link from Upload material. Learners still find it; we do not host the file.</li>
+                    <li>Turn on the unused free bucket (B2 or R2) in environment variables. That adds capacity without a paid plan.</li>
+                  </ul>
                 </>
               ) : <p className="mt-3 text-sm text-muted">Checking storage…</p>}
             </section>
@@ -1217,8 +1263,23 @@ export default function Admin() {
                 <label className="field-label">Source label <span className="font-normal text-muted">(optional)</span><input value={resource.sourceLabel} onChange={(event) => setResource({ ...resource, sourceLabel: event.target.value })} placeholder="Siyavula official PDF" /></label>
               </div>
               <label className="field-label">Description <span className="font-normal text-muted">(optional)</span><textarea value={resource.description} onChange={(event) => setResource({ ...resource, description: event.target.value })} rows={2} placeholder="Short context for learners and future moderators." /></label>
-              <label className="field-label">File <span className="font-normal text-muted">(PDF, JPG or PNG, max 30 MB)</span><input ref={resourceFileRef} required type="file" accept="application/pdf,image/jpeg,image/png" className="file-input" /></label>
-              <Button type="submit" disabled={resourceUpload.isPending} className="bg-green text-white hover:bg-green/90">{resourceUpload.isPending ? <Loader2 size={16} className="animate-spin" /> : <BookOpen size={16} />} Publish book</Button>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="field-label">How should this book be listed?
+                  <select value={resource.listingMode} onChange={(event) => setResource({ ...resource, listingMode: event.target.value as "free" | "sale" })}>
+                    <option value="free">Free to read</option>
+                    <option value="sale">For sale</option>
+                  </select>
+                </label>
+                {resource.listingMode === "sale" && (
+                  <label className="field-label">Price (MK)<input required type="number" min="500" max="200000" value={resource.priceMwk} onChange={(event) => setResource({ ...resource, priceMwk: event.target.value })} /></label>
+                )}
+              </div>
+              <label className="flex items-start gap-3 rounded-xl border border-border bg-paper p-3 text-sm leading-6 text-muted">
+                <input type="checkbox" checked={resource.linkOnly} onChange={(event) => setResource({ ...resource, linkOnly: event.target.checked })} className="mt-1 accent-green" />
+                Publish as a source link only. Use this when free storage is full — the book still appears, and learners open the original site. No paid storage is needed.
+              </label>
+              <label className="field-label">File <span className="font-normal text-muted">(PDF, JPG or PNG, max 30 MB)</span><input ref={resourceFileRef} required={!resource.linkOnly} type="file" accept="application/pdf,image/jpeg,image/png" className="file-input" /></label>
+              <Button type="submit" disabled={resourceUpload.isPending || resourceCreate.isPending} className="bg-green text-white hover:bg-green/90">{resourceUpload.isPending || resourceCreate.isPending ? <Loader2 size={16} className="animate-spin" /> : <BookOpen size={16} />} Publish book</Button>
             </form>
           </section>
         </>

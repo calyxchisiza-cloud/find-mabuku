@@ -7,7 +7,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { BookCard } from "./BookCard";
 import { ListingDialog } from "./ListingDialog";
-import { categories, formMatches, levels, levelMatches, resourceToItem, searchHaystack, useLibraryCatalog, useMarketplaceItems, type CategoryId, type LevelId, type LibraryItem } from "./catalog";
+import { categories, formMatches, levels, levelMatches, publisherMatches, rankPublishers, resourceToItem, searchHaystack, useLibraryCatalog, useMarketplaceItems, type CategoryId, type LevelId, type LibraryItem } from "./catalog";
 import { faculties, programmeFaculty, programmes, type FacultyId, type ProgrammeId } from "./programmes";
 import { ShareDialog } from "./ShareDialog";
 import { readerPath } from "./useBookActions";
@@ -25,7 +25,7 @@ const priceOptions = [
 ] as const;
 type PriceFilter = (typeof priceOptions)[number]["id"];
 
-export function LibraryBrowser({ initialQuery, initialCategory, initialForm, initialLevel, initialFaculty, initialProgramme, initialPrice, initialListingId }: { initialQuery?: string; initialCategory?: CategoryId; initialForm?: string; initialLevel?: LevelId; initialFaculty?: FacultyId; initialProgramme?: ProgrammeId; initialPrice?: PriceFilter; initialListingId?: number }) {
+export function LibraryBrowser({ initialQuery, initialCategory, initialForm, initialLevel, initialFaculty, initialProgramme, initialPrice, initialListingId, initialPublisher }: { initialQuery?: string; initialCategory?: CategoryId; initialForm?: string; initialLevel?: LevelId; initialFaculty?: FacultyId; initialProgramme?: ProgrammeId; initialPrice?: PriceFilter; initialListingId?: number; initialPublisher?: string }) {
   const { user } = useAuth();
   const utils = trpc.useUtils();
   const [, navigate] = useLocation();
@@ -34,11 +34,12 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
   const [category, setCategory] = useState<CategoryId>(initialCategory ?? "all");
   const [faculty, setFaculty] = useState<FacultyId | "all">(initialFaculty ?? (initialProgramme ? programmeFaculty(initialProgramme) : "all"));
   const [programme, setProgramme] = useState<ProgrammeId | "all">(initialProgramme ?? "all");
-  const [level, setLevel] = useState<LevelId>(initialLevel ?? (initialProgramme || initialFaculty ? "all" : "secondary"));
+  const [level, setLevel] = useState<LevelId>(initialLevel ?? (initialProgramme || initialFaculty || initialPublisher ? "all" : "secondary"));
   const [form, setForm] = useState(initialForm ?? "All forms");
   const [subject, setSubject] = useState("All subjects");
   const [year, setYear] = useState("All years");
   const [price, setPrice] = useState<PriceFilter>(initialPrice ?? "all");
+  const [publisher, setPublisher] = useState(initialPublisher ?? "");
   const [sort, setSort] = useState<(typeof sortOptions)[number]["id"]>("newest");
   const [query, setQuery] = useState(initialQuery ?? "");
   const [visible, setVisible] = useState(PAGE_SIZE);
@@ -59,7 +60,7 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
     return [...base, ...premiumItems.filter((item) => !seen.has(item.key))];
   }, [catalog.items, marketplace.items, premiumItems]);
   const isLoading = catalog.isLoading || marketplace.isLoading;
-  const [filtersOpen, setFiltersOpen] = useState(Boolean(initialFaculty || initialProgramme || initialPrice === "sale"));
+  const [filtersOpen, setFiltersOpen] = useState(Boolean(initialFaculty || initialProgramme || initialPrice === "sale" || initialPublisher));
   const [shareItem, setShareItem] = useState<LibraryItem | null>(null);
   const [buyListingId, setBuyListingId] = useState<number | null>(initialListingId ?? null);
 
@@ -85,8 +86,8 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
   }, [initialFaculty, initialProgramme]);
 
   useEffect(() => {
-    setLevel(initialLevel ?? (initialProgramme || initialFaculty ? "all" : "secondary"));
-  }, [initialLevel, initialFaculty, initialProgramme]);
+    setLevel(initialLevel ?? (initialProgramme || initialFaculty || initialPublisher ? "all" : "secondary"));
+  }, [initialLevel, initialFaculty, initialProgramme, initialPublisher]);
 
   useEffect(() => {
     setForm(initialForm ?? "All forms");
@@ -98,8 +99,12 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
   }, [initialQuery]);
 
   useEffect(() => {
+    setPublisher(initialPublisher ?? "");
+  }, [initialPublisher]);
+
+  useEffect(() => {
     setVisible(PAGE_SIZE);
-  }, [category, faculty, programme, level, form, subject, year, query, sort, price]);
+  }, [category, faculty, programme, level, form, subject, year, query, sort, price, publisher]);
 
   const formOptions = useMemo(() => {
     const secondary = ["Form 1", "Form 2", "Form 3", "Form 4"];
@@ -155,11 +160,12 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
     const counts = new Map<CategoryId, number>();
     for (const item of items) {
       if (!levelMatches(item, level)) continue;
+      if (publisher && !publisherMatches(item, publisher)) continue;
       counts.set(item.category, (counts.get(item.category) ?? 0) + 1);
     }
     return counts;
-  }, [items, level]);
-  const levelTotal = useMemo(() => items.filter((item) => levelMatches(item, level)).length, [items, level]);
+  }, [items, level, publisher]);
+  const levelTotal = useMemo(() => items.filter((item) => levelMatches(item, level) && (!publisher || publisherMatches(item, publisher))).length, [items, level, publisher]);
   const visibleCategories = useMemo(
     () =>
       categories
@@ -181,6 +187,7 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
       if (form !== "All forms" && !formMatches(item.form, form)) return false;
       if (subject !== "All subjects" && item.subject !== subject) return false;
       if (year !== "All years" && String(item.year) !== year) return false;
+      if (publisher && !publisherMatches(item, publisher)) return false;
       if (needle && !searchHaystack(item).includes(needle)) return false;
       return true;
     });
@@ -189,10 +196,11 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
       if (sort === "year") return (b.year ?? 0) - (a.year ?? 0);
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     });
-  }, [items, category, faculty, programme, level, form, subject, year, query, sort, price]);
+  }, [items, category, faculty, programme, level, form, subject, year, query, sort, price, publisher]);
 
-  const activeFilters = category !== "all" || faculty !== "all" || programme !== "all" || level !== "secondary" || form !== "All forms" || subject !== "All subjects" || year !== "All years" || price !== "all" || query.trim().length > 0;
-  const activeFilterCount = [category !== "all", faculty !== "all", programme !== "all", form !== "All forms", subject !== "All subjects", year !== "All years", price !== "all"].filter(Boolean).length;
+  const publisherOptions = useMemo(() => rankPublishers(items).map((entry) => entry.name), [items]);
+  const activeFilters = category !== "all" || faculty !== "all" || programme !== "all" || level !== "secondary" || form !== "All forms" || subject !== "All subjects" || year !== "All years" || price !== "all" || Boolean(publisher) || query.trim().length > 0;
+  const activeFilterCount = [category !== "all", faculty !== "all", programme !== "all", form !== "All forms", subject !== "All subjects", year !== "All years", price !== "all", Boolean(publisher)].filter(Boolean).length;
 
   const clearFilters = () => {
     setCategory("all");
@@ -203,6 +211,7 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
     setSubject("All subjects");
     setYear("All years");
     setPrice("all");
+    setPublisher("");
     setQuery("");
   };
 
@@ -351,6 +360,20 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
                 className="filter-select"
               >
                 {priceOptions.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+              </select>
+            </label>
+            <label className="filter-field">
+              <span>Publisher</span>
+              <select
+                value={publisher}
+                onChange={(event) => {
+                  setPublisher(event.target.value);
+                  if (event.target.value) { setLevel("all"); setForm("All forms"); }
+                }}
+                className="filter-select"
+              >
+                <option value="">All publishers</option>
+                {publisherOptions.map((name) => <option key={name} value={name}>{name}</option>)}
               </select>
             </label>
             <label className="filter-field">

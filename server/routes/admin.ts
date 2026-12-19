@@ -5,8 +5,9 @@ import { createDatabaseBackup } from "../_core/backup.js";
 import { assertStorageHeadroom, getStorageUsage, storageLimitBytes } from "../_core/storageUsage.js";
 import { adminProcedure, router } from "../_core/trpc.js";
 import { approveStagingRecord, createEducationalResource, createPaper, deletePaperRecord, deleteResourceRecord, getAdminAnalytics, getPaperSubmission, getResourceSubmission, getStagingRecord, getUserById, listAllPapers, listAllResources, listBackups, listResourceSubmissions, listStaging, listSubmissions, listUsersWithStats, moderateResourceSubmission, moderateSubmission, rejectStagingRecord, setPaperStatus, setResourceStatus, setUserAdsDisabled, setUserDisabled, setUserRole, stagingCounts, updatePaperRecord, updateResourceRecord } from "../db.js";
-import { storageGetSignedUrl, storagePutPublic } from "../storage.js";
-import { adminListAllListings, adminMoneyOverview, adminRemoveListing, approveWithdrawal, rejectWithdrawal } from "../marketplace.js";
+import { storageGetSignedUrl, storagePutPrivate, storagePutPublic } from "../storage.js";
+import { adminListAllListings, adminMoneyOverview, adminRemoveListing, approveWithdrawal, createListing, getSellerProfile, rejectWithdrawal, saveSellerProfile } from "../marketplace.js";
+import { nextCatalogDistributor } from "../distributors.js";
 import { adsMode, clearEmailOutbox, getDownloadPolicy, getEmailStatus, getPlanPrices, listEmailOutbox, listNewsSubscriptions, queueAdminEmail, queueItemAlertById, removeNewsSubscription, sendPendingEmails, setAdsMode, setDownloadPolicy, setPlanPrices } from "../settings.js";
 import { createDiscountCode, listDiscountCodes, listRecentRedemptions, removeDiscountCode, setDiscountActive, updateDiscountCode } from "../discounts.js";
 import { listDevelopersForAdmin, setDeveloperStatus } from "../developers.js";
@@ -222,13 +223,13 @@ export const adminRoutes = {
         await notifyCatalog("item.removed", "paper", input.id, title);
         return result;
       }),
-      create: adminProcedure.input(z.object({ title: z.string().min(3), qualification: qualificationSchema, form: z.string(), subject: z.string(), year: z.number().int(), paperType: paperTypeSchema, sourceUrl: z.string().url().optional(), sourceLabel: z.string().optional(), storageKey: z.string().optional(), rightsStatus: z.enum(["link_only", "permission_cleared", "user_owned", "public_domain", "pending_review", "rejected"]), status: z.enum(["draft", "published", "pending", "rejected"]), description: z.string().optional() })).mutation(({ input, ctx }) => createPaper({ ...input, uploaderUserId: ctx.user.id, sourceUrl: input.sourceUrl ?? null, sourceLabel: input.sourceLabel ?? null, storageKey: input.storageKey ?? null, description: input.description ?? null })),
+      create: adminProcedure.input(z.object({ title: z.string().min(3), qualification: qualificationSchema, form: z.string(), subject: z.string(), year: z.number().int(), paperType: paperTypeSchema, sourceUrl: z.string().url().optional(), sourceLabel: z.string().optional(), storageKey: z.string().optional(), rightsStatus: z.enum(["link_only", "permission_cleared", "user_owned", "public_domain", "pending_review", "rejected"]), status: z.enum(["draft", "published", "pending", "rejected"]), description: z.string().optional() })).mutation(async ({ input }) => createPaper({ ...input, uploaderUserId: await nextCatalogDistributor("paper"), sourceUrl: input.sourceUrl ?? null, sourceLabel: input.sourceLabel ?? null, storageKey: input.storageKey ?? null, description: input.description ?? null })),
       upload: adminProcedure.input(z.object({ title: z.string().min(3).max(255), qualification: qualificationSchema, form: z.string().min(1).max(32), subject: z.string().min(2).max(120), year: z.number().int().min(1950).max(2100), paperType: paperTypeSchema, sourceUrl: z.string().url().max(1000).optional().or(z.literal("")), sourceLabel: z.string().max(255).optional(), description: z.string().max(5000).optional(), rightsStatus: z.enum(["permission_cleared", "user_owned", "public_domain"]), fileName: z.string().max(255), mimeType: z.enum(["application/pdf", "image/jpeg", "image/png"]), fileBase64: z.string().max(45_000_000) })).mutation(async ({ input, ctx }) => {
         if (Buffer.byteLength(input.fileBase64, "base64") > 30 * 1024 * 1024) throw new Error("Files must be 30 MB or smaller.");
         await assertStorageHeadroom(Buffer.byteLength(input.fileBase64, "base64"));
         const safeName = input.fileName.replace(/[^a-zA-Z0-9._-]/g, "-").slice(-180) || "paper";
         const stored = await storagePutPublic(`papers/${Date.now()}-${safeName}`, Buffer.from(input.fileBase64, "base64"), input.mimeType);
-        const id = await createPaper({ title: input.title, qualification: input.qualification, form: input.form, subject: input.subject, year: input.year, paperType: input.paperType, sourceUrl: input.sourceUrl || null, sourceLabel: input.sourceLabel || "Admin upload", storageKey: stored.key, rightsStatus: input.rightsStatus, status: "published", description: input.description || null, uploaderUserId: ctx.user.id });
+        const id = await createPaper({ title: input.title, qualification: input.qualification, form: input.form, subject: input.subject, year: input.year, paperType: input.paperType, sourceUrl: input.sourceUrl || null, sourceLabel: input.sourceLabel || "Admin upload", storageKey: stored.key, rightsStatus: input.rightsStatus, status: "published", description: input.description || null, uploaderUserId: await nextCatalogDistributor("paper") });
         await queueItemAlertById("paper", id).catch((error) => console.warn("[Alerts] paper upload", error instanceof Error ? error.message : error));
         await notifyCatalog("item.published", "paper", id, input.title);
         return id;
@@ -259,7 +260,7 @@ export const adminRoutes = {
     }),
     resources: router({
       create: adminProcedure.input(z.object({ title: z.string().min(3).max(255), resourceType: z.enum(["textbook", "workbook", "revision_guide", "teacher_guide", "dictionary", "syllabus", "course_material", "other"]), curriculum: z.string().max(120).default("Malawi curriculum"), qualification: qualificationSchema.nullable().optional(), form: z.string().min(1).max(32), subject: z.string().min(2).max(120), publisher: z.string().max(255).optional(), year: z.number().int().min(1900).max(2100).nullable().optional(), sourceUrl: z.string().url().max(1000).optional().or(z.literal("")), sourceLabel: z.string().max(255).optional(), description: z.string().max(5000).optional(), rightsStatus: z.enum(["link_only", "permission_cleared", "user_owned", "public_domain"]), storageKey: z.string().max(512).optional() })).mutation(async ({ input, ctx }) => {
-        const id = await createEducationalResource({ ...input, qualification: input.qualification ?? null, year: input.year ?? null, sourceUrl: input.sourceUrl || null, sourceLabel: input.sourceLabel || null, description: input.description || null, storageKey: input.storageKey || null, status: "published", uploaderUserId: ctx.user.id });
+        const id = await createEducationalResource({ ...input, qualification: input.qualification ?? null, year: input.year ?? null, sourceUrl: input.sourceUrl || null, sourceLabel: input.sourceLabel || null, description: input.description || null, storageKey: input.storageKey || null, status: "published", uploaderUserId: await nextCatalogDistributor("book") });
         await notifyCatalog("item.published", "resource", id, input.title);
         return id;
       }),
@@ -316,9 +317,39 @@ export const adminRoutes = {
         fileName: z.string().max(255),
         mimeType: z.enum(["application/pdf", "image/jpeg", "image/png"]),
         fileBase64: z.string().max(45_000_000),
-      })).mutation(async ({ input, ctx }) => {
+        listingMode: z.enum(["free", "sale"]).default("free"),
+        priceMwk: z.number().int().min(500).max(200_000).optional(),
+      })).mutation(async ({ input }) => {
         if (Buffer.byteLength(input.fileBase64, "base64") > 30 * 1024 * 1024) throw new Error("Files must be 30 MB or smaller.");
         await assertStorageHeadroom(Buffer.byteLength(input.fileBase64, "base64"));
+        const distributorId = await nextCatalogDistributor("book");
+        if (input.listingMode === "sale") {
+          if (input.mimeType !== "application/pdf") throw new Error("Only PDF files can be sold.");
+          if (!input.priceMwk) throw new Error("Choose a price between MK 500 and MK 200,000.");
+          if (!distributorId) throw new Error("Add a house distributor account before listing a book for sale.");
+          const pdf = Buffer.from(input.fileBase64, "base64");
+          if (pdf.subarray(0, 5).toString("utf8") !== "%PDF-") throw new Error("Only PDF files can be sold.");
+          const seller = await getUserById(distributorId);
+          if (!(await getSellerProfile(distributorId))) {
+            await saveSellerProfile(distributorId, { displayName: seller?.name?.trim() || "Find Mabuku seller" });
+          }
+          const stored = await storagePutPrivate(`market/${distributorId}/${Date.now()}-${input.fileName.replace(/[^a-zA-Z0-9._-]/g, "-").slice(-180) || "book.pdf"}`, pdf, "application/pdf");
+          const listing = await createListing({
+            sellerUserId: distributorId,
+            title: input.title,
+            itemType: input.resourceType === "textbook" || input.resourceType === "workbook" ? "book" : "other",
+            description: input.description || null,
+            qualification: input.qualification ?? null,
+            form: input.form,
+            subject: input.subject,
+            priceMwk: input.priceMwk,
+            storageKey: stored.key,
+            fileName: input.fileName,
+            mimeType: "application/pdf",
+            rightsDeclaration: true,
+          });
+          return listing;
+        }
         const safeName = input.fileName.replace(/[^a-zA-Z0-9._-]/g, "-").slice(-180) || "resource";
         const stored = await storagePutPublic(`resources/${Date.now()}-${safeName}`, Buffer.from(input.fileBase64, "base64"), input.mimeType);
         const id = await createEducationalResource({
@@ -336,7 +367,7 @@ export const adminRoutes = {
           storageKey: stored.key,
           rightsStatus: input.rightsStatus,
           status: "published",
-          uploaderUserId: ctx.user.id,
+          uploaderUserId: distributorId,
         });
         await queueItemAlertById("resource", id).catch((error) => console.warn("[Alerts] resource upload", error instanceof Error ? error.message : error));
         await notifyCatalog("item.published", "resource", id, input.title);

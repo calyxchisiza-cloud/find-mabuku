@@ -20,6 +20,8 @@ const emptyForm = {
   year: "2024",
   description: "",
   sourceUrl: "",
+  listingMode: "free" as "free" | "sale",
+  priceMwk: "1500",
   rightsConfirmed: false,
 };
 
@@ -53,6 +55,10 @@ export function SubmitBookModal({ onClose }: { onClose: () => void }) {
       setFileError("Use a PDF, JPG or PNG file.");
       return;
     }
+    if (form.listingMode === "sale" && (!file || file.type !== "application/pdf")) {
+      setFileError("A book for sale needs a PDF file.");
+      return;
+    }
     let fileBase64: string | undefined;
     let mimeType: "application/pdf" | "image/jpeg" | "image/png" | undefined;
     if (file) {
@@ -72,6 +78,8 @@ export function SubmitBookModal({ onClose }: { onClose: () => void }) {
       year: Number.isFinite(year) && year > 0 ? year : undefined,
       description: form.description || undefined,
       sourceUrl: form.sourceUrl,
+      listingMode: form.listingMode,
+      priceMwk: form.listingMode === "sale" ? Number(form.priceMwk) : undefined,
       rightsConfirmed: form.rightsConfirmed,
       fileName: file?.name,
       mimeType,
@@ -128,6 +136,17 @@ export function SubmitBookModal({ onClose }: { onClose: () => void }) {
           <label className="field-label">Publisher <span className="font-normal text-muted">(optional)</span><input value={form.publisher} onChange={(event) => setForm({ ...form, publisher: event.target.value })} placeholder="Publisher or author" /></label>
           <label className="field-label">Year <span className="font-normal text-muted">(optional)</span><input type="number" min="1900" max="2100" value={form.year} onChange={(event) => setForm({ ...form, year: event.target.value })} /></label>
         </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="field-label">How should this book be listed?
+            <select value={form.listingMode} onChange={(event) => setForm({ ...form, listingMode: event.target.value as "free" | "sale" })}>
+              <option value="free">Free to read</option>
+              <option value="sale">For sale</option>
+            </select>
+          </label>
+          {form.listingMode === "sale" && (
+            <label className="field-label">Price (MK)<input required type="number" min="500" max="200000" value={form.priceMwk} onChange={(event) => setForm({ ...form, priceMwk: event.target.value })} /></label>
+          )}
+        </div>
         <label className="field-label">Description <span className="font-normal text-muted">(optional)</span><textarea rows={2} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} placeholder="What does this book cover?" /></label>
         <label className="field-label">Source link <span className="font-normal text-muted">(optional if you upload a file)</span><input type="url" value={form.sourceUrl} onChange={(event) => setForm({ ...form, sourceUrl: event.target.value })} placeholder="https://..." /></label>
         <label className="field-label">File <span className="font-normal text-muted">(PDF, JPG or PNG, max 30 MB)</span>
@@ -143,7 +162,7 @@ export function SubmitBookModal({ onClose }: { onClose: () => void }) {
         <Button type="submit" disabled={submit.isPending} className="w-full bg-green text-white hover:bg-green/90">
           {submit.isPending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />} Send to moderation
         </Button>
-        <p className="flex items-center gap-2 text-xs text-muted"><BookOpen size={14} /> Approved books appear in the public library with a "Community submission" credit.</p>
+        <p className="flex items-center gap-2 text-xs text-muted"><BookOpen size={14} /> Approved free books appear in the public library under your name. Books for sale go live in the shop after moderation.</p>
       </form>
     </ModalShell>
   );

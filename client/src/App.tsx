@@ -17,6 +17,7 @@ import { AdMomentHost } from "./components/site/AdMoment";
 // Only the landing page and the library ship in the first bundle; the rest
 // load on demand so a phone on a slow connection gets the shelf sooner.
 const ProgrammesPage = lazy(() => import("./pages/Programmes"));
+const PublishersPage = lazy(() => import("./pages/Publishers"));
 const AiLabPage = lazy(() => import("./pages/AiLab"));
 const HowItWorksPage = lazy(() => import("./pages/HowItWorks"));
 const DevelopersPage = lazy(() => import("./pages/Developers"));
@@ -65,6 +66,7 @@ function Router() {
         <Route path="/" component={Home} />
         <Route path="/library" component={LibraryPage} />
         <Route path="/programmes" component={ProgrammesPage} />
+        <Route path="/publishers" component={PublishersPage} />
         <Route path="/read/:kind/:id" component={ReaderPage} />
         <Route path="/ai-lab" component={AiLabPage} />
         <Route path="/how-it-works" component={HowItWorksPage} />

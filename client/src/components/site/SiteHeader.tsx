@@ -10,6 +10,7 @@ const mobileNav = [
   { href: "/", label: "Home" },
   { href: "/programmes", label: "Programmes" },
   { href: "/library", label: "Browse library" },
+  { href: "/publishers", label: "Publishers" },
   { href: "/ai-lab", label: "AI study lab", icon: Sparkles },
   { href: "/about", label: "About" },
   { href: "/developers", label: "Developers", icon: Code2 },
@@ -110,6 +111,7 @@ export function SiteHeader() {
             >
               Browse library <ChevronDown size={14} />
             </button>
+            <Link href="/publishers" className={`nav-item ${isActive("/publishers") ? "active" : ""}`}>Publishers</Link>
             <Link href="/about" className={`nav-item ${isActive("/about") ? "active" : ""}`}>About</Link>
             <button
               type="button"

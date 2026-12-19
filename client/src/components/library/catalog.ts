@@ -96,6 +96,7 @@ export type LibraryItem = {
   year: number | null;
   qualification: string | null;
   publisher: string | null;
+  uploaderName?: string | null;
   curriculum: string | null;
   description: string | null;
   sourceUrl: string | null;
@@ -145,8 +146,69 @@ export function coverUrl(item: Pick<LibraryItem, "itemType" | "id" | "coverSrc">
   return item.coverSrc ?? `/covers/${item.itemType}-${item.id}.jpg`;
 }
 
+export function cleanSourceName(label: string | null | undefined) {
+  if (!label) return null;
+  let value = label.trim();
+  if (!value) return null;
+  if (/^(community submission|admin upload)$/i.test(value)) return null;
+  if (/^notesshare\b/i.test(value)) return "NotesShare";
+  if (/\bopenstax\b/i.test(value)) return "OpenStax";
+  if (/\bwikibooks\b/i.test(value)) return "Wikibooks";
+  if (/\bsiyavula\b/i.test(value)) return "Siyavula";
+  if (/\bbccampus\b/i.test(value)) return "BCcampus";
+  value = value.replace(/\s*\([^)]*\)\s*$/g, "").trim();
+  value = value.replace(/\s+(pdfs?|official(?:\s+pdf)?|book page|open education)$/i, "").trim();
+  return value.slice(0, 80) || null;
+}
+
+/** Person who published the book first; website/source next; imprint last. */
+export function displayPublisher(row: { uploaderName?: string | null; sellerName?: string | null; sourceLabel?: string | null; publisher?: string | null }) {
+  return row.uploaderName?.trim() || row.sellerName?.trim() || cleanSourceName(row.sourceLabel) || row.publisher?.trim() || "Find Mabuku";
+}
+
+export function publisherMatches(item: LibraryItem, needle: string) {
+  const wanted = needle.trim().toLowerCase();
+  if (!wanted) return true;
+  const labels = [item.publisher, item.uploaderName, item.sellerName, item.sourceLabel, cleanSourceName(item.sourceLabel)]
+    .filter((value): value is string => Boolean(value))
+    .map((value) => value.toLowerCase());
+  return labels.some((value) => value === wanted || value.includes(wanted));
+}
+
+export type PublisherCard = {
+  name: string;
+  kind: "person" | "source";
+  itemCount: number;
+  views: number;
+  downloads: number;
+  sales: number;
+  score: number;
+};
+
+export function rankPublishers(items: LibraryItem[]): PublisherCard[] {
+  const map = new Map<string, PublisherCard>();
+  const bump = (name: string, kind: PublisherCard["kind"], item: LibraryItem) => {
+    const key = `${kind}:${name.toLowerCase()}`;
+    const current = map.get(key) ?? { name, kind, itemCount: 0, views: 0, downloads: 0, sales: 0, score: 0 };
+    current.itemCount += 1;
+    current.views += item.viewCount || 0;
+    current.downloads += item.downloadCount || 0;
+    current.sales += item.priceMwk != null ? item.downloadCount || 0 : 0;
+    current.score = current.views + current.downloads * 3 + current.sales * 8 + current.itemCount;
+    map.set(key, current);
+  };
+  for (const item of items) {
+    const person = item.uploaderName?.trim() || item.sellerName?.trim();
+    if (person) bump(person, "person", item);
+    const source = cleanSourceName(item.sourceLabel);
+    if (source) bump(source, "source", item);
+    if (!person && !source && item.publisher?.trim()) bump(item.publisher.trim(), "source", item);
+  }
+  return Array.from(map.values()).sort((a, b) => b.score - a.score || b.itemCount - a.itemCount || a.name.localeCompare(b.name));
+}
+
 export function searchHaystack(item: LibraryItem) {
-  return [item.title, item.subject, item.programmeLabel, item.facultyLabel, item.form, item.year ?? "", item.kindLabel, item.qualification ?? "", item.publisher ?? "", item.curriculum ?? "", item.sourceLabel ?? ""]
+  return [item.title, item.subject, item.programmeLabel, item.facultyLabel, item.form, item.year ?? "", item.kindLabel, item.qualification ?? "", item.publisher ?? "", item.uploaderName ?? "", item.sellerName ?? "", item.curriculum ?? "", item.sourceLabel ?? ""]
     .join(" ")
     .toLowerCase();
 }
@@ -198,7 +260,8 @@ function listingToItem(listing: ListingRow): LibraryItem {
     ...programmeParams({ subject: listing.subject, qualification: listing.qualification, form: listing.form ?? "" }),
     year: null,
     qualification: listing.qualification,
-    publisher: null,
+    publisher: listing.sellerName,
+    uploaderName: listing.sellerName,
     curriculum: null,
     description: listing.description,
     sourceUrl: null,
@@ -259,6 +322,7 @@ type PaperRow = {
   viewCount: number;
   downloadCount: number;
   createdAt: Date | string;
+  uploaderName?: string | null;
 };
 
 type ResourceRow = {
@@ -279,6 +343,7 @@ type ResourceRow = {
   viewCount: number;
   downloadCount: number;
   createdAt: Date | string;
+  uploaderName?: string | null;
 };
 
 export function paperToItem(paper: PaperRow): LibraryItem {
@@ -294,7 +359,8 @@ export function paperToItem(paper: PaperRow): LibraryItem {
     ...programmeParams(paper),
     year: paper.year,
     qualification: paper.qualification,
-    publisher: null,
+    publisher: displayPublisher(paper),
+    uploaderName: paper.uploaderName ?? null,
     curriculum: null,
     description: paper.description,
     sourceUrl: paper.sourceUrl,
@@ -320,7 +386,8 @@ export function resourceToItem(resource: ResourceRow): LibraryItem {
     ...programmeParams(resource),
     year: resource.year,
     qualification: resource.qualification,
-    publisher: resource.publisher,
+    publisher: displayPublisher(resource),
+    uploaderName: resource.uploaderName ?? null,
     curriculum: resource.curriculum,
     description: resource.description,
     sourceUrl: resource.sourceUrl,

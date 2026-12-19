@@ -20,6 +20,7 @@
     { "idx": 15, "version": "5", "when": 1797511200000, "tag": "0015_ratings", "breakpoints": true },
     { "idx": 16, "version": "5", "when": 1797597600000, "tag": "0016_support_payments", "breakpoints": true },
     { "idx": 17, "version": "5", "when": 1797684000000, "tag": "0017_plus_search_catalog", "breakpoints": true },
-    { "idx": 18, "version": "5", "when": 1797770400000, "tag": "0018_rate_limit_hits", "breakpoints": true }
+    { "idx": 18, "version": "5", "when": 1797770400000, "tag": "0018_rate_limit_hits", "breakpoints": true },
+    { "idx": 19, "version": "5", "when": 1797856800000, "tag": "0019_submission_price", "breakpoints": true }
   ]
 }

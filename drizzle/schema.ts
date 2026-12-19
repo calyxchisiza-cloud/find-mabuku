@@ -113,6 +113,8 @@ export const resourceSubmissions = mysqlTable("resourceSubmissions", {
   storageKey: varchar("storageKey", { length: 512 }),
   submitterLabel: varchar("submitterLabel", { length: 120 }).default("Community member").notNull(),
   uploaderUserId: int("uploaderUserId"),
+  /** Null or 0 = free catalogue. 500–200000 = sell after moderation. */
+  priceMwk: int("priceMwk"),
   status: mysqlEnum("status", ["pending", "approved", "rejected"]).default("pending").notNull(),
   moderationNote: text("moderationNote"),
   reviewedBy: int("reviewedBy"),

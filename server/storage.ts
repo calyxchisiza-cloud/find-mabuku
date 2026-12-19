@@ -262,7 +262,7 @@ export async function uploadTargets(bytes: number): Promise<StorageBackend[]> {
 }
 
 export function storageFullMessage(): string {
-  return "Library storage is full. Every configured bucket is at its free-tier limit — add storage capacity before uploading more files.";
+  return "Library storage is full on every free bucket. Compress the PDF, publish a source link instead of hosting the file, or attach the other free bucket (Backblaze B2 or Cloudflare R2) — no paid storage is required.";
 }
 
 function isNotFoundError(error: unknown): boolean {

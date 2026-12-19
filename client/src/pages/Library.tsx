@@ -31,6 +31,7 @@ export default function LibraryPage() {
   const price = rawPrice === "free" || rawPrice === "sale" ? rawPrice : undefined;
   const rawListing = Number(params.get("listing"));
   const listingId = Number.isInteger(rawListing) && rawListing > 0 ? rawListing : undefined;
+  const publisher = params.get("publisher") ?? "";
   const { items } = useLibraryCatalog();
   const [showBook, setShowBook] = useState(false);
   const [, navigate] = useLocation();
@@ -60,7 +61,9 @@ export default function LibraryPage() {
               <p className="mt-4 line-clamp-3 max-w-2xl text-sm leading-7 text-muted sm:line-clamp-none">{items.length} catalogue entries for secondary school and tertiary programmes. Search by title or subject, pick a faculty and programme, filter by level, year and form, then read in the site and save to your dashboard.</p>
               <div className="mt-4 flex flex-wrap gap-2">
                 <Link href="/programmes" className="count-chip border-green/40 font-semibold text-green">Browse all programmes →</Link>
+                <Link href="/publishers" className="count-chip border-green/40 font-semibold text-green">Browse by publisher →</Link>
               </div>
+              {publisher ? <p className="mt-3 text-sm font-semibold text-ink">Showing books published by {publisher}</p> : null}
             </div>
             <Button className="bg-green text-white hover:bg-green/90" onClick={() => setShowBook(true)}><Plus size={16} /> Add a book</Button>
           </div>
@@ -72,7 +75,7 @@ export default function LibraryPage() {
             <p className="text-sm text-muted">Every listed item is hosted or source-linked after a rights review. <span className="font-semibold text-ink">No dead placeholder links.</span></p>
           </div>
           <div className="mt-8">
-            <LibraryBrowser key={`${category}-${faculty ?? "all"}-${programme ?? "all"}-${level ?? "all"}-${form}-${query}-${price ?? "all"}-${listingId ?? 0}`} initialQuery={query} initialCategory={category} initialFaculty={faculty} initialProgramme={programme} initialForm={form || "All forms"} initialLevel={level} initialPrice={price} initialListingId={listingId} />
+            <LibraryBrowser key={`${category}-${faculty ?? "all"}-${programme ?? "all"}-${level ?? "all"}-${form}-${query}-${price ?? "all"}-${listingId ?? 0}-${publisher}`} initialQuery={query} initialCategory={category} initialFaculty={faculty} initialProgramme={programme} initialForm={form || "All forms"} initialLevel={level} initialPrice={price} initialListingId={listingId} initialPublisher={publisher} />
           </div>
         </section>
       </main>

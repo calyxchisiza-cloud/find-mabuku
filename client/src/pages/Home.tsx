@@ -4,7 +4,7 @@ import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { CoverImage } from "@/components/library/CoverImage";
-import { coverTone, formMatches, formSections, initials, useLibraryCatalog, type LibraryItem } from "@/components/library/catalog";
+import { coverTone, formMatches, formSections, initials, rankPublishers, useLibraryCatalog, type LibraryItem } from "@/components/library/catalog";
 import { faculties } from "@/components/library/programmes";
 import { ShareDialog } from "@/components/library/ShareDialog";
 import { SubmitBookModal } from "@/components/library/SubmitBookModal";
@@ -58,6 +58,7 @@ function ShelfCard({ item, saved, onOpen, onToggleSave }: { item: LibraryItem; s
       <div className="shelf-body">
         <h3 className="shelf-name">{item.title}</h3>
         <p className="shelf-meta">{item.kindLabel} · {item.subject}</p>
+        {item.publisher && <p className="shelf-meta">Published by {item.publisher}</p>}
         <p className="shelf-stats">
           <span className="inline-flex items-center gap-1" title={`${item.viewCount} views`}><Eye size={11} /> {compact(item.viewCount)}</span>
           <span className="inline-flex items-center gap-1" title={`${item.downloadCount} downloads`}><Download size={11} /> {compact(item.downloadCount)}</span>
@@ -138,6 +139,7 @@ export default function Home() {
     return [...items].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 10);
   }, [items]);
   const papers = useMemo(() => items.filter((item) => item.category === "papers"), [items]);
+  const topPublishers = useMemo(() => rankPublishers(items).filter((entry) => entry.kind === "person").slice(0, 6), [items]);
   const heroCovers = useMemo(() => mostViewed.slice(0, 4), [mostViewed]);
   const paperStacks = useMemo(() => papers.slice(0, 3), [papers]);
 
@@ -262,6 +264,30 @@ export default function Home() {
             <Button asChild className="mt-7 h-10 w-full rounded-lg bg-green text-white hover:bg-ink sm:hidden"><Link href="/library?category=books">Browse all books</Link></Button>
           </div>
         </section>
+
+        {topPublishers.length > 0 && (
+          <section className="border-b border-border/60 py-14">
+            <div className="container">
+              <div className="shelf-head">
+                <div>
+                  <p className="eyebrow">Publishers</p>
+                  <h2 className="section-title mt-2">Who is putting books on the shelf.</h2>
+                  <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">Ranked by views, downloads and sales. Open a publisher to see only their books.</p>
+                </div>
+                <Button asChild className="hidden h-10 rounded-lg bg-green px-5 text-white hover:bg-ink sm:inline-flex"><Link href="/publishers">All publishers</Link></Button>
+              </div>
+              <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {topPublishers.map((publisher, index) => (
+                  <Link key={publisher.name} href={`/library?publisher=${encodeURIComponent(publisher.name)}`} className="rounded-2xl border border-border bg-white p-5 transition hover:border-green/40">
+                    <p className="text-[10px] font-bold uppercase tracking-[.16em] text-muted">#{index + 1} · {publisher.itemCount} titles</p>
+                    <p className="mt-2 font-display text-xl font-semibold text-ink">{publisher.name}</p>
+                    <p className="mt-2 text-xs text-muted">{compact(publisher.views)} views · {compact(publisher.downloads)} downloads{publisher.sales ? ` · ${compact(publisher.sales)} sales` : ""}</p>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
 
         <section className="edition-band">
           <div className="container edition-grid">

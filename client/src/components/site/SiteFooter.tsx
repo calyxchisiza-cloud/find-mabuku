@@ -33,6 +33,7 @@ export function SiteFooter() {
               <a href="/msce-past-papers" className="footer-link">MSCE past papers</a>
               <a href="/jce-past-papers" className="footer-link">JCE past papers</a>
               <a href="/maneb-past-papers" className="footer-link">MANEB past papers</a>
+              <Link href="/publishers" className="footer-link">Publishers</Link>
               <Link href="/about" className="footer-link">About Find Mabuku</Link>
               <Link href="/support" className="footer-link">Support / donate</Link>
               <Link href="/ai-lab" className="footer-link">AI study lab</Link>

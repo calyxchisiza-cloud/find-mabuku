@@ -28,7 +28,7 @@ export function BookCard({ item, saved, busy, onOpen, onToggleSave, onShare }: {
       <div className="flex flex-1 flex-col p-2.5 sm:p-3.5">
         <h3 className="line-clamp-2 font-display text-[13px] font-semibold leading-snug text-ink sm:text-[15px]">{item.title}</h3>
         <p className="mt-1 text-[10px] font-semibold uppercase tracking-[.1em] text-muted sm:text-[11px]">{meta || item.subject}</p>
-        {(item.publisher || item.curriculum) && <p className="mt-0.5 hidden line-clamp-1 text-[11px] text-muted sm:block">{item.publisher ?? item.curriculum}</p>}
+        {item.publisher && <p className="mt-0.5 line-clamp-1 text-[11px] text-muted">Published by {item.publisher}</p>}
         {paid ? (
           <div className="book-stats mt-1">
             <span className="inline-flex items-center gap-1"><Store size={11} /> {item.sellerName ?? "Seller"}</span>
