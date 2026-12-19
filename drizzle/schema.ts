@@ -9,6 +9,7 @@ export const users = mysqlTable("users", {
   role: mysqlEnum("role", ["user", "admin"]).default("user").notNull(),
   adsDisabled: boolean("adsDisabled").default(false).notNull(),
   disabled: boolean("disabled").default(false).notNull(),
+  avatarKey: varchar("avatarKey", { length: 512 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
@@ -214,6 +215,17 @@ export const ratings = mysqlTable("ratings", {
   displayName: varchar("displayName", { length: 60 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 }, (table) => [uniqueIndex("ratings_device").on(table.deviceId), uniqueIndex("ratings_user").on(table.userId), index("ratings_created").on(table.createdAt)]);
+
+export const bookComments = mysqlTable("bookComments", {
+  id: int("id").autoincrement().primaryKey(),
+  itemType: mysqlEnum("itemType", ["paper", "resource"]).notNull(),
+  itemId: int("itemId").notNull(),
+  userId: int("userId"),
+  deviceId: varchar("deviceId", { length: 64 }),
+  displayName: varchar("displayName", { length: 60 }),
+  message: varchar("message", { length: 800 }).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [index("bookComments_item").on(table.itemType, table.itemId, table.createdAt), index("bookComments_user").on(table.userId)]);
 
 export const readingProgress = mysqlTable("readingProgress", {
   id: int("id").autoincrement().primaryKey(),

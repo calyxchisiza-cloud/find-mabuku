@@ -7,6 +7,8 @@ import { SiteHeader } from "@/components/site/SiteHeader";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useSeo } from "@/lib/seo";
 import { SellingPanel, SubscriptionPanel, WalletPanel } from "@/components/account/AccountPanels";
+import { AvatarUpload } from "@/components/account/AvatarUpload";
+import { PublisherAvatar } from "@/components/library/PublisherAvatar";
 
 const tabs = [
   { id: "wallet", label: "Wallet", icon: WalletIcon },
@@ -77,9 +79,7 @@ export default function AccountPage() {
       <main className="container py-10">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div className="flex items-center gap-3">
-            <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-green/10 font-display text-lg font-semibold text-green">
-              {(user.name ?? user.email ?? "M").slice(0, 1).toUpperCase()}
-            </span>
+            <PublisherAvatar name={user.name ?? user.email ?? "M"} src={"avatarUrl" in user ? user.avatarUrl : null} />
             <div>
               <p className="eyebrow">Your account</p>
               <h1 className="mt-1 font-display text-3xl font-semibold sm:text-4xl">{user.name ?? user.email ?? "Mabuku learner"}</h1>
@@ -87,6 +87,11 @@ export default function AccountPage() {
             </div>
           </div>
           <Button variant="outline" onClick={() => void logout().then(() => window.location.assign("/"))}>Sign out</Button>
+        </div>
+
+        <div className="mt-6 rounded-2xl border border-border bg-white p-4">
+          <AvatarUpload name={user.name} avatarUrl={"avatarUrl" in user ? user.avatarUrl : null} />
+          <Link href={`/publishers/u/${user.id}`} className="mt-3 inline-block text-sm font-semibold text-green">View my publisher profile</Link>
         </div>
 
         <div className="mt-7 inline-flex flex-wrap gap-1 rounded-2xl border border-border bg-white p-1 shadow-sm">

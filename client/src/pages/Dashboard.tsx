@@ -15,6 +15,7 @@ import { DashboardShell, AppPageHeader, type ShellNavItem } from "@/components/d
 import { ActivityChart, ChartLegend } from "@/components/dashboard/ActivityChart";
 import { DeveloperPanel, SellingPanel, SubscriptionPanel, WalletPanel } from "@/components/account/AccountPanels";
 import { AlertsPanel } from "@/components/account/AlertsPanel";
+import { AvatarUpload } from "@/components/account/AvatarUpload";
 
 type Tab = "overview" | "saved" | "uploads" | "ai" | "money" | "alerts" | "developer" | "account";
 type MoneyTab = "wallet" | "plan" | "selling";
@@ -468,9 +469,10 @@ export default function Dashboard() {
           <div className="grid gap-4 xl:grid-cols-[1.1fr_.9fr]">
             <div className="app-panel">
               <div className="flex items-center gap-4">
-                <span className="flex size-14 items-center justify-center rounded-2xl bg-green/10 font-display text-2xl font-semibold text-green">{(user.name ?? user.email ?? "M").slice(0, 1).toUpperCase()}</span>
                 <div><p className="font-display text-xl font-semibold text-ink">{user.name ?? "Learner"}</p><p className="text-sm text-muted">{user.email ?? "No email on this account"}</p></div>
               </div>
+              <div className="mt-4"><AvatarUpload name={user.name} avatarUrl={"avatarUrl" in user ? user.avatarUrl : null} /></div>
+              <Link href={`/publishers/u/${user.id}`} className="mt-3 inline-block text-sm font-semibold text-green">View my publisher profile</Link>
               <ProfileForm name={user.name ?? ""} />
               <dl className="mt-5 grid gap-3 sm:grid-cols-2">
                 <div className="rounded-xl bg-paper p-4"><dt className="text-[10px] font-bold uppercase tracking-wider text-muted">Role</dt><dd className="mt-1 font-semibold capitalize text-ink">{user.role}</dd></div>

@@ -147,8 +147,8 @@ export function SiteHeader() {
                 <Link href={workspaceHref} className="nav-cta nav-cta-outline hidden sm:inline-flex" aria-label={workspaceLabel}>
                   <LayoutDashboard size={15} /> <span className="hidden xl:inline">{workspaceLabel}</span>
                 </Link>
-                <Link href="/account" className={`nav-avatar ${isActive("/account") ? "active" : ""}`} aria-label="Your account" title="Your account">
-                  {(user.name ?? "M").slice(0, 1).toUpperCase()}
+                <Link href={user.role === "admin" ? "/admin" : "/account"} className={`nav-avatar overflow-hidden ${isActive("/account") || isActive("/admin") ? "active" : ""}`} aria-label="Your account" title="Your account">
+                  {"avatarUrl" in user && user.avatarUrl ? <img src={user.avatarUrl} alt="" className="size-full object-cover" /> : (user.name ?? "M").slice(0, 1).toUpperCase()}
                 </Link>
               </>
             ) : (

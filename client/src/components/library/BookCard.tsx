@@ -1,7 +1,9 @@
 import { ArrowUpRight, Bookmark, BookmarkCheck, Download, ExternalLink, Eye, Loader2, Share2, Store } from "lucide-react";
+import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { CoverImage } from "./CoverImage";
-import { coverTone, formatCount, initials, type LibraryItem } from "./catalog";
+import { coverTone, formatCount, initials, publisherHref, type LibraryItem } from "./catalog";
+import { PublisherAvatar } from "./PublisherAvatar";
 
 function mwk(amount: number) {
   return `MK ${amount.toLocaleString("en-US")}`;
@@ -28,7 +30,12 @@ export function BookCard({ item, saved, busy, onOpen, onToggleSave, onShare }: {
       <div className="flex flex-1 flex-col p-2.5 sm:p-3.5">
         <h3 className="line-clamp-2 font-display text-[13px] font-semibold leading-snug text-ink sm:text-[15px]">{item.title}</h3>
         <p className="mt-1 text-[10px] font-semibold uppercase tracking-[.1em] text-muted sm:text-[11px]">{meta || item.subject}</p>
-        {item.publisher && <p className="mt-0.5 line-clamp-1 text-[11px] text-muted">Published by {item.publisher}</p>}
+        {item.publisher && (
+          <Link href={publisherHref(item)} className="mt-1 inline-flex max-w-full items-center gap-1.5 text-[11px] text-muted hover:text-green" onClick={(event) => event.stopPropagation()}>
+            <PublisherAvatar name={item.publisher} src={item.uploaderAvatarUrl} size="xs" />
+            <span className="line-clamp-1">Published by {item.publisher}</span>
+          </Link>
+        )}
         {paid ? (
           <div className="book-stats mt-1">
             <span className="inline-flex items-center gap-1"><Store size={11} /> {item.sellerName ?? "Seller"}</span>

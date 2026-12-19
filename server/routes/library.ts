@@ -96,6 +96,7 @@ export const libraryRoutes = {
           catalogAccess: meta.catalogAccess,
           uploaderName: "uploaderName" in meta ? meta.uploaderName : null,
           uploaderUserId: "uploaderUserId" in meta ? meta.uploaderUserId : null,
+          uploaderAvatarUrl: "uploaderAvatarUrl" in meta ? meta.uploaderAvatarUrl : null,
         },
       };
     }),

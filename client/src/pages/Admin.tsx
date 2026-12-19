@@ -14,6 +14,7 @@ import { RatingsPanel } from "@/components/admin/RatingsPanel";
 import { CategoryAccess, DownloadForm, downloadCategoryLabels, PaperItem, ResourceItem, Row, paperTypeLabels, defaultUpload, defaultResource, resourceForms, formatBytes, formatDate, visitDayLabels, mwk, moneyBadge, paymentPurposeLabels, paymentActorName, readFileAsDataUrl, statusBadge } from "@/components/admin/adminFormat";
 import { StagingPreview, AdminFileLink, EditModal } from "@/components/admin/AdminItemModals";
 import { AdminDiscountsPanel, AdminDevelopersPanel, PlanPricesPanel } from "@/components/admin/AdminMoneySettings";
+import { AvatarUpload } from "@/components/account/AvatarUpload";
 
 type Tab = "overview" | "library" | "submissions" | "money" | "developers" | "users" | "devices" | "ratings" | "settings" | "alerts" | "backups" | "uploads";
 
@@ -1012,6 +1013,13 @@ export default function Admin() {
       {tab === "settings" && (
         <>
           <AppPageHeader eyebrow="System" title="Ads and site settings" description="Choose how much advertising the website shows, plus the email connection that powers library alerts." />
+
+          <section className="app-panel mb-4">
+            <p className="app-panel-title">Your profile picture</p>
+            <p className="mt-2 text-sm leading-6 text-muted">This photo appears next to your name on publisher cards and on your public profile.</p>
+            <div className="mt-4"><AvatarUpload name={auth.user.name} avatarUrl={"avatarUrl" in auth.user ? auth.user.avatarUrl : null} /></div>
+            <Link href={`/publishers/u/${auth.user.id}`} className="mt-3 inline-block text-sm font-semibold text-green">View my publisher profile</Link>
+          </section>
 
           <div className="grid gap-4 xl:grid-cols-[1.2fr_1fr]">
             <section className="app-panel">

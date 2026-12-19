@@ -18,7 +18,7 @@ export function DashboardShell({
   nav: ShellNavItem[];
   active: string;
   onNavigate: (id: string) => void;
-  user: { name?: string | null; email?: string | null };
+  user: { name?: string | null; email?: string | null; avatarUrl?: string | null };
   onSignOut: () => void;
   children: ReactNode;
 }) {
@@ -44,7 +44,7 @@ export function DashboardShell({
         </nav>
         <div className="app-sidebar-foot">
           <div className="app-user">
-            <span className="app-avatar">{initial}</span>
+            <span className="app-avatar overflow-hidden">{user.avatarUrl ? <img src={user.avatarUrl} alt="" className="size-full object-cover" /> : initial}</span>
             <div className="min-w-0">
               <p className="truncate">{user.name ?? (role === "admin" ? "Administrator" : "Learner")}</p>
               <span className="truncate">{user.email ?? "Signed in"}</span>

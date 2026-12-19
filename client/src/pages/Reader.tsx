@@ -8,8 +8,10 @@ import { BookCard } from "@/components/library/BookCard";
 import { ModalShell } from "@/components/library/ModalShell";
 import { PlusGatePanel } from "@/components/library/PlusGatePanel";
 import { RatingCard } from "@/components/library/RatingCard";
+import { BookComments } from "@/components/library/BookComments";
+import { PublisherAvatar } from "@/components/library/PublisherAvatar";
 import { ShareDialog } from "@/components/library/ShareDialog";
-import { downloadUrl, formatCount, hostedIsPdf, itemKey, paperToItem, resourceToItem, useLibraryCatalog, type LibraryItem } from "@/components/library/catalog";
+import { downloadUrl, formatCount, hostedIsPdf, itemKey, paperToItem, publisherHref, resourceToItem, useLibraryCatalog, type LibraryItem } from "@/components/library/catalog";
 import { enableForcedAds, showAdMoment } from "@/components/site/AdMoment";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
@@ -77,6 +79,8 @@ export default function ReaderPage() {
         downloadCount: row.downloadCount,
         createdAt: row.createdAt,
         uploaderName: "uploaderName" in row ? row.uploaderName : null,
+        uploaderUserId: "uploaderUserId" in row ? row.uploaderUserId : null,
+        uploaderAvatarUrl: "uploaderAvatarUrl" in row ? row.uploaderAvatarUrl : null,
       });
     }
     return resourceToItem({
@@ -98,6 +102,8 @@ export default function ReaderPage() {
       downloadCount: row.downloadCount,
       createdAt: row.createdAt,
       uploaderName: "uploaderName" in row ? row.uploaderName : null,
+      uploaderUserId: "uploaderUserId" in row ? row.uploaderUserId : null,
+      uploaderAvatarUrl: "uploaderAvatarUrl" in row ? row.uploaderAvatarUrl : null,
     });
   }, [gateQuery.data]);
 
@@ -372,9 +378,12 @@ export default function ReaderPage() {
           <h1 className="mt-2 max-w-4xl font-display text-3xl font-semibold leading-tight text-ink sm:text-4xl">{item.title}</h1>
           <p className="mt-2 text-sm text-muted">{item.subject}{item.year ? ` · ${item.year}` : ""}</p>
           {item.publisher && (
-            <p className="mt-1 text-sm text-ink">
-              Published by{" "}
-              <Link href={`/library?publisher=${encodeURIComponent(item.publisher)}`} className="font-semibold text-green">{item.publisher}</Link>
+            <p className="mt-2 flex items-center gap-2 text-sm text-ink">
+              <PublisherAvatar name={item.publisher} src={item.uploaderAvatarUrl} size="sm" />
+              <span>
+                Published by{" "}
+                <Link href={publisherHref(item)} className="font-semibold text-green">{item.publisher}</Link>
+              </span>
             </p>
           )}
           <p className="book-stats mt-3">
@@ -427,6 +436,8 @@ export default function ReaderPage() {
 
         {item.description && <p className="mt-5 max-w-3xl text-sm leading-7 text-muted">{item.description}</p>}
         <p className="mt-3 flex items-start gap-2 text-xs leading-5 text-muted"><Info size={13} className="mt-0.5 shrink-0" /> {hosted ? "Hosted after rights review and moderation." : "Source-linked: the original site controls access."}</p>
+
+        {!item.listingId && <BookComments itemType={item.itemType} itemId={item.id} />}
 
         <RatingCard itemTitle={item.title} />
 

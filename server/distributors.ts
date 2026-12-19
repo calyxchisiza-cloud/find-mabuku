@@ -1,5 +1,6 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { educationalResources, papers, users } from "../drizzle/schema.js";
+import { publicAvatarUrl } from "./avatars.js";
 import { getDb } from "./db.js";
 
 /** House distributors. Future admin/AI catalogue uploads rotate among these accounts. */
@@ -59,15 +60,34 @@ export async function attachUploaderNames<T extends { uploaderUserId?: number | 
   const db = await getDb();
   const ids = Array.from(new Set(rows.map((row) => row.uploaderUserId).filter((id): id is number => Number.isInteger(id) && Number(id) > 0)));
   const names = new Map<number, string>();
+  const avatars = new Map<number, string | null>();
   if (db && ids.length) {
-    const people = await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ids));
+    const people = await db.select({ id: users.id, name: users.name, avatarKey: users.avatarKey }).from(users).where(inArray(users.id, ids));
     for (const person of people) {
       const label = person.name?.trim();
       if (label) names.set(person.id, label);
+      avatars.set(person.id, publicAvatarUrl(person.avatarKey));
     }
   }
   return rows.map((row) => ({
     ...row,
     uploaderName: row.uploaderUserId ? names.get(row.uploaderUserId) ?? null : null,
+    uploaderAvatarUrl: row.uploaderUserId ? avatars.get(row.uploaderUserId) ?? null : null,
   }));
+}
+
+export async function getPublicPublisher(userId: number) {
+  const db = await getDb();
+  if (!db) return null;
+  const [person] = await db
+    .select({ id: users.id, name: users.name, avatarKey: users.avatarKey, disabled: users.disabled })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  if (!person || person.disabled) return null;
+  return {
+    id: person.id,
+    name: person.name?.trim() || "Mabuku publisher",
+    avatarUrl: publicAvatarUrl(person.avatarKey),
+  };
 }

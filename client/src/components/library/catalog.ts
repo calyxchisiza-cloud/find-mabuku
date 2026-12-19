@@ -97,6 +97,8 @@ export type LibraryItem = {
   qualification: string | null;
   publisher: string | null;
   uploaderName?: string | null;
+  uploaderUserId?: number | null;
+  uploaderAvatarUrl?: string | null;
   curriculum: string | null;
   description: string | null;
   sourceUrl: string | null;
@@ -109,6 +111,7 @@ export type LibraryItem = {
   priceMwk?: number | null;
   listingId?: number | null;
   sellerName?: string | null;
+  sellerUserId?: number | null;
   purchased?: boolean;
   ownedByMe?: boolean;
   coverSrc?: string | null;
@@ -178,6 +181,8 @@ export function publisherMatches(item: LibraryItem, needle: string) {
 export type PublisherCard = {
   name: string;
   kind: "person" | "source";
+  userId?: number | null;
+  avatarUrl?: string | null;
   itemCount: number;
   views: number;
   downloads: number;
@@ -185,11 +190,35 @@ export type PublisherCard = {
   score: number;
 };
 
+export function publisherHref(item: Pick<LibraryItem, "uploaderUserId" | "sellerUserId" | "publisher" | "uploaderName" | "sellerName" | "sourceLabel">) {
+  const userId = item.uploaderUserId ?? item.sellerUserId;
+  if (userId) return `/publishers/u/${userId}`;
+  const source = cleanSourceName(item.sourceLabel);
+  if (source) return `/publishers/c/${encodeURIComponent(source)}`;
+  const name = item.publisher?.trim() || item.uploaderName?.trim() || item.sellerName?.trim();
+  return name ? `/publishers/c/${encodeURIComponent(name)}` : "/publishers";
+}
+
+export function publisherCardHref(card: Pick<PublisherCard, "kind" | "name" | "userId">) {
+  if (card.kind === "person" && card.userId) return `/publishers/u/${card.userId}`;
+  return `/publishers/c/${encodeURIComponent(card.name)}`;
+}
+
+export function collectionMatches(item: LibraryItem, name: string) {
+  const wanted = name.trim().toLowerCase();
+  if (!wanted) return false;
+  const labels = [cleanSourceName(item.sourceLabel), item.publisher, item.uploaderName, item.sellerName]
+    .filter((value): value is string => Boolean(value))
+    .map((value) => value.toLowerCase());
+  return labels.includes(wanted);
+}
+
 export function rankPublishers(items: LibraryItem[]): PublisherCard[] {
   const map = new Map<string, PublisherCard>();
-  const bump = (name: string, kind: PublisherCard["kind"], item: LibraryItem) => {
-    const key = `${kind}:${name.toLowerCase()}`;
-    const current = map.get(key) ?? { name, kind, itemCount: 0, views: 0, downloads: 0, sales: 0, score: 0 };
+  const bump = (name: string, kind: PublisherCard["kind"], item: LibraryItem, userId?: number | null, avatarUrl?: string | null) => {
+    const key = kind === "person" && userId ? `person:${userId}` : `${kind}:${name.toLowerCase()}`;
+    const current = map.get(key) ?? { name, kind, userId: userId ?? null, avatarUrl: avatarUrl ?? null, itemCount: 0, views: 0, downloads: 0, sales: 0, score: 0 };
+    if (!current.avatarUrl && avatarUrl) current.avatarUrl = avatarUrl;
     current.itemCount += 1;
     current.views += item.viewCount || 0;
     current.downloads += item.downloadCount || 0;
@@ -199,7 +228,8 @@ export function rankPublishers(items: LibraryItem[]): PublisherCard[] {
   };
   for (const item of items) {
     const person = item.uploaderName?.trim() || item.sellerName?.trim();
-    if (person) bump(person, "person", item);
+    const userId = item.uploaderUserId ?? item.sellerUserId ?? null;
+    if (person) bump(person, "person", item, userId, item.uploaderAvatarUrl);
     const source = cleanSourceName(item.sourceLabel);
     if (source) bump(source, "source", item);
     if (!person && !source && item.publisher?.trim()) bump(item.publisher.trim(), "source", item);
@@ -245,6 +275,8 @@ type ListingRow = {
   purchased: boolean;
   ownedByMe: boolean;
   createdAt: Date | string;
+  sellerUserId?: number;
+  sellerAvatarUrl?: string | null;
 };
 
 function listingToItem(listing: ListingRow): LibraryItem {
@@ -262,6 +294,9 @@ function listingToItem(listing: ListingRow): LibraryItem {
     qualification: listing.qualification,
     publisher: listing.sellerName,
     uploaderName: listing.sellerName,
+    uploaderUserId: listing.sellerUserId ?? null,
+    uploaderAvatarUrl: listing.sellerAvatarUrl ?? null,
+    sellerUserId: listing.sellerUserId ?? null,
     curriculum: null,
     description: listing.description,
     sourceUrl: null,
@@ -323,6 +358,8 @@ type PaperRow = {
   downloadCount: number;
   createdAt: Date | string;
   uploaderName?: string | null;
+  uploaderUserId?: number | null;
+  uploaderAvatarUrl?: string | null;
 };
 
 type ResourceRow = {
@@ -344,6 +381,8 @@ type ResourceRow = {
   downloadCount: number;
   createdAt: Date | string;
   uploaderName?: string | null;
+  uploaderUserId?: number | null;
+  uploaderAvatarUrl?: string | null;
 };
 
 export function paperToItem(paper: PaperRow): LibraryItem {
@@ -361,6 +400,8 @@ export function paperToItem(paper: PaperRow): LibraryItem {
     qualification: paper.qualification,
     publisher: displayPublisher(paper),
     uploaderName: paper.uploaderName ?? null,
+    uploaderUserId: paper.uploaderUserId ?? null,
+    uploaderAvatarUrl: paper.uploaderAvatarUrl ?? null,
     curriculum: null,
     description: paper.description,
     sourceUrl: paper.sourceUrl,
@@ -388,6 +429,8 @@ export function resourceToItem(resource: ResourceRow): LibraryItem {
     qualification: resource.qualification,
     publisher: displayPublisher(resource),
     uploaderName: resource.uploaderName ?? null,
+    uploaderUserId: resource.uploaderUserId ?? null,
+    uploaderAvatarUrl: resource.uploaderAvatarUrl ?? null,
     curriculum: resource.curriculum,
     description: resource.description,
     sourceUrl: resource.sourceUrl,

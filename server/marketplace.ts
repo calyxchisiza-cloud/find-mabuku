@@ -147,6 +147,7 @@ export async function listPublicListings(input: { userId?: number | null; subjec
     .select({
       listing: marketplaceListings,
       sellerName: users.name,
+      sellerAvatarKey: users.avatarKey,
     })
     .from(marketplaceListings)
     .leftJoin(users, eq(users.id, marketplaceListings.sellerUserId))
@@ -164,9 +165,10 @@ export async function listPublicListings(input: { userId?: number | null; subjec
       .where(and(eq(orders.buyerUserId, input.userId), eq(orders.status, "paid"), inArray(orders.listingId, ids)));
     for (const row of bought) purchased.add(row.listingId);
   }
-  return rows.map(({ listing, sellerName }) => ({
+  return rows.map(({ listing, sellerName, sellerAvatarKey }) => ({
     ...listing,
     sellerName: sellerName ?? "Find Mabuku seller",
+    sellerAvatarUrl: sellerAvatarKey ? `/manus-storage/${sellerAvatarKey}` : null,
     storageKey: undefined,
     purchased: purchased.has(listing.id),
     ownedByMe: input.userId === listing.sellerUserId,
