@@ -5,6 +5,7 @@ import { PublisherAvatar } from "@/components/library/PublisherAvatar";
 import { PublisherShelf } from "@/components/library/PublisherShelf";
 import { ShareDialog } from "@/components/library/ShareDialog";
 import { useBookActions } from "@/components/library/useBookActions";
+import { useAuth } from "@/_core/hooks/useAuth";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { trpc } from "@/lib/trpc";
@@ -31,7 +32,9 @@ export default function PublisherProfilePage() {
   );
   const catalog = useLibraryCatalog();
   const marketplace = useMarketplaceItems();
+  const { user } = useAuth();
   const { savedKeys, handleToggleSave, openItem, shareItem, setShareItem } = useBookActions();
+  const canManage = Boolean(isPerson && user && user.id === userId);
   const items = useMemo(() => {
     const pool = [...catalog.items, ...marketplace.items];
     if (isPerson && Number.isInteger(userId) && userId > 0) {
@@ -93,7 +96,8 @@ export default function PublisherProfilePage() {
         </section>
 
         <section className="container py-10">
-          <PublisherShelf items={items} loading={catalogLoading} savedKeys={savedKeys} onOpen={openItem} onToggleSave={handleToggleSave} onShare={setShareItem} />
+          {canManage && <p className="mb-4 text-sm text-muted">You can archive or delete books on your shelf. Archived titles stay in Dashboard → My uploads so you can restore them.</p>}
+          <PublisherShelf items={items} loading={catalogLoading} savedKeys={savedKeys} onOpen={openItem} onToggleSave={handleToggleSave} onShare={setShareItem} canManage={canManage} />
 
           <h2 className="mt-12 font-display text-2xl font-semibold text-ink">Comments on their books</h2>
           <div className="mt-5 space-y-4">

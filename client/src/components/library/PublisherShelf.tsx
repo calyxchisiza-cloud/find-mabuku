@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, Search, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BookCard } from "@/components/library/BookCard";
+import { PublisherManageActions, type ManagedKind } from "@/components/library/PublisherManageActions";
 import { isTertiary, searchHaystack, type LibraryItem } from "@/components/library/catalog";
 
 type ShelfProps = {
@@ -11,7 +12,15 @@ type ShelfProps = {
   onOpen: (item: LibraryItem) => void;
   onToggleSave: (item: LibraryItem) => void;
   onShare: (item: LibraryItem) => void;
+  canManage?: boolean;
 };
+
+function manageKind(item: LibraryItem): { kind: ManagedKind; id: number } | null {
+  if (item.listingId) return { kind: "listing", id: item.listingId };
+  if (item.itemType === "paper") return { kind: "paper", id: item.id };
+  if (item.itemType === "resource") return { kind: "resource", id: item.id };
+  return null;
+}
 
 type TypeFilter = "all" | "books" | "papers" | "sale";
 type LevelFilter = "all" | "secondary" | "university";
@@ -101,7 +110,7 @@ function FacetOption({
   );
 }
 
-export function PublisherShelf({ items, loading, savedKeys, onOpen, onToggleSave, onShare }: ShelfProps) {
+export function PublisherShelf({ items, loading, savedKeys, onOpen, onToggleSave, onShare, canManage }: ShelfProps) {
   const [query, setQuery] = useState("");
   const [type, setType] = useState<TypeFilter>("all");
   const [level, setLevel] = useState<LevelFilter>("all");
@@ -278,9 +287,15 @@ export function PublisherShelf({ items, loading, savedKeys, onOpen, onToggleSave
             <div className="book-grid mt-6">{Array.from({ length: 6 }).map((_, index) => <div key={index} className="book-card h-80 animate-pulse bg-white" />)}</div>
           ) : (
             <div className="book-grid mt-6">
-              {filtered.slice(0, visible).map((item) => (
-                <BookCard key={item.key} item={item} saved={savedKeys.has(item.key)} onOpen={onOpen} onToggleSave={onToggleSave} onShare={() => onShare(item)} />
-              ))}
+              {filtered.slice(0, visible).map((item) => {
+                const managed = canManage ? manageKind(item) : null;
+                return (
+                  <div key={item.key}>
+                    <BookCard item={item} saved={savedKeys.has(item.key)} onOpen={onOpen} onToggleSave={onToggleSave} onShare={() => onShare(item)} />
+                    {managed && <PublisherManageActions kind={managed.kind} id={managed.id} canArchive />}
+                  </div>
+                );
+              })}
             </div>
           )}
 

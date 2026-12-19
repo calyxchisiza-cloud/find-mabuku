@@ -121,6 +121,8 @@ export const resourceSubmissions = mysqlTable("resourceSubmissions", {
   moderationNote: text("moderationNote"),
   reviewedBy: int("reviewedBy"),
   reviewedAt: timestamp("reviewedAt"),
+  publishedResourceId: int("publishedResourceId"),
+  listingId: int("listingId"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 

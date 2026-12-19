@@ -15,7 +15,7 @@ import { listDevelopersForAdmin, setDeveloperStatus } from "../developers.js";
 import { createUserAccount, deleteUserAccount } from "../adminUsers.js";
 import { createAccessBlock, listAccessBlocks, listAllDevices, listDeviceActivity, listDeviceActivityAll, listUserAccessHistory, listUserDevices, removeAccessBlock } from "../devices.js";
 import { listRatingsForAdmin, removeRating } from "../ratings.js";
-import { sendAccountPausedEmail, sendAccountResumedEmail, sendTestEmail } from "../email.js";
+import { sendAccountPausedEmail, sendAccountResumedEmail, sendBookDecisionEmail, sendTestEmail } from "../email.js";
 import { paperTypeSchema, qualificationSchema, discountInputSchema, discountInput, notifyCatalog } from "./shared.js";
 
 export const adminRoutes = {
@@ -183,6 +183,21 @@ export const adminRoutes = {
         if (result?.createdResourceId) {
           await queueItemAlertById("resource", result.createdResourceId).catch((error) => console.warn("[Alerts] approved book", error instanceof Error ? error.message : error));
           await notifyCatalog("item.published", "resource", result.createdResourceId, result.title);
+        }
+        if (result?.status === "pending" && result.uploaderUserId) {
+          const publisher = await getUserById(result.uploaderUserId);
+          if (publisher?.email) {
+            const listingId = "listingId" in result ? result.listingId : null;
+            const liveUrl = result.createdResourceId
+              ? `https://findmabuku.online/read/resource/${result.createdResourceId}`
+              : listingId
+                ? `https://findmabuku.online/library?listing=${listingId}`
+                : null;
+            await sendBookDecisionEmail(
+              { email: publisher.email, name: publisher.name },
+              { title: result.title, approved: input.status === "approved", note: input.moderationNote ?? null, liveUrl },
+            ).catch((error) => console.warn("[Email] book decision", error instanceof Error ? error.message : error));
+          }
         }
         return result;
       }),

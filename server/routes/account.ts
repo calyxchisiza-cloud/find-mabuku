@@ -11,6 +11,8 @@ import { getSessionCookieOptions } from "../_core/cookies.js";
 import { protectedProcedure, publicProcedure, router } from "../_core/trpc.js";
 import { getDb } from "../db.js";
 import { getPublicPublisher } from "../distributors.js";
+import { archiveManagedItem, deleteManagedItem, listManagedCatalog, restoreManagedItem } from "../publisherCatalog.js";
+import { notifyCatalog } from "./shared.js";
 import { touchTrackedDevice, touchUserDevice } from "../devices.js";
 import { getMyRating, getRatingSummary, submitRating } from "../ratings.js";
 import { storagePutPublic } from "../storage.js";
@@ -79,6 +81,37 @@ export const accountRoutes = {
       if (!person) return null;
       const comments = await listPublisherComments(person.id);
       return { ...person, comments };
+    }),
+    managed: protectedProcedure.query(({ ctx }) => listManagedCatalog(ctx.user.id)),
+    archive: protectedProcedure.input(z.object({
+      kind: z.enum(["resource", "paper", "listing", "bookSubmission"]),
+      id: z.number().int().positive(),
+    })).mutation(async ({ input, ctx }) => {
+      const result = await archiveManagedItem(ctx.user.id, input.kind, input.id);
+      if (input.kind === "resource" || input.kind === "paper") {
+        await notifyCatalog("item.removed", input.kind, input.id, "").catch(() => undefined);
+      }
+      return result;
+    }),
+    restore: protectedProcedure.input(z.object({
+      kind: z.enum(["resource", "paper", "listing"]),
+      id: z.number().int().positive(),
+    })).mutation(async ({ input, ctx }) => {
+      const result = await restoreManagedItem(ctx.user.id, input.kind, input.id);
+      if (input.kind === "resource" || input.kind === "paper") {
+        await notifyCatalog("item.published", input.kind, input.id, "").catch(() => undefined);
+      }
+      return result;
+    }),
+    remove: protectedProcedure.input(z.object({
+      kind: z.enum(["resource", "paper", "listing", "bookSubmission"]),
+      id: z.number().int().positive(),
+    })).mutation(async ({ input, ctx }) => {
+      const result = await deleteManagedItem(ctx.user.id, input.kind, input.id);
+      if (input.kind === "resource" || input.kind === "paper") {
+        await notifyCatalog("item.removed", input.kind, input.id, "").catch(() => undefined);
+      }
+      return result;
     }),
   }),
   comments: router({

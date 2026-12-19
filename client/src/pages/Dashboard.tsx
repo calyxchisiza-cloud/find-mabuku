@@ -17,6 +17,7 @@ import { DeveloperPanel, SellingPanel, SubscriptionPanel, WalletPanel } from "@/
 import { AlertsPanel } from "@/components/account/AlertsPanel";
 import { AvatarUpload } from "@/components/account/AvatarUpload";
 import { ProfileEditor } from "@/components/account/ProfileEditor";
+import { PublisherManageActions } from "@/components/library/PublisherManageActions";
 
 type Tab = "overview" | "saved" | "uploads" | "ai" | "money" | "alerts" | "developer" | "account";
 type MoneyTab = "wallet" | "plan" | "selling";
@@ -158,6 +159,9 @@ export default function Dashboard() {
 
   const savedQuery = trpc.library.saved.list.useQuery(undefined, { enabled: Boolean(user), retry: false });
   const uploadsQuery = trpc.submissions.mine.useQuery(undefined, { enabled: Boolean(user), retry: false });
+  const managedQuery = trpc.publishers.managed.useQuery(undefined, { enabled: Boolean(user), retry: false });
+  const [shelfQuery, setShelfQuery] = useState("");
+  const [shelfVisible, setShelfVisible] = useState(24);
   const summaryQuery = trpc.dashboard.summary.useQuery(undefined, { enabled: Boolean(user && user.role !== "admin"), retry: false });
   const aiWorkQuery = trpc.aiWork.list.useQuery(undefined, { enabled: Boolean(user), retry: false });
   const walletQuery = trpc.wallet.summary.useQuery(undefined, { enabled: Boolean(user), retry: false });
@@ -176,6 +180,11 @@ export default function Dashboard() {
   const uploads = uploadsQuery.data;
   const pendingCount = (uploads?.books.filter((item) => item.status === "pending").length ?? 0) + (uploads?.papers.filter((item) => item.status === "pending").length ?? 0);
   const uploadCount = (uploads?.books.length ?? 0) + (uploads?.papers.length ?? 0);
+  const shelfItems = (managedQuery.data ?? []).filter((item) => item.kind !== "bookSubmission");
+  const visibleShelf = shelfItems.filter((item) => {
+    const haystack = `${item.title} ${item.subject ?? ""} ${item.form ?? ""}`.toLowerCase();
+    return haystack.includes(shelfQuery.trim().toLowerCase());
+  });
   const summary = summaryQuery.data;
   const aiSavedCount = aiWorkQuery.data?.length ?? 0;
 
@@ -396,9 +405,9 @@ export default function Dashboard() {
 
       {tab === "uploads" && (
         <>
-          <AppPageHeader eyebrow="Contributions" title="My uploads" description="Follow each submission from review to publication in the public library." actions={<><Button className="bg-green text-white hover:bg-green/90" onClick={() => setShowBook(true)}><Plus size={16} /> Add a book</Button><Button variant="outline" onClick={() => setShowPaper(true)}><Upload size={15} /> Submit a paper</Button></>} />
+          <AppPageHeader eyebrow="Contributions" title="My uploads" description="Follow each submission, then archive or delete books on your publisher shelf." actions={<><Button className="bg-green text-white hover:bg-green/90" onClick={() => setShowBook(true)}><Plus size={16} /> Add a book</Button><Button variant="outline" onClick={() => setShowPaper(true)}><Upload size={15} /> Submit a paper</Button></>} />
           {uploadsQuery.isLoading && <p className="flex items-center gap-2 text-sm text-muted"><Loader2 size={15} className="animate-spin" /> Loading your uploads…</p>}
-          {!uploadsQuery.isLoading && uploadCount === 0 && (
+          {!uploadsQuery.isLoading && uploadCount === 0 && shelfItems.length === 0 && (
             <div className="app-panel text-center">
               <UploadCloud size={26} className="mx-auto text-muted" />
               <p className="mt-3 font-semibold text-ink">You have not uploaded anything yet.</p>
@@ -421,7 +430,8 @@ export default function Dashboard() {
                     </div>
                     <p className="mt-3 text-xs text-muted">Submitted {formatDate(item.createdAt)}</p>
                     {item.moderationNote && <p className="mt-3 rounded-xl bg-paper p-3 text-xs leading-5 text-muted"><span className="font-semibold text-ink">Moderator note:</span> {item.moderationNote}</p>}
-                    {item.status === "approved" && <p className="mt-3 text-xs font-semibold text-green">Live in the public library.</p>}
+                    {item.status === "approved" && <p className="mt-3 text-xs font-semibold text-green">Live in the public library. Manage it from your shelf below.</p>}
+                    {item.status !== "approved" && <PublisherManageActions kind="bookSubmission" id={item.id} />}
                   </article>
                 );
               })}
@@ -439,6 +449,34 @@ export default function Dashboard() {
                   </article>
                 );
               })}
+            </div>
+          )}
+          {(managedQuery.isLoading || shelfItems.length > 0) && (
+            <div className="mt-6">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                  <h2 className="font-display text-xl font-semibold text-ink">Your publisher shelf</h2>
+                  <p className="mt-1 text-sm text-muted">Archive hides a book from learners. Delete removes it from your shelf.</p>
+                </div>
+                <input value={shelfQuery} onChange={(event) => setShelfQuery(event.target.value)} placeholder="Search your shelf" className="h-10 rounded-xl border border-border bg-white px-3 text-sm outline-none focus:border-green" />
+              </div>
+              {managedQuery.isLoading && <p className="mt-4 flex items-center gap-2 text-sm text-muted"><Loader2 size={15} className="animate-spin" /> Loading your shelf…</p>}
+              <div className="mt-4 grid gap-4 lg:grid-cols-2">
+                {visibleShelf.slice(0, shelfVisible).map((item) => (
+                  <article key={`${item.kind}-${item.id}`} className="app-panel">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="font-display text-lg font-semibold text-ink">{item.title}</p>
+                        <p className="mt-1 text-xs text-muted">{item.kind === "paper" ? "Past paper" : item.kind === "listing" ? "Book for sale" : "Book"}{item.form ? ` · ${item.form}` : ""}{item.subject ? ` · ${item.subject}` : ""}</p>
+                      </div>
+                      <span className={`inline-flex items-center rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${item.archived ? "bg-yellow/20 text-[#8b641c]" : "bg-green/10 text-green"}`}>{item.archived ? "archived" : "live"}</span>
+                    </div>
+                    <PublisherManageActions kind={item.kind} id={item.id} archived={item.archived} canArchive={!item.archived} />
+                  </article>
+                ))}
+              </div>
+              {!managedQuery.isLoading && shelfItems.length > 0 && visibleShelf.length === 0 && <p className="mt-4 text-sm text-muted">No shelf titles match that search.</p>}
+              {visibleShelf.length > shelfVisible && <Button variant="outline" className="mt-4" onClick={() => setShelfVisible((count) => count + 24)}>Show more</Button>}
             </div>
           )}
         </>

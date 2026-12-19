@@ -329,6 +329,29 @@ export function sendListingLive(user: { email: string; name?: string | null }, i
   });
 }
 
+export function sendBookDecisionEmail(
+  user: { email: string; name?: string | null },
+  input: { title: string; approved: boolean; note?: string | null; liveUrl?: string | null },
+) {
+  const approved = input.approved;
+  return sendBranded(user.email, {
+    subject: approved ? `Your book was approved: ${input.title}` : `Your book was not approved: ${input.title}`,
+    preheader: approved ? "Learners can now find it in the library." : "Open your dashboard to read the moderator note.",
+    eyebrow: "Book review",
+    heading: approved ? "Your book is approved" : "Your book was not approved",
+    paragraphs: [
+      `Hello ${firstName(user.name, user.email)}, a moderator has reviewed "${input.title}".`,
+      approved
+        ? "It is now live under your publisher name. You can archive or delete it from your dashboard at any time."
+        : "It will not appear in the library. You can delete the submission from your dashboard and upload a corrected copy.",
+      ...(input.note?.trim() ? [`Moderator note: ${input.note.trim()}`] : []),
+    ],
+    cta: approved && input.liveUrl
+      ? { label: "Open your book", url: input.liveUrl }
+      : { label: "Open my uploads", url: `${SITE}/dashboard?tab=uploads` },
+  });
+}
+
 export function sendListingRemoved(user: { email: string; name?: string | null }, input: { title: string }) {
   return sendBranded(user.email, {
     subject: `Your listing was removed: ${input.title}`,

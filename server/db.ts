@@ -490,7 +490,7 @@ export async function moderateResourceSubmission(id: number, status: "approved" 
     if (!existing) {
       await saveSellerProfile(item.uploaderUserId, { displayName: seller?.name?.trim() || item.submitterLabel || "Find Mabuku seller" });
     }
-    await createListing({
+    const listing = await createListing({
       sellerUserId: item.uploaderUserId,
       title: item.title,
       itemType: item.resourceType === "textbook" || item.resourceType === "workbook" ? "book" : "other",
@@ -504,8 +504,8 @@ export async function moderateResourceSubmission(id: number, status: "approved" 
       mimeType: "application/pdf",
       rightsDeclaration: true,
     });
-    await db.update(resourceSubmissions).set({ status, moderationNote, reviewedBy: reviewerId, reviewedAt: new Date() }).where(eq(resourceSubmissions.id, id));
-    return { ...item, createdResourceId: null };
+    await db.update(resourceSubmissions).set({ status, moderationNote, reviewedBy: reviewerId, reviewedAt: new Date(), listingId: listing.id }).where(eq(resourceSubmissions.id, id));
+    return { ...item, createdResourceId: null, listingId: listing.id };
   }
   const file = await storageRead(item.storageKey);
   const extension = item.storageKey.toLowerCase().split(".").pop();
@@ -528,7 +528,7 @@ export async function moderateResourceSubmission(id: number, status: "approved" 
     status: "published",
     uploaderUserId: item.uploaderUserId,
   });
-  await db.update(resourceSubmissions).set({ status, moderationNote, reviewedBy: reviewerId, reviewedAt: new Date() }).where(eq(resourceSubmissions.id, id));
+  await db.update(resourceSubmissions).set({ status, moderationNote, reviewedBy: reviewerId, reviewedAt: new Date(), publishedResourceId: createdResourceId }).where(eq(resourceSubmissions.id, id));
   return { ...item, createdResourceId };
 }
 
