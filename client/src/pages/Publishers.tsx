@@ -32,7 +32,7 @@ export default function PublishersPage() {
 
         <section className="container pb-20 pt-10">
           <h2 className="font-display text-2xl font-semibold text-ink">People</h2>
-          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {people.map((publisher, index) => (
               <PublisherDirectoryCard key={`person-${publisher.userId ?? publisher.name}`} publisher={publisher} rank={index + 1} actionLabel="Open profile" />
             ))}
@@ -40,7 +40,7 @@ export default function PublishersPage() {
           </div>
 
           <h2 className="mt-12 font-display text-2xl font-semibold text-ink">Collections &amp; websites</h2>
-          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {sources.map((publisher) => (
               <PublisherDirectoryCard key={`source-${publisher.name}`} publisher={publisher} actionLabel="Open collection" />
             ))}

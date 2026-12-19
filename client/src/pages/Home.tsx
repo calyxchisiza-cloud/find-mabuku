@@ -277,7 +277,7 @@ export default function Home() {
                 </div>
                 <Button asChild className="hidden h-10 rounded-lg bg-green px-5 text-white hover:bg-ink sm:inline-flex"><Link href="/publishers">All publishers</Link></Button>
               </div>
-              <div className="mt-8 grid gap-4 sm:grid-cols-2">
+              <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {topPublishers.map((publisher, index) => (
                   <PublisherDirectoryCard key={publisher.userId ?? publisher.name} publisher={publisher} rank={index + 1} actionLabel="Open profile" />
                 ))}
