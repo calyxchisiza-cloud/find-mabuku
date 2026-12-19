@@ -1,17 +1,9 @@
 import { useMemo } from "react";
-import { ArrowUpRight } from "lucide-react";
-import { Link } from "wouter";
-import { publisherCardHref, rankPublishers, useLibraryCatalog, useMarketplaceItems } from "@/components/library/catalog";
-import { PublisherAvatar } from "@/components/library/PublisherAvatar";
+import { rankPublishers, useLibraryCatalog, useMarketplaceItems } from "@/components/library/catalog";
+import { PublisherDirectoryCard } from "@/components/library/PublisherDirectoryCard";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { useSeo } from "@/lib/seo";
-
-function compact(value: number) {
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1).replace(/\.0$/, "")}m`;
-  if (value >= 1000) return `${(value / 1000).toFixed(1).replace(/\.0$/, "")}k`;
-  return String(value);
-}
 
 export default function PublishersPage() {
   useSeo({
@@ -40,37 +32,17 @@ export default function PublishersPage() {
 
         <section className="container pb-20 pt-10">
           <h2 className="font-display text-2xl font-semibold text-ink">People</h2>
-          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-5 grid gap-4 sm:grid-cols-2">
             {people.map((publisher, index) => (
-              <Link key={`person-${publisher.userId ?? publisher.name}`} href={publisherCardHref(publisher)} className="rounded-2xl border border-border bg-white p-5 transition hover:border-green/40">
-                <div className="flex items-start gap-3">
-                  <PublisherAvatar name={publisher.name} src={publisher.avatarUrl} />
-                  <div className="min-w-0">
-                    <p className="text-[10px] font-bold uppercase tracking-[.16em] text-muted">#{index + 1} · {publisher.itemCount} titles</p>
-                    <p className="mt-1 font-display text-xl font-semibold text-ink">{publisher.name}</p>
-                    <p className="mt-2 text-xs text-muted">{compact(publisher.views)} views · {compact(publisher.downloads)} downloads{publisher.sales ? ` · ${compact(publisher.sales)} sales` : ""}</p>
-                  </div>
-                </div>
-                <p className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-green">Open profile <ArrowUpRight size={14} /></p>
-              </Link>
+              <PublisherDirectoryCard key={`person-${publisher.userId ?? publisher.name}`} publisher={publisher} rank={index + 1} actionLabel="Open profile" />
             ))}
             {people.length === 0 && <p className="text-sm text-muted">{catalog.isLoading ? "Loading publishers…" : "No named publishers yet."}</p>}
           </div>
 
           <h2 className="mt-12 font-display text-2xl font-semibold text-ink">Collections &amp; websites</h2>
-          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-5 grid gap-4 sm:grid-cols-2">
             {sources.map((publisher) => (
-              <Link key={`source-${publisher.name}`} href={publisherCardHref(publisher)} className="rounded-2xl border border-border bg-white p-5 transition hover:border-green/40">
-                <div className="flex items-start gap-3">
-                  <PublisherAvatar name={publisher.name} />
-                  <div className="min-w-0">
-                    <p className="text-[10px] font-bold uppercase tracking-[.16em] text-muted">{publisher.itemCount} titles</p>
-                    <p className="mt-1 font-display text-xl font-semibold text-ink">{publisher.name}</p>
-                    <p className="mt-2 text-xs text-muted">{compact(publisher.views)} views · {compact(publisher.downloads)} downloads</p>
-                  </div>
-                </div>
-                <p className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-green">Open collection <ArrowUpRight size={14} /></p>
-              </Link>
+              <PublisherDirectoryCard key={`source-${publisher.name}`} publisher={publisher} actionLabel="Open collection" />
             ))}
           </div>
         </section>

@@ -4,8 +4,8 @@ import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { CoverImage } from "@/components/library/CoverImage";
-import { coverTone, formMatches, formSections, initials, publisherCardHref, rankPublishers, useLibraryCatalog, type LibraryItem } from "@/components/library/catalog";
-import { PublisherAvatar } from "@/components/library/PublisherAvatar";
+import { coverTone, formMatches, formSections, initials, rankPublishers, useLibraryCatalog, type LibraryItem } from "@/components/library/catalog";
+import { PublisherDirectoryCard } from "@/components/library/PublisherDirectoryCard";
 import { faculties } from "@/components/library/programmes";
 import { ShareDialog } from "@/components/library/ShareDialog";
 import { SubmitBookModal } from "@/components/library/SubmitBookModal";
@@ -277,18 +277,9 @@ export default function Home() {
                 </div>
                 <Button asChild className="hidden h-10 rounded-lg bg-green px-5 text-white hover:bg-ink sm:inline-flex"><Link href="/publishers">All publishers</Link></Button>
               </div>
-              <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="mt-8 grid gap-4 sm:grid-cols-2">
                 {topPublishers.map((publisher, index) => (
-                  <Link key={publisher.userId ?? publisher.name} href={publisherCardHref(publisher)} className="rounded-2xl border border-border bg-white p-5 transition hover:border-green/40">
-                    <div className="flex items-start gap-3">
-                      <PublisherAvatar name={publisher.name} src={publisher.avatarUrl} />
-                      <div className="min-w-0">
-                        <p className="text-[10px] font-bold uppercase tracking-[.16em] text-muted">#{index + 1} · {publisher.itemCount} titles</p>
-                        <p className="mt-1 font-display text-xl font-semibold text-ink">{publisher.name}</p>
-                        <p className="mt-2 text-xs text-muted">{compact(publisher.views)} views · {compact(publisher.downloads)} downloads{publisher.sales ? ` · ${compact(publisher.sales)} sales` : ""}</p>
-                      </div>
-                    </div>
-                  </Link>
+                  <PublisherDirectoryCard key={publisher.userId ?? publisher.name} publisher={publisher} rank={index + 1} actionLabel="Open profile" />
                 ))}
               </div>
             </div>

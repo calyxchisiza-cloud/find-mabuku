@@ -854,6 +854,7 @@ export async function getUserDashboard(userId: number) {
       totals: { booksRead: 0, downloads: 0, saved: 0, aiSaved: 0, uploads: 0, inProgress: 0 },
       daily: buildDailySeries([]),
       continueReading: [],
+      booksOpened: [],
       recent: [],
     };
   }
@@ -870,11 +871,26 @@ export async function getUserDashboard(userId: number) {
 
   const daily = buildDailySeries(await dailyEventRows(db, userId));
 
-  const progressRows = await db.select().from(readingProgress).where(eq(readingProgress.userId, userId)).orderBy(desc(readingProgress.updatedAt)).limit(8);
+  const progressRows = await db.select().from(readingProgress).where(eq(readingProgress.userId, userId)).orderBy(desc(readingProgress.updatedAt)).limit(40);
   const recentRows = await db.select().from(libraryEvents).where(eq(libraryEvents.userId, userId)).orderBy(desc(libraryEvents.createdAt)).limit(12);
+  const viewRows = await db.select({
+    itemType: libraryEvents.itemType,
+    itemId: libraryEvents.itemId,
+    createdAt: libraryEvents.createdAt,
+  }).from(libraryEvents).where(and(eq(libraryEvents.userId, userId), eq(libraryEvents.kind, "view"))).orderBy(desc(libraryEvents.createdAt)).limit(400);
+  const openedSeen = new Set<string>();
+  const openedRows: Array<{ itemType: "paper" | "resource"; itemId: number; viewedAt: Date }> = [];
+  for (const row of viewRows) {
+    const key = `${row.itemType}:${row.itemId}`;
+    if (openedSeen.has(key)) continue;
+    openedSeen.add(key);
+    openedRows.push({ itemType: row.itemType, itemId: row.itemId, viewedAt: row.createdAt });
+    if (openedRows.length >= 40) break;
+  }
   const titles = await resolveItemTitles(db, [
     ...progressRows.map((row) => ({ itemType: row.itemType, itemId: row.itemId })),
     ...recentRows.map((row) => ({ itemType: row.itemType, itemId: row.itemId })),
+    ...openedRows.map((row) => ({ itemType: row.itemType, itemId: row.itemId })),
   ]);
 
   return {
@@ -899,6 +915,17 @@ export async function getUserDashboard(userId: number) {
         totalPages: row.totalPages,
         percent: Math.round((Math.min(row.page, row.totalPages) / Math.max(1, row.totalPages)) * 100),
         updatedAt: row.updatedAt,
+      };
+    }),
+    booksOpened: openedRows.map((row) => {
+      const meta = titles.get(`${row.itemType}:${row.itemId}`);
+      return {
+        itemType: row.itemType,
+        itemId: row.itemId,
+        title: meta?.title ?? "Library item",
+        subject: meta?.subject ?? null,
+        form: meta?.form ?? null,
+        viewedAt: row.viewedAt,
       };
     }),
     recent: recentRows.map((row) => {

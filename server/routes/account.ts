@@ -11,7 +11,7 @@ import { getSessionCookieOptions } from "../_core/cookies.js";
 import { protectedProcedure, publicProcedure, router } from "../_core/trpc.js";
 import { getDb } from "../db.js";
 import { getPublicPublisher } from "../distributors.js";
-import { archiveManagedItem, deleteManagedItem, listManagedCatalog, restoreManagedItem } from "../publisherCatalog.js";
+import { archiveManagedItem, deleteManagedItem, getPublisherProgress, listManagedCatalog, restoreManagedItem } from "../publisherCatalog.js";
 import { notifyCatalog } from "./shared.js";
 import { touchTrackedDevice, touchUserDevice } from "../devices.js";
 import { getMyRating, getRatingSummary, submitRating } from "../ratings.js";
@@ -83,6 +83,7 @@ export const accountRoutes = {
       return { ...person, comments };
     }),
     managed: protectedProcedure.query(({ ctx }) => listManagedCatalog(ctx.user.id)),
+    progress: protectedProcedure.query(({ ctx }) => getPublisherProgress(ctx.user.id)),
     archive: protectedProcedure.input(z.object({
       kind: z.enum(["resource", "paper", "listing", "bookSubmission"]),
       id: z.number().int().positive(),

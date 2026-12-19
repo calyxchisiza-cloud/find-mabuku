@@ -85,7 +85,7 @@ export default function PublisherProfilePage() {
       <main>
         <section className="page-hero">
           <div className="container flex flex-col gap-5 sm:flex-row sm:items-center">
-            <PublisherAvatar name={name} src={avatarUrl} size="lg" />
+            <PublisherAvatar name={name} src={avatarUrl} size="xl" />
             <div>
               <p className="eyebrow">{isPerson ? "Publisher profile" : "Collection"}</p>
               <h1 className="mt-2 font-display text-4xl font-semibold tracking-tight">{name}</h1>

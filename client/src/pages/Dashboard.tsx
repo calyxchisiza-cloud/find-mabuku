@@ -19,7 +19,7 @@ import { AvatarUpload } from "@/components/account/AvatarUpload";
 import { ProfileEditor } from "@/components/account/ProfileEditor";
 import { PublisherManageActions } from "@/components/library/PublisherManageActions";
 
-type Tab = "overview" | "saved" | "uploads" | "ai" | "money" | "alerts" | "developer" | "account";
+type Tab = "overview" | "progress" | "saved" | "uploads" | "ai" | "money" | "alerts" | "developer" | "account";
 type MoneyTab = "wallet" | "plan" | "selling";
 
 const moneyTabs = [
@@ -146,7 +146,7 @@ export default function Dashboard() {
   const utils = trpc.useUtils();
   const [tab, setTab] = useState<Tab>(() => {
     const requested = new URLSearchParams(search).get("tab");
-    return requested === "money" || requested === "alerts" || requested === "saved" || requested === "uploads" || requested === "ai" || requested === "developer" || requested === "account" ? requested : "overview";
+    return requested === "money" || requested === "alerts" || requested === "saved" || requested === "uploads" || requested === "ai" || requested === "developer" || requested === "account" || requested === "progress" ? requested : "overview";
   });
   const [moneyTab, setMoneyTab] = useState<MoneyTab>(() => {
     const requested = new URLSearchParams(search).get("money");
@@ -160,8 +160,11 @@ export default function Dashboard() {
   const savedQuery = trpc.library.saved.list.useQuery(undefined, { enabled: Boolean(user), retry: false });
   const uploadsQuery = trpc.submissions.mine.useQuery(undefined, { enabled: Boolean(user), retry: false });
   const managedQuery = trpc.publishers.managed.useQuery(undefined, { enabled: Boolean(user), retry: false });
+  const progressQuery = trpc.publishers.progress.useQuery(undefined, { enabled: Boolean(user && user.role !== "admin"), retry: false });
   const [shelfQuery, setShelfQuery] = useState("");
   const [shelfVisible, setShelfVisible] = useState(24);
+  const [progressQueryText, setProgressQueryText] = useState("");
+  const [progressVisible, setProgressVisible] = useState(24);
   const summaryQuery = trpc.dashboard.summary.useQuery(undefined, { enabled: Boolean(user && user.role !== "admin"), retry: false });
   const aiWorkQuery = trpc.aiWork.list.useQuery(undefined, { enabled: Boolean(user), retry: false });
   const walletQuery = trpc.wallet.summary.useQuery(undefined, { enabled: Boolean(user), retry: false });
@@ -187,9 +190,18 @@ export default function Dashboard() {
   });
   const summary = summaryQuery.data;
   const aiSavedCount = aiWorkQuery.data?.length ?? 0;
+  const publisherProgress = progressQuery.data;
+  const isPublisher = Boolean(publisherProgress?.isPublisher);
+  const currentlyReading = (summary?.continueReading ?? []).filter((row) => row.page < row.totalPages);
+  const finishedReading = (summary?.continueReading ?? []).filter((row) => row.page >= row.totalPages);
+  const visibleProgressTitles = (publisherProgress?.titles ?? []).filter((item) => {
+    const haystack = `${item.title} ${item.subject ?? ""} ${item.form ?? ""} ${item.status}`.toLowerCase();
+    return haystack.includes(progressQueryText.trim().toLowerCase());
+  });
 
   const nav: ShellNavItem[] = [
     { id: "overview", label: "Overview", icon: LayoutDashboard },
+    ...(isPublisher ? [{ id: "progress", label: "Progress", icon: Eye }] : []),
     { id: "money", label: "Wallet & plan", icon: Wallet },
     { id: "alerts", label: "Alerts", icon: Bell },
     { id: "saved", label: "Saved library", icon: Bookmark, badge: savedItems.length || undefined },
@@ -297,7 +309,7 @@ export default function Dashboard() {
             <section className="app-panel">
               <div className="flex items-center justify-between gap-2"><p className="app-panel-title">Continue reading</p><BookOpen size={16} className="text-muted" /></div>
               <div className="mt-3 space-y-2.5">
-                {summary?.continueReading.length ? summary.continueReading.map((row) => (
+                {summary?.continueReading.length ? summary.continueReading.slice(0, 8).map((row) => (
                   <button key={`${row.itemType}-${row.itemId}`} type="button" onClick={() => resumeReading(row.itemType, row.itemId, row.page)} className="app-continue">
                     <div className="flex items-center justify-between gap-2">
                       <p className="truncate text-sm font-semibold text-ink">{row.title}</p>
@@ -339,6 +351,131 @@ export default function Dashboard() {
               </div>
             </section>
           </div>
+
+          {isPublisher && publisherProgress && (
+            <section className="app-panel mt-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="app-panel-title">Publisher progress</p>
+                  <p className="mt-1 text-xs text-muted">Views, downloads, sales and reading on your account</p>
+                </div>
+                <Button variant="outline" onClick={() => setTab("progress")}>See all progress</Button>
+              </div>
+              <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="rounded-xl bg-paper p-3"><p className="text-[10px] font-bold uppercase tracking-wider text-muted">Live titles</p><p className="mt-1 font-display text-xl font-semibold text-ink">{publisherProgress.totals.live}</p></div>
+                <div className="rounded-xl bg-paper p-3"><p className="text-[10px] font-bold uppercase tracking-wider text-muted">Views on your books</p><p className="mt-1 font-display text-xl font-semibold text-ink">{publisherProgress.totals.views}</p></div>
+                <div className="rounded-xl bg-paper p-3"><p className="text-[10px] font-bold uppercase tracking-wider text-muted">Downloads</p><p className="mt-1 font-display text-xl font-semibold text-ink">{publisherProgress.totals.downloads}</p></div>
+                <div className="rounded-xl bg-paper p-3"><p className="text-[10px] font-bold uppercase tracking-wider text-muted">Sales</p><p className="mt-1 font-display text-xl font-semibold text-ink">{publisherProgress.totals.sales}</p></div>
+              </div>
+            </section>
+          )}
+        </>
+      )}
+
+      {tab === "progress" && (
+        <>
+          <AppPageHeader
+            eyebrow="Progress"
+            title="Your reading and publishing"
+            description="Books you have opened, books you are still reading, and how every title on your publisher shelf is doing."
+          />
+          {!isPublisher && !progressQuery.isLoading && (
+            <div className="app-panel text-center">
+              <p className="font-semibold text-ink">Publisher progress appears after you add a book or paper.</p>
+              <Button className="mt-4 bg-green text-white hover:bg-green/90" onClick={() => setShowBook(true)}><Plus size={16} /> Add a book</Button>
+            </div>
+          )}
+          {(isPublisher || progressQuery.isLoading) && (
+            <>
+              <div className="app-kpi-grid">
+                <Kpi icon={BookOpen} label="Live titles" value={publisherProgress?.totals.live ?? 0} hint="On the public shelf" />
+                <Kpi icon={Eye} label="Views" value={publisherProgress?.totals.views ?? 0} hint="Opens on your titles" />
+                <Kpi icon={Download} label="Downloads" value={publisherProgress?.totals.downloads ?? 0} hint="Files saved from your titles" />
+                <Kpi icon={ShoppingBag} label="Sales" value={publisherProgress?.totals.sales ?? 0} hint="Paid copies sold" />
+                <Kpi icon={Wallet} label="Earned" value={publisherProgress?.totals.earningsMwk ?? 0} hint="Your share after commission, in MWK" />
+              </div>
+              <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="rounded-xl bg-white p-4"><p className="text-[10px] font-bold uppercase tracking-wider text-muted">All titles</p><p className="mt-1 font-display text-xl font-semibold text-ink">{publisherProgress?.totals.titles ?? 0}</p></div>
+                <div className="rounded-xl bg-white p-4"><p className="text-[10px] font-bold uppercase tracking-wider text-muted">Awaiting review</p><p className="mt-1 font-display text-xl font-semibold text-ink">{publisherProgress?.totals.pending ?? 0}</p></div>
+                <div className="rounded-xl bg-white p-4"><p className="text-[10px] font-bold uppercase tracking-wider text-muted">Archived</p><p className="mt-1 font-display text-xl font-semibold text-ink">{publisherProgress?.totals.archived ?? 0}</p></div>
+                <div className="rounded-xl bg-white p-4"><p className="text-[10px] font-bold uppercase tracking-wider text-muted">Rejected</p><p className="mt-1 font-display text-xl font-semibold text-ink">{publisherProgress?.totals.rejected ?? 0}</p></div>
+              </div>
+
+              <div className="mt-4 grid gap-4 xl:grid-cols-2">
+                <section className="app-panel">
+                  <p className="app-panel-title">Currently reading</p>
+                  <p className="mt-1 text-xs text-muted">Books and papers you can pick up from the last page</p>
+                  <div className="mt-3 space-y-2.5">
+                    {currentlyReading.length ? currentlyReading.map((row) => (
+                      <button key={`reading-${row.itemType}-${row.itemId}`} type="button" onClick={() => resumeReading(row.itemType, row.itemId, row.page)} className="app-continue">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="truncate text-sm font-semibold text-ink">{row.title}</p>
+                          <span className="shrink-0 text-[11px] font-bold text-green">{row.percent}%</span>
+                        </div>
+                        <p className="mt-0.5 truncate text-xs text-muted">{row.subject ?? row.form ?? "Library item"} · page {row.page} of {row.totalPages} · {timeAgo(row.updatedAt)}</p>
+                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-paper"><div className="h-full rounded-full bg-green" style={{ width: `${Math.max(3, row.percent)}%` }} /></div>
+                      </button>
+                    )) : <p className="rounded-xl bg-paper p-4 text-sm text-muted">You are not in the middle of a book right now.</p>}
+                  </div>
+                </section>
+                <section className="app-panel">
+                  <p className="app-panel-title">Books you have read</p>
+                  <p className="mt-1 text-xs text-muted">Titles you opened, plus any you finished in the reader</p>
+                  <div className="mt-3 divide-y divide-border">
+                    {(summary?.booksOpened ?? []).length ? summary?.booksOpened.map((row) => (
+                      <button key={`opened-${row.itemType}-${row.itemId}`} type="button" onClick={() => resumeReading(row.itemType, row.itemId, 1)} className="flex w-full items-center gap-3 py-2.5 text-left">
+                        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-green/10 text-green"><BookOpen size={15} /></span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold text-ink">{row.title}</p>
+                          <p className="text-xs text-muted">{row.subject ?? row.form ?? "Library item"} · opened {timeAgo(row.viewedAt)}{finishedReading.some((item) => item.itemType === row.itemType && item.itemId === row.itemId) ? " · finished" : ""}</p>
+                        </div>
+                      </button>
+                    )) : <p className="py-4 text-sm text-muted">Open a book from the library to start this list.</p>}
+                  </div>
+                </section>
+              </div>
+
+              <section className="app-panel mt-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                  <div>
+                    <p className="app-panel-title">Every title on your shelf</p>
+                    <p className="mt-1 text-xs text-muted">Views, downloads and sales for each book or paper you published</p>
+                  </div>
+                  <input value={progressQueryText} onChange={(event) => setProgressQueryText(event.target.value)} placeholder="Search your titles" className="h-10 rounded-xl border border-border bg-white px-3 text-sm outline-none focus:border-green" />
+                </div>
+                {progressQuery.isLoading && <p className="mt-4 flex items-center gap-2 text-sm text-muted"><Loader2 size={15} className="animate-spin" /> Loading publisher progress…</p>}
+                <div className="mt-4 overflow-x-auto">
+                  <table className="min-w-full text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-border text-[10px] font-bold uppercase tracking-wider text-muted">
+                        <th className="py-2 pr-3">Title</th>
+                        <th className="py-2 pr-3">Status</th>
+                        <th className="py-2 pr-3">Views</th>
+                        <th className="py-2 pr-3">Downloads</th>
+                        <th className="py-2">Sales</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {visibleProgressTitles.slice(0, progressVisible).map((item) => (
+                        <tr key={`${item.kind}-${item.id}`} className="border-b border-border/70">
+                          <td className="py-2.5 pr-3">
+                            <p className="font-semibold text-ink">{item.title}</p>
+                            <p className="text-xs text-muted">{item.kind === "paper" ? "Past paper" : item.kind === "listing" ? "Book for sale" : item.kind === "bookSubmission" ? "Submission" : "Book"}{item.form ? ` · ${item.form}` : ""}{item.subject ? ` · ${item.subject}` : ""}</p>
+                          </td>
+                          <td className="py-2.5 pr-3 capitalize text-muted">{item.status}</td>
+                          <td className="py-2.5 pr-3 text-ink">{item.views}</td>
+                          <td className="py-2.5 pr-3 text-ink">{item.downloads}</td>
+                          <td className="py-2.5 text-ink">{item.sales}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {!progressQuery.isLoading && visibleProgressTitles.length === 0 && <p className="mt-4 text-sm text-muted">No titles match that search.</p>}
+                {visibleProgressTitles.length > progressVisible && <Button variant="outline" className="mt-4" onClick={() => setProgressVisible((count) => count + 24)}>Show more</Button>}
+              </section>
+            </>
+          )}
         </>
       )}
 

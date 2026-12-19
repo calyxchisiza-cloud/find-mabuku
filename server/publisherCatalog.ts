@@ -1,5 +1,5 @@
 import { and, desc, eq, ne } from "drizzle-orm";
-import { educationalResources, marketplaceListings, papers, resourceSubmissions } from "../drizzle/schema.js";
+import { educationalResources, marketplaceListings, orders, papers, resourceSubmissions } from "../drizzle/schema.js";
 import { deletePaperRecord, deleteResourceRecord, getDb, setPaperStatus, setResourceStatus } from "./db.js";
 import { storageDelete } from "./storage.js";
 
@@ -108,6 +108,117 @@ export async function listManagedCatalog(userId: number): Promise<ManagedItem[]>
     });
   }
   return items.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+}
+
+export type PublisherProgressTitle = {
+  kind: ManagedKind;
+  id: number;
+  title: string;
+  form: string | null;
+  subject: string | null;
+  status: "pending" | "approved" | "rejected" | "published" | "archived";
+  views: number;
+  downloads: number;
+  sales: number;
+};
+
+export async function getPublisherProgress(userId: number) {
+  const db = await dbOrThrow();
+  const [resources, paperRows, listings, submissions, paidOrders] = await Promise.all([
+    db.select().from(educationalResources).where(eq(educationalResources.uploaderUserId, userId)).orderBy(desc(educationalResources.createdAt)),
+    db.select().from(papers).where(eq(papers.uploaderUserId, userId)).orderBy(desc(papers.createdAt)),
+    db.select().from(marketplaceListings).where(and(eq(marketplaceListings.sellerUserId, userId), ne(marketplaceListings.status, "removed"))).orderBy(desc(marketplaceListings.createdAt)),
+    db.select().from(resourceSubmissions).where(eq(resourceSubmissions.uploaderUserId, userId)).orderBy(desc(resourceSubmissions.createdAt)),
+    db.select({ listingId: orders.listingId, sellerNetMwk: orders.sellerNetMwk }).from(orders).where(and(eq(orders.sellerUserId, userId), eq(orders.status, "paid"))),
+  ]);
+
+  const salesByListing = new Map<number, number>();
+  let earningsMwk = 0;
+  for (const order of paidOrders) {
+    salesByListing.set(order.listingId, (salesByListing.get(order.listingId) ?? 0) + 1);
+    earningsMwk += order.sellerNetMwk;
+  }
+
+  const titles: PublisherProgressTitle[] = [];
+  for (const submission of submissions) {
+    if (submission.status === "approved") continue;
+    titles.push({
+      kind: "bookSubmission",
+      id: submission.id,
+      title: submission.title,
+      form: submission.form,
+      subject: submission.subject,
+      status: submission.status,
+      views: 0,
+      downloads: 0,
+      sales: 0,
+    });
+  }
+  for (const resource of resources) {
+    titles.push({
+      kind: "resource",
+      id: resource.id,
+      title: resource.title,
+      form: resource.form,
+      subject: resource.subject,
+      status: resource.status === "published" ? "published" : "archived",
+      views: resource.viewCount,
+      downloads: resource.downloadCount,
+      sales: 0,
+    });
+  }
+  for (const paper of paperRows) {
+    titles.push({
+      kind: "paper",
+      id: paper.id,
+      title: paper.title,
+      form: paper.form,
+      subject: paper.subject,
+      status: paper.status === "published" ? "published" : "archived",
+      views: paper.viewCount,
+      downloads: paper.downloadCount,
+      sales: 0,
+    });
+  }
+  for (const listing of listings) {
+    titles.push({
+      kind: "listing",
+      id: listing.id,
+      title: listing.title,
+      form: listing.form,
+      subject: listing.subject,
+      status: listing.status === "published" ? "published" : "archived",
+      views: 0,
+      downloads: 0,
+      sales: salesByListing.get(listing.id) ?? listing.purchaseCount,
+    });
+  }
+
+  titles.sort((a, b) => (b.views + b.downloads + b.sales * 8) - (a.views + a.downloads + a.sales * 8) || a.title.localeCompare(b.title));
+
+  const liveTitles = titles.filter((item) => item.status === "published").length;
+  const archivedTitles = titles.filter((item) => item.status === "archived").length;
+  const pendingTitles = titles.filter((item) => item.status === "pending").length;
+  const rejectedTitles = titles.filter((item) => item.status === "rejected").length;
+  const views = titles.reduce((sum, item) => sum + item.views, 0);
+  const downloads = titles.reduce((sum, item) => sum + item.downloads, 0);
+  const sales = titles.reduce((sum, item) => sum + item.sales, 0);
+
+  return {
+    isPublisher: titles.length > 0,
+    totals: {
+      titles: titles.length,
+      live: liveTitles,
+      archived: archivedTitles,
+      pending: pendingTitles,
+      rejected: rejectedTitles,
+      views,
+      downloads,
+      sales,
+      earningsMwk,
+    },
+    titles,
+  };
 }
 
 async function requireOwned(userId: number, kind: ManagedKind, id: number) {
