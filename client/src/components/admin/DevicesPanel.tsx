@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
 import { ModalShell } from "@/components/library/ModalShell";
+import { ConfirmDialog } from "@/components/library/ConfirmDialog";
 
 function formatMoment(value: Date | string | null) {
   if (!value) return "—";
@@ -180,6 +181,7 @@ export function BlockedAccessPanel() {
   const [kind, setKind] = useState<"ip" | "device" | "user">("ip");
   const [value, setValue] = useState("");
   const [reason, setReason] = useState("");
+  const [pendingUnblockId, setPendingUnblockId] = useState<number | null>(null);
   const blocks = trpc.admin.devices.blocks.useQuery(undefined, { retry: false });
 
   const addBlock = trpc.admin.devices.block.useMutation({
@@ -236,11 +238,22 @@ export function BlockedAccessPanel() {
               <p className="text-sm font-semibold text-ink">{blockKindLabels[block.kind]}: <span className="font-mono text-xs">{block.value}</span></p>
               <p className="truncate text-xs text-muted">{block.reason || "No reason given"} · blocked by {block.creatorName ?? block.creatorEmail ?? "an admin"} · {formatMoment(block.createdAt)}</p>
             </div>
-            <Button size="sm" variant="ghost" disabled={removeBlock.isPending} onClick={() => removeBlock.mutate({ id: block.id })}><Trash2 size={14} className="text-red-600" /> Unblock</Button>
+            <Button size="sm" variant="ghost" disabled={removeBlock.isPending} onClick={() => setPendingUnblockId(block.id)}><Trash2 size={14} className="text-red-600" /> Unblock</Button>
           </div>
         ))}
         {!blocks.isLoading && (blocks.data?.length ?? 0) === 0 && <p className="px-4 py-8 text-center text-sm text-muted">Nothing is blocked right now.</p>}
       </div>
+      <ConfirmDialog
+        open={pendingUnblockId !== null}
+        title="Unblock this access?"
+        description="This device, IP or account will be able to use the library again."
+        confirmLabel="Yes, unblock"
+        pending={removeBlock.isPending}
+        onConfirm={() => {
+          if (pendingUnblockId !== null) removeBlock.mutate({ id: pendingUnblockId }, { onSettled: () => setPendingUnblockId(null) });
+        }}
+        onClose={() => { if (!removeBlock.isPending) setPendingUnblockId(null); }}
+      />
     </section>
   );
 }

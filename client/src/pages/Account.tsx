@@ -10,6 +10,7 @@ import { SellingPanel, SubscriptionPanel, WalletPanel } from "@/components/accou
 import { AvatarUpload } from "@/components/account/AvatarUpload";
 import { ProfileEditor } from "@/components/account/ProfileEditor";
 import { PublisherAvatar } from "@/components/library/PublisherAvatar";
+import { ConfirmDialog } from "@/components/library/ConfirmDialog";
 
 const tabs = [
   { id: "wallet", label: "Wallet", icon: WalletIcon },
@@ -25,6 +26,7 @@ export default function AccountPage() {
   const requested = useMemo(() => new URLSearchParams(search).get("tab"), [search]);
   const initialTab: TabId = requested === "subscription" || requested === "selling" ? requested : "wallet";
   const [tab, setTab] = useState<TabId>(initialTab);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
 
   useSeo({
     title: "Your account — Wallet, subscription and selling | Find Mabuku",
@@ -87,7 +89,7 @@ export default function AccountPage() {
               <p className="mt-1 text-sm text-muted">{user.email ?? "Signed in"} · one account for the website and the app.</p>
             </div>
           </div>
-          <Button variant="outline" onClick={() => void logout().then(() => window.location.assign("/"))}>Sign out</Button>
+          <Button variant="outline" onClick={() => setConfirmSignOut(true)}>Sign out</Button>
         </div>
 
         <div className="mt-6 rounded-2xl border border-border bg-white p-4">
@@ -115,6 +117,14 @@ export default function AccountPage() {
         </div>
       </main>
       <SiteFooter />
+      <ConfirmDialog
+        open={confirmSignOut}
+        title="Sign out?"
+        description="You will need to sign in again to see your wallet, saved books and seller tools."
+        confirmLabel="Yes, sign out"
+        onConfirm={() => { setConfirmSignOut(false); void logout().then(() => window.location.assign("/")); }}
+        onClose={() => setConfirmSignOut(false)}
+      />
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { Copy, KeyRound, Loader2, Plus, ShieldCheck, Trash2, Webhook } from "luc
 import { Link } from "wouter";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/library/ConfirmDialog";
 import { trpc } from "@/lib/trpc";
 import { formatMoneyDate, Field, inputClass } from "@/components/account/accountShared";
 
@@ -37,6 +38,8 @@ export function DeveloperPanel({ onOpenPlan }: { onOpenPlan?: () => void }) {
     useCase: "",
   });
   const [profileLoaded, setProfileLoaded] = useState(false);
+  const [pendingKeyId, setPendingKeyId] = useState<number | null>(null);
+  const [pendingHookId, setPendingHookId] = useState<number | null>(null);
   useEffect(() => {
     const account = access?.account;
     if (!account || profileLoaded) return;
@@ -252,7 +255,7 @@ export function DeveloperPanel({ onOpenPlan }: { onOpenPlan?: () => void }) {
                   <p className="text-[11px] text-muted">Created {formatMoneyDate(key.createdAt)}{key.lastUsedAt ? ` · last used ${formatMoneyDate(key.lastUsedAt)}` : " · never used"}</p>
                 </div>
                 {!key.revokedAt && (
-                  <Button size="sm" variant="ghost" onClick={() => revokeKey.mutate({ id: key.id })} disabled={revokeKey.isPending}>
+                  <Button size="sm" variant="ghost" onClick={() => setPendingKeyId(key.id)} disabled={revokeKey.isPending}>
                     <Trash2 size={13} /> Revoke
                   </Button>
                 )}
@@ -315,7 +318,7 @@ export function DeveloperPanel({ onOpenPlan }: { onOpenPlan?: () => void }) {
                   <div className="flex items-center gap-2">
                     <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${hook.active ? "bg-green/10 text-green" : "bg-yellow/20 text-[#8a6517]"}`}>{hook.active ? "Active" : "Paused"}</span>
                     <Button size="sm" variant="ghost" onClick={() => updateWebhook.mutate({ id: hook.id, active: !hook.active })} disabled={updateWebhook.isPending}>{hook.active ? "Pause" : "Resume"}</Button>
-                    <Button size="icon-sm" variant="ghost" onClick={() => removeWebhook.mutate({ id: hook.id })} aria-label="Remove webhook" disabled={removeWebhook.isPending}><Trash2 size={14} /></Button>
+                    <Button size="icon-sm" variant="ghost" onClick={() => setPendingHookId(hook.id)} aria-label="Remove webhook" disabled={removeWebhook.isPending}><Trash2 size={14} /></Button>
                   </div>
                 </div>
               </div>
@@ -348,6 +351,30 @@ export function DeveloperPanel({ onOpenPlan }: { onOpenPlan?: () => void }) {
           <p className="mt-3 text-sm text-muted">No deliveries yet. They appear here after the catalog changes.</p>
         )}
       </section>
+      <ConfirmDialog
+        open={pendingKeyId !== null}
+        title="Revoke this API key?"
+        description="Apps using this key will stop working immediately. This cannot be undone."
+        confirmLabel="Yes, revoke"
+        danger
+        pending={revokeKey.isPending}
+        onConfirm={() => {
+          if (pendingKeyId !== null) revokeKey.mutate({ id: pendingKeyId }, { onSettled: () => setPendingKeyId(null) });
+        }}
+        onClose={() => { if (!revokeKey.isPending) setPendingKeyId(null); }}
+      />
+      <ConfirmDialog
+        open={pendingHookId !== null}
+        title="Remove this webhook?"
+        description="Find Mabuku will stop sending catalog events to that URL."
+        confirmLabel="Yes, remove"
+        danger
+        pending={removeWebhook.isPending}
+        onConfirm={() => {
+          if (pendingHookId !== null) removeWebhook.mutate({ id: pendingHookId }, { onSettled: () => setPendingHookId(null) });
+        }}
+        onClose={() => { if (!removeWebhook.isPending) setPendingHookId(null); }}
+      />
     </div>
   );
 }

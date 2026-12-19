@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Ban, Loader2, RefreshCw, TicketPercent, Trash2, UserCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/library/ConfirmDialog";
 import { trpc } from "@/lib/trpc";
 import { formatDate, mwk } from "@/components/admin/adminFormat";
 
@@ -19,8 +20,10 @@ export const blankDiscount = {
 };
 
 export function AdminDiscountsPanel() {
+  const utils = trpc.useUtils();
   const list = trpc.admin.discounts.list.useQuery();
   const [form, setForm] = useState(blankDiscount);
+  const [pendingCodeId, setPendingCodeId] = useState<number | null>(null);
   const create = trpc.admin.discounts.create.useMutation({
     onSuccess: () => { toast.success("Discount code created"); setForm(blankDiscount); void list.refetch(); },
     onError: (error) => toast.error(error.message),
@@ -30,8 +33,17 @@ export function AdminDiscountsPanel() {
     onError: (error) => toast.error(error.message),
   });
   const remove = trpc.admin.discounts.remove.useMutation({
+    onMutate: async ({ id }) => {
+      await utils.admin.discounts.list.cancel();
+      const previous = utils.admin.discounts.list.getData();
+      utils.admin.discounts.list.setData(undefined, (current) => current ? { ...current, codes: current.codes.filter((row) => row.id !== id) } : current);
+      return { previous };
+    },
     onSuccess: () => { toast.success("Code deleted"); void list.refetch(); },
-    onError: (error) => toast.error(error.message),
+    onError: (error, _input, context) => {
+      if (context?.previous) utils.admin.discounts.list.setData(undefined, context.previous);
+      toast.error(error.message);
+    },
   });
 
   const codes = list.data?.codes ?? [];
@@ -115,7 +127,7 @@ export function AdminDiscountsPanel() {
                   <td>
                     <div className="flex justify-end gap-1">
                       <Button size="sm" variant="ghost" onClick={() => setActive.mutate({ id: row.id, active: !row.active })} disabled={setActive.isPending}>{row.active ? "Turn off" : "Turn on"}</Button>
-                      <Button size="icon-sm" variant="ghost" aria-label={`Delete ${row.code}`} onClick={() => remove.mutate({ id: row.id })} disabled={remove.isPending}><Trash2 size={14} /></Button>
+                      <Button size="icon-sm" variant="ghost" aria-label={`Delete ${row.code}`} onClick={() => setPendingCodeId(row.id)} disabled={remove.isPending}><Trash2 size={14} /></Button>
                     </div>
                   </td>
                 </tr>
@@ -141,6 +153,18 @@ export function AdminDiscountsPanel() {
           )) : <p className="py-4 text-sm text-muted">No one has redeemed a code yet.</p>}
         </div>
       </div>
+      <ConfirmDialog
+        open={pendingCodeId !== null}
+        title="Delete this discount code?"
+        description="Learners will no longer be able to use it. This cannot be undone."
+        confirmLabel="Yes, delete"
+        danger
+        pending={remove.isPending}
+        onConfirm={() => {
+          if (pendingCodeId !== null) remove.mutate({ id: pendingCodeId }, { onSettled: () => setPendingCodeId(null) });
+        }}
+        onClose={() => { if (!remove.isPending) setPendingCodeId(null); }}
+      />
     </section>
   );
 }
@@ -148,6 +172,7 @@ export function AdminDiscountsPanel() {
 export function AdminDevelopersPanel() {
   const settings = trpc.admin.settings.get.useQuery();
   const list = trpc.admin.developers.list.useQuery();
+  const [pendingStatus, setPendingStatus] = useState<{ userId: number; status: "suspended" | "active"; name: string } | null>(null);
   const setStatus = trpc.admin.developers.setStatus.useMutation({
     onSuccess: (_result, variables) => {
       toast.success(variables.status === "suspended" ? "Developer account suspended" : "Developer account reactivated");
@@ -184,7 +209,7 @@ export function AdminDevelopersPanel() {
                 <td><span className={`rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${row.account.status === "active" ? "bg-green/10 text-green" : "bg-red-50 text-red-600"}`}>{row.account.status}</span></td>
                 <td>
                   <div className="flex justify-end">
-                    <Button size="sm" variant="ghost" disabled={setStatus.isPending} onClick={() => setStatus.mutate({ userId: row.account.userId, status: row.account.status === "active" ? "suspended" : "active" })}>
+                    <Button size="sm" variant="ghost" disabled={setStatus.isPending} onClick={() => setPendingStatus({ userId: row.account.userId, status: row.account.status === "active" ? "suspended" : "active", name: row.account.orgName })}>
                       {row.account.status === "active" ? <><Ban size={14} /> Suspend</> : <><UserCheck size={14} /> Activate</>}
                     </Button>
                   </div>
@@ -196,6 +221,18 @@ export function AdminDevelopersPanel() {
       </table>
       {list.isLoading && <p className="px-5 py-10 text-center text-sm text-muted"><Loader2 className="mx-auto animate-spin" /></p>}
       {!list.isLoading && rows.length === 0 && <p className="px-5 py-10 text-center text-sm text-muted">No developer accounts yet. Learners who save organisation details appear here.</p>}
+      <ConfirmDialog
+        open={pendingStatus !== null}
+        title={pendingStatus?.status === "suspended" ? "Suspend this developer account?" : "Reactivate this developer account?"}
+        description={pendingStatus?.status === "suspended" ? `${pendingStatus.name} will lose API keys and webhooks until you activate it again.` : `${pendingStatus?.name ?? "This organisation"} will be able to use API keys and webhooks again.`}
+        confirmLabel={pendingStatus?.status === "suspended" ? "Yes, suspend" : "Yes, activate"}
+        danger={pendingStatus?.status === "suspended"}
+        pending={setStatus.isPending}
+        onConfirm={() => {
+          if (pendingStatus) setStatus.mutate({ userId: pendingStatus.userId, status: pendingStatus.status }, { onSettled: () => setPendingStatus(null) });
+        }}
+        onClose={() => { if (!setStatus.isPending) setPendingStatus(null); }}
+      />
     </section>
   );
 }

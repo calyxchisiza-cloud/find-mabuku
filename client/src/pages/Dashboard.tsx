@@ -17,6 +17,7 @@ import { DeveloperPanel, SellingPanel, SubscriptionPanel, WalletPanel } from "@/
 import { AlertsPanel } from "@/components/account/AlertsPanel";
 import { AvatarUpload } from "@/components/account/AvatarUpload";
 import { ProfileEditor } from "@/components/account/ProfileEditor";
+import { ConfirmDialog } from "@/components/library/ConfirmDialog";
 import { PublisherManageActions } from "@/components/library/PublisherManageActions";
 
 type Tab = "overview" | "progress" | "saved" | "uploads" | "ai" | "money" | "alerts" | "developer" | "account";
@@ -165,6 +166,8 @@ export default function Dashboard() {
   const [shelfVisible, setShelfVisible] = useState(24);
   const [progressQueryText, setProgressQueryText] = useState("");
   const [progressVisible, setProgressVisible] = useState(24);
+  const [pendingAiId, setPendingAiId] = useState<number | null>(null);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
   const summaryQuery = trpc.dashboard.summary.useQuery(undefined, { enabled: Boolean(user && user.role !== "admin"), retry: false });
   const aiWorkQuery = trpc.aiWork.list.useQuery(undefined, { enabled: Boolean(user), retry: false });
   const walletQuery = trpc.wallet.summary.useQuery(undefined, { enabled: Boolean(user), retry: false });
@@ -212,12 +215,21 @@ export default function Dashboard() {
   ];
 
   const removeAiWork = trpc.aiWork.remove.useMutation({
+    onMutate: async ({ id }) => {
+      await utils.aiWork.list.cancel();
+      const previous = utils.aiWork.list.getData();
+      utils.aiWork.list.setData(undefined, (current) => current?.filter((work) => work.id !== id));
+      return { previous };
+    },
     onSuccess: () => {
       toast.success("Removed from your AI library");
       void utils.aiWork.list.invalidate();
       void utils.dashboard.summary.invalidate();
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error, _input, context) => {
+      if (context?.previous) utils.aiWork.list.setData(undefined, context.previous);
+      toast.error(error.message);
+    },
   });
 
   const signOut = async () => {
@@ -258,7 +270,7 @@ export default function Dashboard() {
   const firstName = (user.name ?? "learner").split(" ")[0];
 
   return (
-    <DashboardShell role="user" nav={nav} active={tab} onNavigate={(id) => setTab(id as Tab)} user={user} onSignOut={signOut}>
+    <DashboardShell role="user" nav={nav} active={tab} onNavigate={(id) => setTab(id as Tab)} user={user} onSignOut={() => setConfirmSignOut(true)}>
       {tab === "overview" && (
         <>
           <AppPageHeader
@@ -633,7 +645,7 @@ export default function Dashboard() {
           )}
           {aiSavedCount > 0 && (
             <div className="grid gap-4 xl:grid-cols-2">
-              {aiWorkQuery.data?.map((work) => <AiWorkCard key={work.id} work={work} onRemove={(id) => removeAiWork.mutate({ id })} />)}
+              {aiWorkQuery.data?.map((work) => <AiWorkCard key={work.id} work={work} onRemove={(id) => setPendingAiId(id)} />)}
             </div>
           )}
         </>
@@ -666,12 +678,32 @@ export default function Dashboard() {
                 <p className="flex items-center gap-2"><CheckCircle2 size={15} className="text-green" /> Keep AI study work for revision</p>
                 <p className="flex items-center gap-2"><CheckCircle2 size={15} className="text-green" /> Share by link or WhatsApp</p>
               </div>
-              <Button variant="outline" className="mt-5" onClick={signOut}>Sign out</Button>
+              <Button variant="outline" className="mt-5" onClick={() => setConfirmSignOut(true)}>Sign out</Button>
             </div>
           </div>
         </>
       )}
 
+      <ConfirmDialog
+        open={pendingAiId !== null}
+        title="Delete this AI work?"
+        description="This removes the saved pack from your AI library. This cannot be undone."
+        confirmLabel="Yes, delete"
+        danger
+        pending={removeAiWork.isPending}
+        onConfirm={() => {
+          if (pendingAiId !== null) removeAiWork.mutate({ id: pendingAiId }, { onSettled: () => setPendingAiId(null) });
+        }}
+        onClose={() => { if (!removeAiWork.isPending) setPendingAiId(null); }}
+      />
+      <ConfirmDialog
+        open={confirmSignOut}
+        title="Sign out?"
+        description="You will need to sign in again to see your dashboard, saved books and wallet."
+        confirmLabel="Yes, sign out"
+        onConfirm={() => { setConfirmSignOut(false); void signOut(); }}
+        onClose={() => setConfirmSignOut(false)}
+      />
       {showBook && <SubmitBookModal onClose={() => setShowBook(false)} />}
       {showPaper && <SubmitPaperModal onClose={() => setShowPaper(false)} />}
       {shareItem && <ShareDialog item={shareItem} onClose={() => setShareItem(null)} />}

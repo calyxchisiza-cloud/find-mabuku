@@ -99,7 +99,7 @@ function ApiExplorer() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
-  const origin = typeof window === "undefined" ? "https://findmabuku.online" : window.location.origin;
+  const origin = "https://findmabuku.online";
   const path = (() => {
     if (preset === "me") return "/api/v1/me";
     if (preset === "usage") return "/api/v1/usage";

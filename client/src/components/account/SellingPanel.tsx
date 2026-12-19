@@ -3,6 +3,7 @@ import { Loader2, Phone, UploadCloud } from "lucide-react";
 import { Link } from "wouter";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/library/ConfirmDialog";
 import { trpc } from "@/lib/trpc";
 import { momoOperators, mwk, readFileAsDataUrl, Field, inputClass } from "@/components/account/accountShared";
 
@@ -23,6 +24,7 @@ export function SellingPanel() {
   });
   const fileRef = useRef<HTMLInputElement>(null);
   const coverRef = useRef<HTMLInputElement>(null);
+  const [pendingUnlistId, setPendingUnlistId] = useState<number | null>(null);
 
   useEffect(() => {
     if (!mine.data || profileLoaded) return;
@@ -51,8 +53,20 @@ export function SellingPanel() {
     onError: (error) => toast.error(error.message),
   });
   const setStatus = trpc.marketplace.setStatus.useMutation({
+    onMutate: async ({ id, status }) => {
+      await utils.marketplace.mine.cancel();
+      const previous = utils.marketplace.mine.getData();
+      utils.marketplace.mine.setData(undefined, (current) => {
+        if (!current) return current;
+        return { ...current, listings: current.listings.map((listing) => listing.id === id ? { ...listing, status } : listing) };
+      });
+      return { previous };
+    },
     onSuccess: () => { toast.success("Listing updated."); void mine.refetch(); void utils.marketplace.list.invalidate(); },
-    onError: (error) => toast.error(error.message),
+    onError: (error, _input, context) => {
+      if (context?.previous) utils.marketplace.mine.setData(undefined, context.previous);
+      toast.error(error.message);
+    },
   });
 
   const submit = async (event: React.FormEvent) => {
@@ -167,7 +181,7 @@ export function SellingPanel() {
                 <div className="flex gap-2">
                   <Link href={`/api/market/${listing.id}/file`} target="_blank"><Button size="sm" variant="outline">View file</Button></Link>
                   {listing.status === "published" ? (
-                    <Button size="sm" variant="ghost" onClick={() => setStatus.mutate({ id: listing.id, status: "unlisted" })}>Unlist</Button>
+                    <Button size="sm" variant="ghost" disabled={setStatus.isPending} onClick={() => setPendingUnlistId(listing.id)}>Unlist</Button>
                   ) : listing.status === "unlisted" ? (
                     <Button size="sm" variant="ghost" onClick={() => setStatus.mutate({ id: listing.id, status: "published" })}>Publish</Button>
                   ) : null}
@@ -179,6 +193,18 @@ export function SellingPanel() {
           <p className="mt-3 text-sm text-muted">You have not published anything yet.</p>
         )}
       </section>
+      <ConfirmDialog
+        open={pendingUnlistId !== null}
+        title="Unlist this book?"
+        description="Buyers will no longer see it. People who already bought it keep access. You can publish it again later."
+        confirmLabel="Yes, unlist"
+        danger
+        pending={setStatus.isPending}
+        onConfirm={() => {
+          if (pendingUnlistId !== null) setStatus.mutate({ id: pendingUnlistId, status: "unlisted" }, { onSettled: () => setPendingUnlistId(null) });
+        }}
+        onClose={() => { if (!setStatus.isPending) setPendingUnlistId(null); }}
+      />
     </div>
   );
 }

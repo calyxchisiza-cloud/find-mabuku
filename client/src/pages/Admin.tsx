@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { ModalShell } from "@/components/library/ModalShell";
+import { ConfirmDialog } from "@/components/library/ConfirmDialog";
 import { DashboardShell, AppPageHeader, type ShellNavItem } from "@/components/dashboard/DashboardShell";
 import { ActivityChart, ChartLegend } from "@/components/dashboard/ActivityChart";
 import { BlockedAccessPanel, UserDevicesPanel } from "@/components/admin/DevicesPanel";
@@ -30,6 +31,13 @@ export default function Admin() {
   const [typeFilter, setTypeFilter] = useState<"all" | "paper" | "resource">("all");
   const [editing, setEditing] = useState<Row | null>(null);
   const [deleting, setDeleting] = useState<Row | null>(null);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [pendingListingId, setPendingListingId] = useState<number | null>(null);
+  const [pendingNewsId, setPendingNewsId] = useState<number | null>(null);
+  const [confirmClearOutbox, setConfirmClearOutbox] = useState(false);
+  const [pendingRejectWithdrawalId, setPendingRejectWithdrawalId] = useState<number | null>(null);
+  const [pendingApproveWithdrawalId, setPendingApproveWithdrawalId] = useState<number | null>(null);
+  const [pendingDisable, setPendingDisable] = useState<{ id: number; disabled: boolean; label: string } | null>(null);
   const isAdmin = auth.user?.role === "admin";
 
   const analytics = trpc.admin.analytics.useQuery(undefined, { enabled: isAdmin, retry: false });
@@ -55,8 +63,17 @@ export default function Admin() {
     onError: (error) => toast.error(error.message),
   });
   const removeListing = trpc.admin.listings.remove.useMutation({
+    onMutate: async ({ id }) => {
+      await utils.admin.listings.list.cancel();
+      const previous = utils.admin.listings.list.getData();
+      utils.admin.listings.list.setData(undefined, (current) => current?.map((entry) => entry.listing.id === id ? { ...entry, listing: { ...entry.listing, status: "removed" } } : entry));
+      return { previous };
+    },
     onSuccess: () => { toast.success("Listing removed"); void moneyListings.refetch(); void money.refetch(); },
-    onError: (error) => toast.error(error.message),
+    onError: (error, _input, context) => {
+      if (context?.previous) utils.admin.listings.list.setData(undefined, context.previous);
+      toast.error(error.message);
+    },
   });
 
   const paperStatus = trpc.admin.papers.setStatus.useMutation({
@@ -65,8 +82,28 @@ export default function Admin() {
   const resourceStatus = trpc.admin.resources.setStatus.useMutation({
     onSuccess: () => { void resourcesQuery.refetch(); void utils.admin.analytics.invalidate(); },
   });
-  const deletePaper = trpc.admin.papers.remove.useMutation();
-  const deleteResource = trpc.admin.resources.remove.useMutation();
+  const deletePaper = trpc.admin.papers.remove.useMutation({
+    onMutate: async ({ id }) => {
+      await utils.admin.papers.list.cancel();
+      const previous = utils.admin.papers.list.getData();
+      utils.admin.papers.list.setData(undefined, (current) => current?.filter((paper) => paper.id !== id));
+      return { previous };
+    },
+    onError: (_error, _input, context) => {
+      if (context?.previous) utils.admin.papers.list.setData(undefined, context.previous);
+    },
+  });
+  const deleteResource = trpc.admin.resources.remove.useMutation({
+    onMutate: async ({ id }) => {
+      await utils.admin.resources.list.cancel();
+      const previous = utils.admin.resources.list.getData();
+      utils.admin.resources.list.setData(undefined, (current) => current?.filter((resource) => resource.id !== id));
+      return { previous };
+    },
+    onError: (_error, _input, context) => {
+      if (context?.previous) utils.admin.resources.list.setData(undefined, context.previous);
+    },
+  });
   const setRole = trpc.admin.users.setRole.useMutation({
     onSuccess: () => { toast.success("Role updated"); void usersQuery.refetch(); void utils.admin.analytics.invalidate(); },
     onError: (error) => toast.error(error.message),
@@ -159,8 +196,17 @@ export default function Admin() {
     onError: (error) => toast.error(error.message),
   });
   const removeNews = trpc.admin.news.remove.useMutation({
+    onMutate: async ({ id }) => {
+      await utils.admin.news.list.cancel();
+      const previous = utils.admin.news.list.getData();
+      utils.admin.news.list.setData(undefined, (current) => current?.filter((item) => item.id !== id));
+      return { previous };
+    },
     onSuccess: () => { toast.success("Subscriber removed"); void newsQuery.refetch(); },
-    onError: (error) => toast.error(error.message),
+    onError: (error, _input, context) => {
+      if (context?.previous) utils.admin.news.list.setData(undefined, context.previous);
+      toast.error(error.message);
+    },
   });
   const sendEmails = trpc.admin.email.send.useMutation({
     onSuccess: (result) => {
@@ -172,8 +218,17 @@ export default function Admin() {
     onError: (error) => toast.error(error.message),
   });
   const clearEmails = trpc.admin.email.clear.useMutation({
+    onMutate: async () => {
+      await utils.admin.email.outbox.cancel();
+      const previous = utils.admin.email.outbox.getData();
+      utils.admin.email.outbox.setData(undefined, []);
+      return { previous };
+    },
     onSuccess: () => { toast.success("Email outbox cleared"); void outboxQuery.refetch(); void settingsQuery.refetch(); },
-    onError: (error) => toast.error(error.message),
+    onError: (error, _input, context) => {
+      if (context?.previous) utils.admin.email.outbox.setData(undefined, context.previous);
+      toast.error(error.message);
+    },
   });
   const sendTestEmail = trpc.admin.email.test.useMutation({
     onSuccess: (result) => {
@@ -406,7 +461,7 @@ export default function Admin() {
   const signOut = async () => { await auth.logout(); setLocation("/"); };
 
   return (
-    <DashboardShell role="admin" nav={nav} active={tab} onNavigate={(id) => setTab(id as Tab)} user={auth.user} onSignOut={signOut}>
+    <DashboardShell role="admin" nav={nav} active={tab} onNavigate={(id) => setTab(id as Tab)} user={auth.user} onSignOut={() => setConfirmSignOut(true)}>
       {tab === "overview" && (
         <>
           <AppPageHeader eyebrow="Admin console" title="Library overview" description="Live health of the catalogue, readers and moderation queue." actions={<Button variant="outline" onClick={() => void analytics.refetch()} disabled={analytics.isFetching}>{analytics.isFetching ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />} Refresh</Button>} />
@@ -726,8 +781,8 @@ export default function Admin() {
                         </div>
                         {(item.status === "requested" || item.status === "processing") && (
                           <div className="flex shrink-0 gap-2">
-                            <Button size="sm" disabled={approveWithdrawal.isPending || rejectWithdrawal.isPending} onClick={() => approveWithdrawal.mutate({ id: item.id })} className="bg-green text-white hover:bg-green/90"><Check size={14} /> Approve & pay</Button>
-                            <Button size="sm" variant="outline" disabled={approveWithdrawal.isPending || rejectWithdrawal.isPending} onClick={() => rejectWithdrawal.mutate({ id: item.id, note: "Rejected by admin" })}><X size={14} /> Reject</Button>
+                            <Button size="sm" disabled={approveWithdrawal.isPending || rejectWithdrawal.isPending} onClick={() => setPendingApproveWithdrawalId(item.id)} className="bg-green text-white hover:bg-green/90"><Check size={14} /> Approve & pay</Button>
+                            <Button size="sm" variant="outline" disabled={approveWithdrawal.isPending || rejectWithdrawal.isPending} onClick={() => setPendingRejectWithdrawalId(item.id)}><X size={14} /> Reject</Button>
                           </div>
                         )}
                       </div>
@@ -794,7 +849,7 @@ export default function Admin() {
                         <td className="text-sm font-semibold text-ink">{mwk(entry.listing.priceMwk)}</td>
                         <td className="text-sm font-semibold text-ink">{entry.listing.purchaseCount}</td>
                         <td>{moneyBadge(entry.listing.status)}</td>
-                        <td><div className="flex justify-end">{entry.listing.status !== "removed" && <Button size="sm" variant="ghost" disabled={removeListing.isPending} onClick={() => removeListing.mutate({ id: entry.listing.id })}><Trash2 size={14} className="text-red-600" /> Remove</Button>}</div></td>
+                        <td><div className="flex justify-end">{entry.listing.status !== "removed" && <Button size="sm" variant="ghost" disabled={removeListing.isPending} onClick={() => setPendingListingId(entry.listing.id)}><Trash2 size={14} className="text-red-600" /> Remove</Button>}</div></td>
                       </tr>
                     ))}
                   </tbody>
@@ -864,7 +919,7 @@ export default function Admin() {
                       <div className="flex flex-wrap justify-end gap-1">
                         <Button size="sm" variant="outline" disabled={setRole.isPending || person.role === "admin"} onClick={() => setRole.mutate({ id: person.id, role: "admin" })}>Make admin</Button>
                         <Button size="sm" variant="ghost" disabled={setRole.isPending || person.role === "user"} onClick={() => setRole.mutate({ id: person.id, role: "user" })}>Make user</Button>
-                        <Button size="sm" variant="ghost" disabled={setUserDisabled.isPending} onClick={() => setUserDisabled.mutate({ id: person.id, disabled: !person.disabled })}>{person.disabled ? <><UserCheck size={13} /> Enable</> : <><Ban size={13} /> Disable</>}</Button>
+                        <Button size="sm" variant="ghost" disabled={setUserDisabled.isPending} onClick={() => setPendingDisable({ id: person.id, disabled: !person.disabled, label: person.name ?? person.email ?? `User ${person.id}` })}>{person.disabled ? <><UserCheck size={13} /> Enable</> : <><Ban size={13} /> Disable</>}</Button>
                         <Button size="sm" variant="ghost" disabled={setUserAds.isPending} onClick={() => setUserAds.mutate({ id: person.id, adsDisabled: !person.adsDisabled })}>{person.adsDisabled ? "Show ads" : "Hide ads"}</Button>
                         <Button size="sm" variant="ghost" onClick={() => setRemovingUser({ id: person.id, label: person.name ?? person.email ?? `User ${person.id}` })} aria-label={`Delete ${person.name ?? person.email ?? person.id}`}><Trash2 size={14} className="text-red-600" /></Button>
                       </div>
@@ -995,7 +1050,7 @@ export default function Admin() {
                       <td><p className="font-semibold text-ink">{item.email}</p><p className="text-xs text-muted">{item.active ? "Active" : "Turned off"} · joined {formatDate(item.createdAt)}</p></td>
                       <td className="text-xs font-semibold capitalize text-muted">{item.level}</td>
                       <td className="text-xs text-muted">{[item.form, item.program, item.subjects.join(", ")].filter(Boolean).join(" · ") || "Every subject"}</td>
-                      <td><div className="flex justify-end"><Button size="sm" variant="ghost" disabled={removeNews.isPending} onClick={() => removeNews.mutate({ id: item.id })}><Trash2 size={14} className="text-red-600" /></Button></div></td>
+                      <td><div className="flex justify-end"><Button size="sm" variant="ghost" disabled={removeNews.isPending} onClick={() => setPendingNewsId(item.id)}><Trash2 size={14} className="text-red-600" /></Button></div></td>
                     </tr>
                   ))}
                 </tbody>
@@ -1004,7 +1059,7 @@ export default function Admin() {
             </section>
 
             <section className="app-panel">
-              <div className="flex items-center justify-between gap-2"><p className="app-panel-title">Email outbox</p><Button size="sm" variant="ghost" onClick={() => clearEmails.mutate()} disabled={clearEmails.isPending || (outboxQuery.data?.length ?? 0) === 0}>Clear</Button></div>
+              <div className="flex items-center justify-between gap-2"><p className="app-panel-title">Email outbox</p><Button size="sm" variant="ghost" onClick={() => setConfirmClearOutbox(true)} disabled={clearEmails.isPending || (outboxQuery.data?.length ?? 0) === 0}>Clear</Button></div>
               <p className="mt-1 text-xs leading-5 text-muted">Queued messages send in batches of 25. Delivery needs a free Resend key; until then the queue is kept safely and nothing is lost.</p>
               <div className="mt-3 divide-y divide-border">
                 {outboxQuery.data?.map((mail) => (
@@ -1339,6 +1394,83 @@ export default function Admin() {
           </div>
         </ModalShell>
       )}
+      <ConfirmDialog
+        open={confirmSignOut}
+        title="Sign out?"
+        description="You will need to sign in again to use the admin console."
+        confirmLabel="Yes, sign out"
+        onConfirm={() => { setConfirmSignOut(false); void signOut(); }}
+        onClose={() => setConfirmSignOut(false)}
+      />
+      <ConfirmDialog
+        open={pendingListingId !== null}
+        title="Remove this listing?"
+        description="Buyers will no longer see it. People who already bought it keep access."
+        confirmLabel="Yes, remove"
+        danger
+        pending={removeListing.isPending}
+        onConfirm={() => {
+          if (pendingListingId !== null) removeListing.mutate({ id: pendingListingId }, { onSettled: () => setPendingListingId(null) });
+        }}
+        onClose={() => { if (!removeListing.isPending) setPendingListingId(null); }}
+      />
+      <ConfirmDialog
+        open={pendingNewsId !== null}
+        title="Remove this subscriber?"
+        description="They will stop receiving library alert emails."
+        confirmLabel="Yes, remove"
+        danger
+        pending={removeNews.isPending}
+        onConfirm={() => {
+          if (pendingNewsId !== null) removeNews.mutate({ id: pendingNewsId }, { onSettled: () => setPendingNewsId(null) });
+        }}
+        onClose={() => { if (!removeNews.isPending) setPendingNewsId(null); }}
+      />
+      <ConfirmDialog
+        open={confirmClearOutbox}
+        title="Clear the email outbox?"
+        description="Queued messages that have not been sent will be removed. This cannot be undone."
+        confirmLabel="Yes, clear"
+        danger
+        pending={clearEmails.isPending}
+        onConfirm={() => clearEmails.mutate(undefined, { onSettled: () => setConfirmClearOutbox(false) })}
+        onClose={() => { if (!clearEmails.isPending) setConfirmClearOutbox(false); }}
+      />
+      <ConfirmDialog
+        open={pendingRejectWithdrawalId !== null}
+        title="Reject this withdrawal?"
+        description="The amount will be refunded to the learner's wallet."
+        confirmLabel="Yes, reject"
+        danger
+        pending={rejectWithdrawal.isPending}
+        onConfirm={() => {
+          if (pendingRejectWithdrawalId !== null) rejectWithdrawal.mutate({ id: pendingRejectWithdrawalId, note: "Rejected by admin" }, { onSettled: () => setPendingRejectWithdrawalId(null) });
+        }}
+        onClose={() => { if (!rejectWithdrawal.isPending) setPendingRejectWithdrawalId(null); }}
+      />
+      <ConfirmDialog
+        open={pendingApproveWithdrawalId !== null}
+        title="Approve and pay this withdrawal?"
+        description="This sends the money to the learner's mobile money number."
+        confirmLabel="Yes, pay"
+        pending={approveWithdrawal.isPending}
+        onConfirm={() => {
+          if (pendingApproveWithdrawalId !== null) approveWithdrawal.mutate({ id: pendingApproveWithdrawalId }, { onSettled: () => setPendingApproveWithdrawalId(null) });
+        }}
+        onClose={() => { if (!approveWithdrawal.isPending) setPendingApproveWithdrawalId(null); }}
+      />
+      <ConfirmDialog
+        open={pendingDisable !== null}
+        title={pendingDisable?.disabled ? "Disable this account?" : "Enable this account?"}
+        description={pendingDisable?.disabled ? `${pendingDisable.label} will not be able to sign in until you enable the account again.` : `${pendingDisable?.label ?? "This account"} will be able to sign in again.`}
+        confirmLabel={pendingDisable?.disabled ? "Yes, disable" : "Yes, enable"}
+        danger={Boolean(pendingDisable?.disabled)}
+        pending={setUserDisabled.isPending}
+        onConfirm={() => {
+          if (pendingDisable) setUserDisabled.mutate({ id: pendingDisable.id, disabled: pendingDisable.disabled }, { onSettled: () => setPendingDisable(null) });
+        }}
+        onClose={() => { if (!setUserDisabled.isPending) setPendingDisable(null); }}
+      />
     </DashboardShell>
   );
 }

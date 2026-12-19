@@ -1,10 +1,12 @@
 import { useState } from "react";
-import { BookOpen, Download, Loader2, Lock, X } from "lucide-react";
+import { BookOpen, Loader2, Lock, X } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
+import { ConfirmDialog } from "@/components/library/ConfirmDialog";
+import { DownloadSwitch } from "@/components/library/DownloadSwitch";
 
 type Listing = {
   id: number;
@@ -59,6 +61,7 @@ export function ListingDialog({ listingId, onClose }: { listingId: number; onClo
   const utils = trpc.useUtils();
   const [discountCode, setDiscountCode] = useState("");
   const [appliedCode, setAppliedCode] = useState("");
+  const [confirmBuy, setConfirmBuy] = useState(false);
 
   const detail = trpc.marketplace.detail.useQuery({ id: listingId }, { retry: false });
   const wallet = trpc.wallet.summary.useQuery(undefined, { enabled: Boolean(user), retry: false });
@@ -83,7 +86,27 @@ export function ListingDialog({ listingId, onClose }: { listingId: number; onClo
   const balance = wallet.data?.balanceMwk ?? 0;
   const payable = quote && selected ? quote.finalMwk : selected?.priceMwk ?? 0;
 
-  const handleBuy = async () => {
+  const handleMarketDownload = async () => {
+    if (!selected) return false;
+    const response = await fetch(`/api/market/${selected.id}/download`, { credentials: "include" }).catch(() => null);
+    if (!response || !response.ok) {
+      const detail = response ? await response.json().catch(() => null) as { error?: string } | null : null;
+      toast.error(detail?.error ?? "This file is not available to download right now. Please try again later.");
+      return false;
+    }
+    const blob = await response.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = `${selected.title}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    return true;
+  };
+
+  const startBuy = () => {
     if (!selected) return;
     if (!user) {
       setLocation(`/signin?returnTo=${encodeURIComponent("/library")}`);
@@ -98,7 +121,13 @@ export function ListingDialog({ listingId, onClose }: { listingId: number; onClo
       setLocation("/account?tab=wallet");
       return;
     }
+    setConfirmBuy(true);
+  };
+
+  const handleBuy = async () => {
+    if (!selected) return;
     await purchase.mutateAsync({ id: selected.id, code: quote ? appliedCode.trim() : undefined });
+    setConfirmBuy(false);
   };
 
   return (
@@ -128,12 +157,15 @@ export function ListingDialog({ listingId, onClose }: { listingId: number; onClo
                     </div>
                   </div>
                   {selected.purchased || selected.ownedByMe ? (
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <Button variant="outline" size="sm" onClick={() => window.open(`/api/market/${selected.id}/file`, "_blank", "noopener")}><BookOpen size={14} /> Read</Button>
-                      <Button size="sm" className="bg-green text-white hover:bg-green/90" onClick={() => { window.location.href = `/api/market/${selected.id}/download`; }}><Download size={14} /> Download</Button>
+                      <DownloadSwitch
+                        onDownload={handleMarketDownload}
+                        onOpen={() => window.open(`/api/market/${selected.id}/file`, "_blank", "noopener")}
+                      />
                     </div>
                   ) : (
-                    <Button className="bg-green text-white hover:bg-green/90" onClick={handleBuy} disabled={purchase.isPending}>
+                    <Button className="bg-green text-white hover:bg-green/90" onClick={startBuy} disabled={purchase.isPending}>
                       {purchase.isPending ? <Loader2 size={15} className="animate-spin" /> : <Lock size={15} />} Buy with wallet
                     </Button>
                   )}
@@ -163,6 +195,15 @@ export function ListingDialog({ listingId, onClose }: { listingId: number; onClo
           </div>
         )}
       </div>
+      <ConfirmDialog
+        open={confirmBuy}
+        title="Buy this book?"
+        description={selected ? `This takes ${mwk(payable)} from your wallet for “${selected.title}”.` : "This takes the price from your wallet."}
+        confirmLabel="Yes, buy"
+        pending={purchase.isPending}
+        onConfirm={() => { void handleBuy(); }}
+        onClose={() => { if (!purchase.isPending) setConfirmBuy(false); }}
+      />
     </div>
   );
 }

@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { Loader2, MessageSquareQuote, RefreshCw, Star, Trash2, UserCheck, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/library/ConfirmDialog";
 import { Stars } from "@/components/library/Stars";
 import { trpc } from "@/lib/trpc";
 
@@ -11,13 +13,23 @@ function formatMoment(value: Date | string) {
 export function RatingsPanel() {
   const utils = trpc.useUtils();
   const ratings = trpc.admin.ratings.list.useQuery(undefined, { retry: false, refetchOnWindowFocus: true });
+  const [pendingId, setPendingId] = useState<number | null>(null);
   const remove = trpc.admin.ratings.remove.useMutation({
+    onMutate: async ({ id }) => {
+      await utils.admin.ratings.list.cancel();
+      const previous = utils.admin.ratings.list.getData();
+      utils.admin.ratings.list.setData(undefined, (current) => current ? { ...current, items: current.items.filter((row) => row.id !== id) } : current);
+      return { previous };
+    },
     onSuccess: () => {
       toast.success("Rating removed from the public page");
       void ratings.refetch();
       void utils.ratings.summary.invalidate();
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error, _input, context) => {
+      if (context?.previous) utils.admin.ratings.list.setData(undefined, context.previous);
+      toast.error(error.message);
+    },
   });
 
   const summary = ratings.data?.summary;
@@ -81,7 +93,7 @@ export function RatingsPanel() {
                   <td className="max-w-[260px]"><p className="text-sm leading-5 text-ink/80">{row.message ?? <span className="text-muted">No comment</span>}</p></td>
                   <td><p className="text-xs font-semibold text-ink">{row.deviceLabel ?? "Unknown device"}</p><p className="break-all font-mono text-[10px] text-muted">{row.deviceId}</p></td>
                   <td className="whitespace-nowrap text-xs text-muted">{formatMoment(row.createdAt)}</td>
-                  <td><div className="flex justify-end"><Button size="sm" variant="ghost" disabled={remove.isPending} onClick={() => remove.mutate({ id: row.id })} aria-label={`Remove rating ${row.id}`}><Trash2 size={14} className="text-red-600" /></Button></div></td>
+                  <td><div className="flex justify-end"><Button size="sm" variant="ghost" disabled={remove.isPending} onClick={() => setPendingId(row.id)} aria-label={`Remove rating ${row.id}`}><Trash2 size={14} className="text-red-600" /></Button></div></td>
                 </tr>
               ))}
             </tbody>
@@ -89,6 +101,18 @@ export function RatingsPanel() {
           {!ratings.isLoading && items.length === 0 && <p className="px-5 py-10 text-center text-sm text-muted">No ratings yet. Learners see the rating card after reading any hosted book or paper.</p>}
         </section>
       </div>
+      <ConfirmDialog
+        open={pendingId !== null}
+        title="Remove this rating?"
+        description="This takes the stars and comment off the public page."
+        confirmLabel="Yes, remove"
+        danger
+        pending={remove.isPending}
+        onConfirm={() => {
+          if (pendingId !== null) remove.mutate({ id: pendingId }, { onSettled: () => setPendingId(null) });
+        }}
+        onClose={() => { if (!remove.isPending) setPendingId(null); }}
+      />
     </div>
   );
 }

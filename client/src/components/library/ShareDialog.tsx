@@ -2,12 +2,13 @@ import { useState } from "react";
 import { Check, Copy, ExternalLink, MessageCircle, Share2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { publicUrl } from "@/lib/site";
 import { readerUrl, type LibraryItem } from "./catalog";
 import { ModalShell } from "./ModalShell";
 
 export function ShareDialog({ item, onClose }: { item: LibraryItem; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
-  const link = `${window.location.origin}/read/${item.itemType}/${item.id}`;
+  const link = publicUrl(`/read/${item.itemType}/${item.id}`);
   const message = `${item.title} — free on Find Mabuku, Malawi's learning library`;
 
   const copy = async () => {

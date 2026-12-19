@@ -10,6 +10,7 @@ import { PlusGatePanel } from "@/components/library/PlusGatePanel";
 import { BookRating } from "@/components/library/BookRating";
 import { BookComments } from "@/components/library/BookComments";
 import { PublisherAvatar } from "@/components/library/PublisherAvatar";
+import { DownloadSwitch } from "@/components/library/DownloadSwitch";
 import { ShareDialog } from "@/components/library/ShareDialog";
 import { downloadUrl, formatCount, hostedIsPdf, itemKey, paperToItem, publisherHref, resourceToItem, useLibraryCatalog, type LibraryItem } from "@/components/library/catalog";
 import { enableForcedAds, showAdMoment } from "@/components/site/AdMoment";
@@ -159,12 +160,36 @@ export default function ReaderPage() {
     onSuccess: () => { void utils.dashboard.summary.invalidate(); },
   });
   const toggleSave = trpc.library.saved.toggle.useMutation({
-    onSuccess: (result) => {
+    onMutate: async (input) => {
+      await Promise.all([utils.library.saved.keys.cancel(), utils.library.saved.list.cancel()]);
+      const previousKeys = utils.library.saved.keys.getData();
+      const previousList = utils.library.saved.list.getData();
+      const key = `${input.itemType}:${input.itemId}`;
+      const unsaving = Boolean(previousKeys?.includes(key));
+      utils.library.saved.keys.setData(undefined, (current) => {
+        const next = new Set(current ?? []);
+        if (next.has(key)) next.delete(key);
+        else next.add(key);
+        return [...next];
+      });
+      if (unsaving) {
+        utils.library.saved.list.setData(undefined, (current) => {
+          if (!current) return current;
+          return input.itemType === "paper"
+            ? { ...current, papers: current.papers.filter((paper) => paper.id !== input.itemId) }
+            : { ...current, resources: current.resources.filter((resource) => resource.id !== input.itemId) };
+        });
+      }
+      return { previousKeys, previousList };
+    },
+    onSuccess: () => {
       void utils.library.saved.keys.invalidate();
       void utils.library.saved.list.invalidate();
     },
-    onError: (mutationError) => {
-      void utils.library.saved.keys.invalidate();
+    onError: (mutationError, _input, context) => {
+      if (context?.previousKeys) utils.library.saved.keys.setData(undefined, context.previousKeys);
+      if (context?.previousList) utils.library.saved.list.setData(undefined, context.previousList);
+      if (!context?.previousKeys) void utils.library.saved.keys.invalidate();
       console.error("[Reader] save failed:", mutationError.message);
     },
   });
@@ -241,7 +266,7 @@ export default function ReaderPage() {
   };
 
   const handleDownload = async () => {
-    if (!item || !download) return;
+    if (!item || !download) return false;
     await showAdMoment();
     let decision: { allowed?: boolean; code?: string; reason?: string; limit?: number | null; used?: number; message?: string | null } | null = null;
     try {
@@ -257,13 +282,13 @@ export default function ReaderPage() {
       if (probe && !probe.ok) {
         const detail = (await probe.json().catch(() => null)) as { error?: string } | null;
         setActionNotice(detail?.error ?? "This file is not available to download right now. Please try again later.");
-        return;
+        return false;
       }
       triggerDownload(download);
       if (!user) {
         setPolicyInfo((current) => current ? { ...current, guestUsed: Math.min(current.guestLimit, current.guestUsed + 1) } : current);
       }
-      return;
+      return true;
     }
     if (decision && (decision.code === "signin_required" || decision.code === "subscription_required" || decision.code === "plus_required")) {
       setDownloadGate({
@@ -273,10 +298,11 @@ export default function ReaderPage() {
         used: decision.used ?? 0,
         message: decision.message ?? null,
       });
-      return;
+      return false;
     }
     // If the check itself failed, let the download route make the final call.
     triggerDownload(download);
+    return true;
   };
 
   const itemCategory = item && item.category !== "all" ? item.category : "other";
@@ -394,14 +420,15 @@ export default function ReaderPage() {
 
         <div className="reader-actions">
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" onClick={handleSave} disabled={toggleSave.isPending}>
+            <Button variant="outline" size="sm" onClick={handleSave}>
               {saved ? <BookmarkCheck size={15} /> : <Bookmark size={15} />} {saved ? "Saved" : "Save"}
             </Button>
             <Button variant="outline" size="sm" onClick={handleShare}><Share2 size={15} /> Share</Button>
             {download && (
-              <Button size="sm" className="bg-green text-white hover:bg-green/90" onClick={handleDownload}>
-                <Download size={15} /> Download
-              </Button>
+              <DownloadSwitch
+                onDownload={handleDownload}
+                onOpen={() => window.open(fileUrl || download, "_blank", "noopener")}
+              />
             )}
             {!hosted && item.sourceUrl && (
               <Button asChild variant="outline" size="sm"><a href={item.sourceUrl} target="_blank" rel="noreferrer"><ExternalLink size={15} /> Original source</a></Button>

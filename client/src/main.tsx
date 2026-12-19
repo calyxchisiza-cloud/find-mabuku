@@ -8,7 +8,10 @@ import App from "./App";
 import { isChunkLoadError, reloadForNewBuild } from "./lib/chunkReload";
 import { getDeviceId } from "./lib/device";
 import { SESSION_STORAGE_KEY } from "./lib/session";
+import { redirectAwayFromVercelHost } from "./lib/site";
 import "./index.css";
+
+redirectAwayFromVercelHost();
 
 const queryClient = new QueryClient();
 

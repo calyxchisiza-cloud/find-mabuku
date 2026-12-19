@@ -68,12 +68,27 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
   const savedKeys = useMemo(() => new Set(keysQuery.data ?? []), [keysQuery.data]);
 
   const toggleSave = trpc.library.saved.toggle.useMutation({
+    onMutate: async (input) => {
+      await utils.library.saved.keys.cancel();
+      const previous = utils.library.saved.keys.getData();
+      const key = `${input.itemType}:${input.itemId}`;
+      utils.library.saved.keys.setData(undefined, (current) => {
+        const next = new Set(current ?? []);
+        if (next.has(key)) next.delete(key);
+        else next.add(key);
+        return [...next];
+      });
+      return { previous };
+    },
     onSuccess: (result) => {
       void utils.library.saved.keys.invalidate();
       void utils.library.saved.list.invalidate();
       toast.success(result.saved ? "Saved to your dashboard" : "Removed from saved");
     },
-    onError: (mutationError) => toast.error(mutationError.message),
+    onError: (mutationError, _input, context) => {
+      if (context?.previous) utils.library.saved.keys.setData(undefined, context.previous);
+      toast.error(mutationError.message);
+    },
   });
 
   useEffect(() => {

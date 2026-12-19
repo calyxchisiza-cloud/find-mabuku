@@ -7,6 +7,7 @@ import { SiteFooter } from "@/components/site/SiteFooter";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { trpc } from "@/lib/trpc";
 import { useSeo } from "@/lib/seo";
+import { canonicalOrigin } from "@/lib/site";
 import { authConfigured, exchangeSupabaseSession, supabase } from "@/lib/supabase";
 
 type Mode = "signin" | "signup" | "reset" | "newPassword";
@@ -150,7 +151,7 @@ export default function SignInPage() {
       const client = supabase();
       if (mode === "reset") {
         const { error: resetError } = await client.auth.resetPasswordForEmail(email.trim(), {
-          redirectTo: `${window.location.origin}/signin?returnTo=${encodeURIComponent(returnTo)}`,
+          redirectTo: `${canonicalOrigin()}/signin?returnTo=${encodeURIComponent(returnTo)}`,
         });
         if (resetError) throw resetError;
         setNotice("Check your inbox. The link lets you choose a new password — look in spam if it hasn't arrived in a minute.");
@@ -173,7 +174,7 @@ export default function SignInPage() {
           password,
           options: {
             data: { full_name: name.trim() || undefined },
-            emailRedirectTo: `${window.location.origin}/signin?returnTo=${encodeURIComponent(returnTo)}`,
+            emailRedirectTo: `${canonicalOrigin()}/signin?returnTo=${encodeURIComponent(returnTo)}`,
           },
         });
         if (signUpError) throw signUpError;
@@ -213,7 +214,7 @@ export default function SignInPage() {
       const { error: oauthError } = await supabase().auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/signin?returnTo=${encodeURIComponent(returnTo)}`,
+          redirectTo: `${canonicalOrigin()}/signin?returnTo=${encodeURIComponent(returnTo)}`,
           queryParams: { prompt: "select_account" },
         },
       });

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, Banknote, Loader2, Phone } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/library/ConfirmDialog";
 import { trpc } from "@/lib/trpc";
 import { AmountChips, OperatorToggle, PhoneInput, WaitingBanner, validMomoPhone, useMomoPrefs } from "@/components/site/MomoFields";
 import { momoOperators, mwk, formatMoneyDate, kindLabels, Field, inputClass } from "@/components/account/accountShared";
@@ -17,6 +18,7 @@ export function WalletPanel() {
   const [formError, setFormError] = useState<string | null>(null);
   const [chargeId, setChargeId] = useState<string | null>(null);
   const [lastStatus, setLastStatus] = useState<string | null>(null);
+  const [confirmWithdraw, setConfirmWithdraw] = useState<{ amountMwk: number; operator: "airtel" | "tnm"; phone: string } | null>(null);
 
   const topupMutation = trpc.wallet.topup.useMutation({
     onSuccess: (result) => {
@@ -122,7 +124,7 @@ export function WalletPanel() {
                   setFormError(`Your wallet has ${mwk(summary.data?.balanceMwk ?? 0)}. Enter a smaller amount.`);
                   return;
                 }
-                withdrawMutation.mutate({ amountMwk: Math.round(value), operator: momo.operator, phone: number });
+                setConfirmWithdraw({ amountMwk: Math.round(value), operator: momo.operator, phone: number });
                 return;
               }
               topupMutation.mutate({ amountMwk: Math.round(value), operator: momo.operator, phone: number });
@@ -199,6 +201,18 @@ export function WalletPanel() {
           <p className="mt-3 text-sm text-muted">No wallet activity yet. Top up or sell a book to start.</p>
         )}
       </section>
+      <ConfirmDialog
+        open={confirmWithdraw !== null}
+        title="Request this withdrawal?"
+        description={confirmWithdraw ? `This takes ${mwk(confirmWithdraw.amountMwk)} out of your wallet now. Admin will send it to ${confirmWithdraw.phone}.` : "This takes the amount out of your wallet now."}
+        confirmLabel="Yes, withdraw"
+        pending={withdrawMutation.isPending}
+        onConfirm={() => {
+          if (!confirmWithdraw) return;
+          withdrawMutation.mutate(confirmWithdraw, { onSettled: () => setConfirmWithdraw(null) });
+        }}
+        onClose={() => { if (!withdrawMutation.isPending) setConfirmWithdraw(null); }}
+      />
     </div>
   );
 }
