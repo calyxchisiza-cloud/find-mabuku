@@ -80,7 +80,7 @@ export async function getPublicPublisher(userId: number) {
   const db = await getDb();
   if (!db) return null;
   const [person] = await db
-    .select({ id: users.id, name: users.name, avatarKey: users.avatarKey, disabled: users.disabled })
+    .select({ id: users.id, name: users.name, avatarKey: users.avatarKey, bio: users.bio, disabled: users.disabled })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
@@ -89,5 +89,6 @@ export async function getPublicPublisher(userId: number) {
     id: person.id,
     name: person.name?.trim() || "Mabuku publisher",
     avatarUrl: publicAvatarUrl(person.avatarKey),
+    bio: person.bio?.trim() || null,
   };
 }

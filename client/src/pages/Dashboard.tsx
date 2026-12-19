@@ -16,6 +16,7 @@ import { ActivityChart, ChartLegend } from "@/components/dashboard/ActivityChart
 import { DeveloperPanel, SellingPanel, SubscriptionPanel, WalletPanel } from "@/components/account/AccountPanels";
 import { AlertsPanel } from "@/components/account/AlertsPanel";
 import { AvatarUpload } from "@/components/account/AvatarUpload";
+import { ProfileEditor } from "@/components/account/ProfileEditor";
 
 type Tab = "overview" | "saved" | "uploads" | "ai" | "money" | "alerts" | "developer" | "account";
 type MoneyTab = "wallet" | "plan" | "selling";
@@ -465,7 +466,7 @@ export default function Dashboard() {
 
       {tab === "account" && (
         <>
-          <AppPageHeader eyebrow="Settings" title="Your account" description="Update how your name appears and review what your account holds." />
+          <AppPageHeader eyebrow="Settings" title="Your account" description="Update your name and bio, then review what your account holds." />
           <div className="grid gap-4 xl:grid-cols-[1.1fr_.9fr]">
             <div className="app-panel">
               <div className="flex items-center gap-4">
@@ -473,7 +474,7 @@ export default function Dashboard() {
               </div>
               <div className="mt-4"><AvatarUpload name={user.name} avatarUrl={"avatarUrl" in user ? user.avatarUrl : null} /></div>
               <Link href={`/publishers/u/${user.id}`} className="mt-3 inline-block text-sm font-semibold text-green">View my publisher profile</Link>
-              <ProfileForm name={user.name ?? ""} />
+              <ProfileEditor name={user.name ?? ""} bio={"bio" in user ? user.bio ?? "" : ""} />
               <dl className="mt-5 grid gap-3 sm:grid-cols-2">
                 <div className="rounded-xl bg-paper p-4"><dt className="text-[10px] font-bold uppercase tracking-wider text-muted">Role</dt><dd className="mt-1 font-semibold capitalize text-ink">{user.role}</dd></div>
                 <div className="rounded-xl bg-paper p-4"><dt className="text-[10px] font-bold uppercase tracking-wider text-muted">Member since</dt><dd className="mt-1 font-semibold text-ink">{formatDate(user.createdAt)}</dd></div>
@@ -503,21 +504,3 @@ export default function Dashboard() {
   );
 }
 
-function ProfileForm({ name }: { name: string }) {
-  const utils = trpc.useUtils();
-  const [value, setValue] = useState(name);
-  const updateProfile = trpc.dashboard.updateProfile.useMutation({
-    onSuccess: () => {
-      toast.success("Profile updated");
-      void utils.auth.me.invalidate();
-    },
-    onError: (error) => toast.error(error.message),
-  });
-  useEffect(() => { setValue(name); }, [name]);
-  return (
-    <form className="mt-5 space-y-3" onSubmit={(event) => { event.preventDefault(); updateProfile.mutate({ name: value }); }}>
-      <label className="field-label">Display name<input value={value} onChange={(event) => setValue(event.target.value)} maxLength={120} placeholder="e.g. Chisomo Banda" /></label>
-      <Button type="submit" size="sm" disabled={updateProfile.isPending || !value.trim() || value.trim() === name} className="bg-green text-white hover:bg-green/90">{updateProfile.isPending ? <Loader2 size={14} className="animate-spin" /> : null} Save name</Button>
-    </form>
-  );
-}

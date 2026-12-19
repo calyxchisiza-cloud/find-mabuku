@@ -264,9 +264,11 @@ export const adminRoutes = {
       reject: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ input, ctx }) => rejectStagingRecord(input.id, ctx.user.id)),
     }),
     resources: router({
-      create: adminProcedure.input(z.object({ title: z.string().min(3).max(255), resourceType: z.enum(["textbook", "workbook", "revision_guide", "teacher_guide", "dictionary", "syllabus", "course_material", "other"]), curriculum: z.string().max(120).default("Malawi curriculum"), qualification: qualificationSchema.nullable().optional(), form: z.string().min(1).max(32), subject: z.string().min(2).max(120), publisher: z.string().max(255).optional(), year: z.number().int().min(1900).max(2100).nullable().optional(), sourceUrl: z.string().url().max(1000).optional().or(z.literal("")), sourceLabel: z.string().max(255).optional(), description: z.string().max(5000).optional(), rightsStatus: z.enum(["link_only", "permission_cleared", "user_owned", "public_domain"]), storageKey: z.string().max(512).optional() })).mutation(async ({ input, ctx }) => {
+      create: adminProcedure.input(z.object({ title: z.string().min(3).max(255), resourceType: z.enum(["textbook", "workbook", "revision_guide", "teacher_guide", "dictionary", "syllabus", "course_material", "other"]), curriculum: z.string().max(120).default("Malawi curriculum"), qualification: qualificationSchema.nullable().optional(), form: z.string().min(1).max(32), subject: z.string().min(2).max(120), year: z.number().int().min(1900).max(2100).nullable().optional(), sourceUrl: z.string().url().max(1000).optional().or(z.literal("")), sourceLabel: z.string().max(255).optional(), description: z.string().max(5000).optional(), rightsStatus: z.enum(["link_only", "permission_cleared", "user_owned", "public_domain"]), storageKey: z.string().max(512).optional() })).mutation(async ({ input, ctx }) => {
         assertBookPlacement({ qualification: input.qualification, form: input.form, subject: input.subject, year: input.year });
-        const id = await createEducationalResource({ ...input, qualification: input.qualification ?? null, year: input.year ?? null, sourceUrl: input.sourceUrl || null, sourceLabel: input.sourceLabel || null, description: input.description || null, storageKey: input.storageKey || null, status: "published", uploaderUserId: await nextCatalogDistributor("book") });
+        const distributorId = await nextCatalogDistributor("book");
+        const publisherName = (distributorId ? (await getUserById(distributorId))?.name : null)?.trim() || ctx.user.name?.trim() || null;
+        const id = await createEducationalResource({ ...input, publisher: publisherName, qualification: input.qualification ?? null, year: input.year ?? null, sourceUrl: input.sourceUrl || null, sourceLabel: input.sourceLabel || null, description: input.description || null, storageKey: input.storageKey || null, status: "published", uploaderUserId: distributorId });
         await notifyCatalog("item.published", "resource", id, input.title);
         return id;
       }),
@@ -314,7 +316,6 @@ export const adminRoutes = {
         qualification: qualificationSchema.nullable().optional(),
         form: z.string().min(1).max(32),
         subject: z.string().min(2).max(120),
-        publisher: z.string().max(255).optional(),
         year: z.number().int().min(1900).max(2100).nullable().optional(),
         sourceUrl: z.string().url().max(1000).optional().or(z.literal("")),
         sourceLabel: z.string().max(255).optional(),
@@ -325,7 +326,7 @@ export const adminRoutes = {
         fileBase64: z.string().max(45_000_000),
         listingMode: z.enum(["free", "sale"]).default("free"),
         priceMwk: z.number().int().min(500).max(200_000).optional(),
-      })).mutation(async ({ input }) => {
+      })).mutation(async ({ input, ctx }) => {
         assertBookPlacement({ qualification: input.qualification, form: input.form, subject: input.subject, year: input.year });
         if (Buffer.byteLength(input.fileBase64, "base64") > 30 * 1024 * 1024) throw new Error("Files must be 30 MB or smaller.");
         await assertStorageHeadroom(Buffer.byteLength(input.fileBase64, "base64"));
@@ -366,7 +367,7 @@ export const adminRoutes = {
           qualification: input.qualification ?? null,
           form: input.form,
           subject: input.subject,
-          publisher: input.publisher || null,
+          publisher: (distributorId ? (await getUserById(distributorId))?.name : null)?.trim() || ctx.user.name?.trim() || null,
           year: input.year ?? null,
           sourceUrl: input.sourceUrl || null,
           sourceLabel: input.sourceLabel || "Admin upload",

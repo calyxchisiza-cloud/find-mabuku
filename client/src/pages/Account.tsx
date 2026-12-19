@@ -8,6 +8,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { useSeo } from "@/lib/seo";
 import { SellingPanel, SubscriptionPanel, WalletPanel } from "@/components/account/AccountPanels";
 import { AvatarUpload } from "@/components/account/AvatarUpload";
+import { ProfileEditor } from "@/components/account/ProfileEditor";
 import { PublisherAvatar } from "@/components/library/PublisherAvatar";
 
 const tabs = [
@@ -91,6 +92,8 @@ export default function AccountPage() {
 
         <div className="mt-6 rounded-2xl border border-border bg-white p-4">
           <AvatarUpload name={user.name} avatarUrl={"avatarUrl" in user ? user.avatarUrl : null} />
+          {"bio" in user && user.bio ? <p className="mt-3 text-sm leading-6 text-muted">{user.bio}</p> : null}
+          <ProfileEditor name={user.name ?? ""} bio={"bio" in user ? user.bio ?? "" : ""} />
           <Link href={`/publishers/u/${user.id}`} className="mt-3 inline-block text-sm font-semibold text-green">View my publisher profile</Link>
         </div>
 

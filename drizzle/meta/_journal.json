@@ -23,6 +23,7 @@
     { "idx": 18, "version": "5", "when": 1797770400000, "tag": "0018_rate_limit_hits", "breakpoints": true },
     { "idx": 19, "version": "5", "when": 1797856800000, "tag": "0019_submission_price", "breakpoints": true },
     { "idx": 20, "version": "5", "when": 1797943200000, "tag": "0020_avatars_book_comments", "breakpoints": true },
-    { "idx": 21, "version": "5", "when": 1798029600000, "tag": "0021_book_ratings", "breakpoints": true }
+    { "idx": 21, "version": "5", "when": 1798029600000, "tag": "0021_book_ratings", "breakpoints": true },
+    { "idx": 22, "version": "5", "when": 1798116000000, "tag": "0022_user_bio", "breakpoints": true }
   ]
 }

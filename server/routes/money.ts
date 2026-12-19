@@ -27,12 +27,11 @@ export const moneyRoutes = {
     sellerProfile: protectedProcedure.query(({ ctx }) => getSellerProfile(ctx.user.id)),
     saveSellerProfile: protectedProcedure.input(z.object({
       displayName: z.string().min(2).max(120),
-      bio: z.string().max(500).optional(),
-      phone: mwkPhoneSchema.optional(),
+      bio: z.string().max(500).nullable().optional(),
+      phone: z.string().max(32).optional(),
       operator: momoOperatorSchema.optional(),
-      payoutPhone: mwkPhoneSchema.optional(),
+      payoutPhone: z.string().max(32).optional(),
     })).mutation(({ input, ctx }) => {
-      assertNotAdmin(ctx.user);
       return saveSellerProfile(ctx.user.id, input);
     }),
     create: protectedProcedure.input(z.object({

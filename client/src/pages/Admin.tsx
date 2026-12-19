@@ -15,6 +15,7 @@ import { CategoryAccess, DownloadForm, downloadCategoryLabels, PaperItem, Resour
 import { StagingPreview, AdminFileLink, EditModal } from "@/components/admin/AdminItemModals";
 import { AdminDiscountsPanel, AdminDevelopersPanel, PlanPricesPanel } from "@/components/admin/AdminMoneySettings";
 import { AvatarUpload } from "@/components/account/AvatarUpload";
+import { ProfileEditor } from "@/components/account/ProfileEditor";
 import { BookCatalogFields, catalogPlacement, type CatalogFieldsValue } from "@/components/library/BookCatalogFields";
 import type { ProgrammeId } from "@/components/library/programmes";
 
@@ -325,7 +326,6 @@ export default function Admin() {
         qualification: placement.qualification,
         form: placement.form,
         subject: placement.subject,
-        publisher: resource.publisher || undefined,
         year,
         sourceUrl: resource.sourceUrl,
         sourceLabel: resource.sourceLabel || undefined,
@@ -344,7 +344,6 @@ export default function Admin() {
       qualification: placement.qualification,
       form: placement.form,
       subject: placement.subject,
-      publisher: resource.publisher,
       year,
       sourceUrl: resource.sourceUrl,
       sourceLabel: resource.sourceLabel,
@@ -1044,6 +1043,7 @@ export default function Admin() {
             <p className="app-panel-title">Your profile picture</p>
             <p className="mt-2 text-sm leading-6 text-muted">This photo appears next to your name on publisher cards and on your public profile.</p>
             <div className="mt-4"><AvatarUpload name={auth.user.name} avatarUrl={"avatarUrl" in auth.user ? auth.user.avatarUrl : null} /></div>
+            <ProfileEditor name={auth.user.name ?? ""} bio={"bio" in auth.user ? auth.user.bio ?? "" : ""} />
             <Link href={`/publishers/u/${auth.user.id}`} className="mt-3 inline-block text-sm font-semibold text-green">View my publisher profile</Link>
           </section>
 
@@ -1284,7 +1284,6 @@ export default function Admin() {
                 <label className="field-label">Title<input required value={resource.title} onChange={(event) => setResource({ ...resource, title: event.target.value })} placeholder="e.g. Siyavula Mathematics Grade 7" /></label>
                 <label className="field-label">Resource type<select value={resource.resourceType} onChange={(event) => setResource({ ...resource, resourceType: event.target.value as typeof resource.resourceType })}>{["textbook", "workbook", "revision_guide", "teacher_guide", "dictionary", "syllabus", "course_material", "other"].map((value) => <option key={value} value={value}>{value.replace(/_/g, " ")}</option>)}</select></label>
                 <label className="field-label">Curriculum<input value={resource.curriculum} onChange={(event) => setResource({ ...resource, curriculum: event.target.value })} placeholder="Malawi curriculum" /></label>
-                <label className="field-label">Publisher <span className="font-normal text-muted">(optional)</span><input value={resource.publisher} onChange={(event) => setResource({ ...resource, publisher: event.target.value })} placeholder="Siyavula Education" /></label>
                 <label className="field-label">Rights status<select value={resource.rightsStatus} onChange={(event) => setResource({ ...resource, rightsStatus: event.target.value as typeof resource.rightsStatus })}><option value="permission_cleared">Permission cleared</option><option value="user_owned">Uploader-owned</option><option value="public_domain">Public domain</option></select></label>
               </div>
               <BookCatalogFields

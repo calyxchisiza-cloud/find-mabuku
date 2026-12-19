@@ -93,10 +93,10 @@ export function SellingPanel() {
             if (profile.displayName.trim().length < 2) { toast.error("Add the name buyers should see."); return; }
             saveProfile.mutate({
               displayName: profile.displayName,
-              bio: profile.bio || undefined,
-              phone: profile.phone || undefined,
+              bio: profile.bio.trim() || null,
+              phone: profile.phone.trim() || undefined,
               operator: profile.operator,
-              payoutPhone: profile.payoutPhone || undefined,
+              payoutPhone: profile.payoutPhone.trim() || undefined,
             });
           }}
         >

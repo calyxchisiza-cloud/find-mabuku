@@ -20,7 +20,6 @@ const emptyForm = {
   title: "",
   resourceType: "textbook",
   curriculum: "Malawi curriculum",
-  publisher: "",
   description: "",
   sourceUrl: "",
   listingMode: "free" as "free" | "sale",
@@ -82,7 +81,6 @@ export function SubmitBookModal({ onClose }: { onClose: () => void }) {
       qualification: placement.qualification,
       form: placement.form,
       subject: placement.subject,
-      publisher: form.publisher || undefined,
       year: placement.year,
       description: form.description || undefined,
       sourceUrl: form.sourceUrl,
@@ -139,7 +137,6 @@ export function SubmitBookModal({ onClose }: { onClose: () => void }) {
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="field-label">Resource type<select value={form.resourceType} onChange={(event) => setForm({ ...form, resourceType: event.target.value })}>{Object.entries(resourceTypeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
           <label className="field-label">Curriculum<input value={form.curriculum} onChange={(event) => setForm({ ...form, curriculum: event.target.value })} placeholder="Malawi curriculum" /></label>
-          <label className="field-label">Publisher <span className="font-normal text-muted">(optional)</span><input value={form.publisher} onChange={(event) => setForm({ ...form, publisher: event.target.value })} placeholder="Publisher or author" /></label>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="field-label">How should this book be listed?

@@ -1099,13 +1099,14 @@ export async function setUserRole(id: number, role: "user" | "admin") {
   return { id, role };
 }
 
-export async function updateUserProfile(userId: number, input: { name: string }) {
+export async function updateUserProfile(userId: number, input: { name: string; bio?: string | null }) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   const name = input.name.trim().slice(0, 120);
   if (!name) throw new Error("Please enter your name.");
-  await db.update(users).set({ name }).where(eq(users.id, userId));
-  return { id: userId, name };
+  const bio = input.bio === undefined ? undefined : (input.bio?.trim().slice(0, 500) || null);
+  await db.update(users).set({ name, ...(bio !== undefined ? { bio } : {}) }).where(eq(users.id, userId));
+  return { id: userId, name, bio: bio === undefined ? null : bio };
 }
 
 function compact<T extends Record<string, unknown>>(input: T): Partial<T> {

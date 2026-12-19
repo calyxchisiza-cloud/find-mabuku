@@ -10,6 +10,7 @@ export const users = mysqlTable("users", {
   adsDisabled: boolean("adsDisabled").default(false).notNull(),
   disabled: boolean("disabled").default(false).notNull(),
   avatarKey: varchar("avatarKey", { length: 512 }),
+  bio: varchar("bio", { length: 500 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),

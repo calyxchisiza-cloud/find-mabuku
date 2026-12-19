@@ -50,6 +50,7 @@ export default function PublisherProfilePage() {
     ? (personQuery.data?.comments ?? [])
     : (collectionComments.data ?? []).map((comment) => ({ ...comment, itemTitle: titles.get(`${comment.itemType}:${comment.itemId}`) ?? comment.itemTitle }));
   const name = personQuery.data?.name ?? (collectionName || items[0]?.uploaderName || items[0]?.publisher || "Publisher");
+  const bio = personQuery.data?.bio ?? null;
   const avatarUrl = personQuery.data?.avatarUrl ?? items.find((item) => item.uploaderAvatarUrl)?.uploaderAvatarUrl ?? null;
   const catalogLoading = catalog.isLoading || marketplace.isLoading;
   const missing = isPerson
@@ -85,6 +86,7 @@ export default function PublisherProfilePage() {
             <div>
               <p className="eyebrow">{isPerson ? "Publisher profile" : "Collection"}</p>
               <h1 className="mt-2 font-display text-4xl font-semibold tracking-tight">{name}</h1>
+              {bio ? <p className="mt-3 max-w-2xl text-sm leading-6 text-ink/80">{bio}</p> : null}
               <p className="mt-3 text-sm text-muted">{catalogLoading ? "Loading titles…" : `${items.length} titles`}</p>
             </div>
           </div>

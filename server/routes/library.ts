@@ -134,7 +134,7 @@ export const libraryRoutes = {
   }),
   dashboard: router({
     summary: protectedProcedure.query(({ ctx }) => getUserDashboard(ctx.user.id)),
-    updateProfile: protectedProcedure.input(z.object({ name: z.string().min(1).max(120) })).mutation(({ input, ctx }) => updateUserProfile(ctx.user.id, { name: input.name })),
+    updateProfile: protectedProcedure.input(z.object({ name: z.string().min(1).max(120), bio: z.string().max(500).nullable().optional() })).mutation(({ input, ctx }) => updateUserProfile(ctx.user.id, { name: input.name, bio: input.bio })),
   }),
   ads: router({
     status: publicProcedure.query(async ({ ctx }) => {
@@ -192,7 +192,6 @@ export const libraryRoutes = {
       qualification: z.string().min(2).max(120),
       form: z.string().min(1).max(32),
       subject: z.string().min(2).max(120),
-      publisher: z.string().max(255).optional(),
       year: z.number().int().min(1900).max(2100),
       description: z.string().max(5000).optional(),
       sourceUrl: z.string().url().max(1000).optional().or(z.literal("")),
@@ -230,7 +229,7 @@ export const libraryRoutes = {
         qualification: input.qualification ?? null,
         form: input.form,
         subject: input.subject,
-        publisher: input.publisher ?? null,
+        publisher: ctx.user.name?.trim() || null,
         year: input.year ?? null,
         description: input.description ?? null,
         sourceUrl: input.sourceUrl || null,
