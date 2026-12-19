@@ -85,7 +85,7 @@ export default function PublisherProfilePage() {
             <div>
               <p className="eyebrow">{isPerson ? "Publisher profile" : "Collection"}</p>
               <h1 className="mt-2 font-display text-4xl font-semibold tracking-tight">{name}</h1>
-              <p className="mt-3 text-sm text-muted">{catalogLoading ? "Loading titles…" : `${items.length} titles, filed by class, programme and year`}</p>
+              <p className="mt-3 text-sm text-muted">{catalogLoading ? "Loading titles…" : `${items.length} titles`}</p>
             </div>
           </div>
         </section>
