@@ -103,7 +103,7 @@ export default function AccountPage() {
           {tabs.map((entry) => {
             const Icon = entry.icon;
             return (
-              <button key={entry.id} type="button" onClick={() => setTab(entry.id)} className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-bold uppercase tracking-wider transition ${tab === entry.id ? "bg-green text-white shadow-sm" : "text-muted hover:bg-paper hover:text-ink"}`}>
+              <button key={entry.id} type="button" onClick={() => setTab(entry.id)} className={`inline-flex items-center gap-1.5 rounded-[11px] px-4 py-2.5 text-xs font-bold uppercase tracking-wider transition ${tab === entry.id ? "bg-green text-white shadow-sm" : "text-muted hover:bg-paper hover:text-ink"}`}>
                 <Icon size={14} /> {entry.label}
               </button>
             );

@@ -501,8 +501,8 @@ export default function ReaderPage() {
               <p className="mt-3 text-sm leading-6 text-muted">You have used your {downloadGate.limit ?? policyInfo?.guestLimit ?? 2} free downloads. Create a free account and get {policyInfo?.memberLimit ?? 2} more, or get Mabuku Plus for unlimited downloads.</p>
               <p className="mt-2 text-sm leading-6 text-muted">If you keep browsing without signing in, we will show a few sponsored messages to keep the library free.</p>
               <div className="mt-6 flex flex-col gap-2 sm:flex-row">
-                <Button asChild className="bg-green text-white hover:bg-green/90"><Link href={signInHref}>Sign in or create an account</Link></Button>
-                <Button variant="outline" onClick={() => { enableForcedAds(); setDownloadGate(null); void showAdMoment(true); }}>Keep browsing without signing in</Button>
+                <Button asChild className="rounded-xl bg-green text-white hover:bg-green/90"><Link href={signInHref}>Sign in or create an account</Link></Button>
+                <Button variant="outline" className="rounded-xl" onClick={() => { enableForcedAds(); setDownloadGate(null); void showAdMoment(true); }}>Keep browsing without signing in</Button>
               </div>
             </>
           ) : downloadGate.code === "plus_required" ? (
@@ -511,8 +511,8 @@ export default function ReaderPage() {
               <p className="mt-3 text-sm leading-6 text-muted">{downloadGate.message || `“${item.title}” is part of Mabuku Plus — along with Excel and Succeed, Arise and other premium titles.`}</p>
               <p className="mt-2 text-sm leading-6 text-muted">MK {priceMwk.toLocaleString("en-US")} for 30 days. Use code MABUKU20 for 20% off, then search for the book in the library.</p>
               <div className="mt-6 flex flex-col gap-2 sm:flex-row">
-                <Button asChild className="bg-green text-white hover:bg-green/90"><Link href={planHref}>Get Mabuku Plus</Link></Button>
-                <Button variant="outline" onClick={() => setDownloadGate(null)}>Not now</Button>
+                <Button asChild className="rounded-xl bg-green text-white hover:bg-green/90"><Link href={planHref}>Get Mabuku Plus</Link></Button>
+                <Button variant="outline" className="rounded-xl" onClick={() => setDownloadGate(null)}>Not now</Button>
               </div>
             </>
           ) : (
@@ -523,8 +523,8 @@ export default function ReaderPage() {
                 : `Mabuku Plus costs MK ${priceMwk.toLocaleString("en-US")} for 30 days. It gives you unlimited downloads of hosted books and removes every ad on the site and in the app.`}</p>
               <p className="mt-2 text-sm leading-6 text-muted">Reading this book here stays free — you can keep scrolling without paying.</p>
               <div className="mt-6 flex flex-col gap-2 sm:flex-row">
-                <Button asChild className="bg-green text-white hover:bg-green/90"><Link href={planHref}>See Mabuku Plus</Link></Button>
-                <Button variant="outline" onClick={() => setDownloadGate(null)}>Keep reading</Button>
+                <Button asChild className="rounded-xl bg-green text-white hover:bg-green/90"><Link href={planHref}>See Mabuku Plus</Link></Button>
+                <Button variant="outline" className="rounded-xl" onClick={() => setDownloadGate(null)}>Keep reading</Button>
               </div>
             </>
           )}

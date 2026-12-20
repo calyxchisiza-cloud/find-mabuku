@@ -50,7 +50,7 @@ export function ShareDialog({ item, onClose }: { item: LibraryItem; onClose: () 
 
       <div className="mt-5 flex items-center gap-2 rounded-xl border border-border bg-paper p-2">
         <input readOnly value={link} aria-label="Shareable link" className="min-w-0 flex-1 bg-transparent px-2 text-xs text-muted outline-none" onFocus={(event) => event.currentTarget.select()} />
-        <Button size="sm" onClick={copy} className="bg-ink text-white hover:bg-ink/90">{copied ? <Check size={14} /> : <Copy size={14} />} {copied ? "Copied" : "Copy"}</Button>
+        <Button size="sm" onClick={copy} className="rounded-[9px] bg-ink text-white hover:bg-ink/90">{copied ? <Check size={14} /> : <Copy size={14} />} {copied ? "Copied" : "Copy"}</Button>
       </div>
 
       <div className="mt-4 grid gap-2 sm:grid-cols-2">

@@ -211,7 +211,7 @@
 
   .page-hero { @apply border-b border-border/70 bg-mint/60 py-12 sm:py-16; }
   .paper-card { @apply rounded-2xl border border-border bg-white p-5 transition duration-200 hover:-translate-y-1 hover:border-green/30 hover:shadow-[0_14px_35px_rgba(28,42,33,.08)]; }
-  .paper-icon { @apply flex size-11 items-center justify-center rounded-xl bg-green/10 text-green; }
+  .paper-icon { @apply flex size-11 items-center justify-center rounded-[10px] bg-green/10 text-green; }
   .badge-green { @apply border-green/10 bg-green/10 text-green; } .badge-yellow { @apply border-yellow/20 bg-yellow/20 text-[#8b641c]; } .status-dot { @apply size-1.5 rounded-full; }
   .empty-state { @apply mt-8 rounded-2xl border border-dashed border-border bg-white/50 px-6 py-12 text-center; }
   .quick-card { @apply relative rounded-2xl border border-border bg-paper p-5 transition hover:-translate-y-1 hover:border-green/30 hover:bg-cream; } .quick-number { @apply absolute right-4 top-4 font-display text-2xl font-semibold text-green/15; }
@@ -274,15 +274,15 @@
   .app-page-title { @apply mt-2 font-display text-3xl font-semibold tracking-tight text-ink; }
   .app-kpi-grid { @apply grid gap-3 sm:grid-cols-2 xl:grid-cols-5; }
   .app-kpi { @apply flex items-start gap-3 rounded-2xl border border-border bg-white p-4; }
-  .app-kpi-icon { @apply flex size-10 shrink-0 items-center justify-center rounded-xl bg-green/10 text-green; }
+  .app-kpi-icon { @apply flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-green/10 text-green; }
   .app-kpi-value { @apply font-display text-2xl font-semibold leading-none text-ink; }
   .app-kpi-label { @apply mt-1 text-xs font-bold text-ink; }
   .app-kpi-hint { @apply mt-0.5 text-[11px] text-muted; }
   .app-panel { @apply rounded-2xl border border-border bg-white p-5; }
   .app-panel-title { @apply font-display text-lg font-semibold text-ink; }
   .app-count { @apply rounded-full bg-green/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-green; }
-  .app-continue { @apply block w-full rounded-xl border border-border bg-paper/60 p-3 text-left transition hover:border-green/30 hover:bg-paper; }
-  .app-quick { @apply flex items-center gap-2.5 rounded-xl border border-border bg-white px-3.5 py-2.5 text-sm font-semibold text-ink transition hover:border-green/30 hover:bg-cream; }
+  .app-continue { @apply block w-full rounded-[10px] border border-border bg-paper/60 p-3 text-left transition hover:border-green/30 hover:bg-paper; }
+  .app-quick { @apply flex items-center gap-2.5 rounded-[10px] border border-border bg-white px-3.5 py-2.5 text-sm font-semibold text-ink transition hover:border-green/30 hover:bg-cream; }
   .app-table { @apply w-full min-w-[720px] border-collapse text-left; }
   .app-table th { @apply border-b border-border px-5 py-3 text-[10px] font-bold uppercase tracking-[.14em] text-muted; }
   .app-table td { @apply border-b border-border/60 px-5 py-3 align-middle; }

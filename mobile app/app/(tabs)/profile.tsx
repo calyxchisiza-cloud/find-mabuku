@@ -7,10 +7,14 @@ import { ActivityIndicator, Linking, Pressable, ScrollView, Text, View } from "r
 
 import { MabukuColors } from "@/constants/mabuku";
 import { LogoLockup, Screen, styles } from "@/components/mabuku";
+import { concentricRadius } from "@/lib/radius";
 import { setPromoEnabled } from "@/components/PromoNudges";
 import { useAuth } from "@/hooks/use-auth";
 import { PROMO_CHOICE_KEY } from "@/lib/promo-messages";
 import { getAccountSummary, webAccountUrl } from "@/lib/mabuku-api";
+
+// Account card: radius 18, 1px border, 16px padding → children share its corner centre.
+const ACCOUNT_INNER_RADIUS = concentricRadius({ outer: 18, padding: 16, border: 1, own: 13 });
 
 function formatMwk(amount: number) {
   return `MK ${Math.round(amount).toLocaleString("en-GB")}`;
@@ -56,12 +60,12 @@ export default function ProfileScreen() {
                 <Text style={[styles.headingBody, { color: MabukuColors.destructive }]}>Could not load your plan. Pull the page again later.</Text>
               ) : (
                 <View style={{ flexDirection: "row", gap: 10 }}>
-                  <View style={{ flex: 1, backgroundColor: MabukuColors.mint, borderRadius: 13, padding: 12 }}>
+                  <View style={{ flex: 1, backgroundColor: MabukuColors.mint, borderRadius: ACCOUNT_INNER_RADIUS, padding: 12 }}>
                     <Text style={{ fontSize: 10, fontWeight: "900", letterSpacing: 0.8, color: MabukuColors.primary }}>SUBSCRIPTION</Text>
                     <Text style={{ color: MabukuColors.primary, fontFamily: "Georgia", fontSize: 18, fontWeight: "700", marginTop: 4 }}>{subscription?.active ? `Active · ${subscription.daysLeft} days` : "Not active"}</Text>
                     <Text style={{ color: MabukuColors.primary, fontSize: 11, marginTop: 3 }}>{formatMwk(subscription?.priceMwk ?? 5000)} a month</Text>
                   </View>
-                  <View style={{ flex: 1, backgroundColor: MabukuColors.cream, borderRadius: 13, padding: 12 }}>
+                  <View style={{ flex: 1, backgroundColor: MabukuColors.cream, borderRadius: ACCOUNT_INNER_RADIUS, padding: 12 }}>
                     <Text style={{ fontSize: 10, fontWeight: "900", letterSpacing: 0.8, color: MabukuColors.muted }}>WALLET</Text>
                     <Text style={{ color: MabukuColors.ink, fontFamily: "Georgia", fontSize: 18, fontWeight: "700", marginTop: 4 }}>{formatMwk(wallet?.balanceMwk ?? 0)}</Text>
                     <Text style={{ color: MabukuColors.muted, fontSize: 11, marginTop: 3 }}>For buying books</Text>
@@ -69,7 +73,7 @@ export default function ProfileScreen() {
                 </View>
               )}
 
-              <Pressable onPress={() => router.push("/subscribe")} style={{ backgroundColor: MabukuColors.primary, borderRadius: 13, minHeight: 48, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8 }}>
+              <Pressable onPress={() => router.push("/subscribe")} style={{ backgroundColor: MabukuColors.primary, borderRadius: ACCOUNT_INNER_RADIUS, minHeight: 48, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8 }}>
                 <Ionicons name={subscription?.active ? "calendar-outline" : "card-outline"} size={18} color={MabukuColors.paper} />
                 <Text style={{ color: MabukuColors.paper, fontWeight: "900", fontSize: 13 }}>{subscription?.active ? "Manage subscription" : "Subscribe · MK 5,000/month"}</Text>
               </Pressable>

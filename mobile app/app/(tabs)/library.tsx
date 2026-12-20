@@ -7,6 +7,7 @@ import { Alert, Pressable, ScrollView, Text, TextInput, View } from "react-nativ
 import { CATEGORY_FILTERS, CATEGORY_LABELS, FORM_FILTERS, LEVEL_FILTERS, MabukuColors, YEAR_FILTERS, formMatchesYear, levelFor, type CatalogCategory } from "@/constants/mabuku";
 import { CategoryPill, ResourceCard, Screen, styles } from "@/components/mabuku";
 import { getCatalog, getSavedKeys, searchPremiumCatalog, toggleSaved } from "@/lib/mabuku-api";
+import { concentricRadius } from "@/lib/radius";
 
 const PAGE_SIZE = 40;
 
@@ -96,7 +97,7 @@ export default function LibraryScreen() {
 
         {level === "All levels" && tertiaryCount > 0 ? (
           <Pressable onPress={() => setLevel("College & university")} style={({ pressed }) => ({ backgroundColor: MabukuColors.card, borderWidth: 1, borderColor: MabukuColors.border, borderRadius: 17, padding: 14, flexDirection: "row", alignItems: "center", gap: 12, opacity: pressed ? 0.85 : 1 })}>
-            <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: MabukuColors.mint, alignItems: "center", justifyContent: "center" }}><Ionicons name="school-outline" size={21} color={MabukuColors.primary} /></View>
+            <View style={{ width: 40, height: 40, borderRadius: concentricRadius({ outer: 17, padding: 14, border: 1, own: 12 }), backgroundColor: MabukuColors.mint, alignItems: "center", justifyContent: "center" }}><Ionicons name="school-outline" size={21} color={MabukuColors.primary} /></View>
             <View style={{ flex: 1 }}><Text style={styles.resourceTitle}>College &amp; university</Text><Text style={styles.resourceMeta}>{tertiaryCount} textbooks for Year 1–4</Text></View>
             <Ionicons name="arrow-forward" size={19} color={MabukuColors.muted} />
           </Pressable>

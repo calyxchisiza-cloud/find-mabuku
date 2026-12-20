@@ -10,6 +10,10 @@ import {
   PROMO_INTERVAL_SECONDS,
   PROMO_MESSAGES,
 } from "@/lib/promo-messages";
+import { concentricRadius } from "@/lib/radius";
+
+// Tips sheet: radius 22, 1px border, 18px padding.
+const SHEET_BUTTON_RADIUS = concentricRadius({ outer: 22, padding: 18, border: 1, own: 14 });
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -159,7 +163,7 @@ export function PromoNudges() {
               onPress={() => void enable()}
               style={{
                 minHeight: 48,
-                borderRadius: 14,
+                borderRadius: SHEET_BUTTON_RADIUS,
                 backgroundColor: MabukuColors.primary,
                 alignItems: "center",
                 justifyContent: "center",
@@ -171,7 +175,7 @@ export function PromoNudges() {
               onPress={() => void disable()}
               style={{
                 minHeight: 48,
-                borderRadius: 14,
+                borderRadius: SHEET_BUTTON_RADIUS,
                 borderWidth: 1,
                 borderColor: MabukuColors.border,
                 alignItems: "center",

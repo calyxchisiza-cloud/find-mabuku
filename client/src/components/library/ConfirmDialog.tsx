@@ -29,12 +29,12 @@ export function ConfirmDialog({
       <h2 id="confirm-dialog-title" className="font-display text-xl font-semibold text-ink">{title}</h2>
       <p className="mt-2 text-sm leading-6 text-muted">{description}</p>
       <div className="mt-5 flex justify-end gap-2">
-        <Button type="button" variant="outline" onClick={onClose} disabled={pending}>{cancelLabel}</Button>
+        <Button type="button" variant="outline" onClick={onClose} disabled={pending} className="rounded-xl">{cancelLabel}</Button>
         <Button
           type="button"
           onClick={onConfirm}
           disabled={pending}
-          className={danger ? "bg-red-600 text-white hover:bg-red-700" : "bg-green text-white hover:bg-green/90"}
+          className={danger ? "rounded-xl bg-red-600 text-white hover:bg-red-700" : "rounded-xl bg-green text-white hover:bg-green/90"}
         >
           {pending ? <Loader2 size={15} className="animate-spin" /> : null}
           {confirmLabel}
