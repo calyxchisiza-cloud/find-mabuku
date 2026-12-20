@@ -41,7 +41,10 @@
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400, stale-while-revalidate=604800" }]
     }
   ],
-  "crons": [{ "path": "/api/cron/backup", "schedule": "0 2 * * *" }],
+  "crons": [
+    { "path": "/api/cron/backup", "schedule": "0 2 * * *" },
+    { "path": "/api/cron/emails", "schedule": "0 6 * * *" }
+  ],
   "functions": {
     "api/index.ts": {
       "includeFiles": "dist/public/index.html"

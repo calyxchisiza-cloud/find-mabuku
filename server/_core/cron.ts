@@ -2,6 +2,7 @@ import type { Express, Request } from "express";
 import { createDatabaseBackup } from "./backup.js";
 import { processPendingWebhookDeliveries } from "../developers.js";
 import { purgeTrackingData } from "../devices.js";
+import { sendPendingEmails } from "../settings.js";
 
 const TRACKING_RETENTION_DAYS = 90;
 
@@ -43,6 +44,20 @@ export function registerCronRoutes(app: Express) {
     } catch (error) {
       console.error("[Retention] failed:", error);
       res.status(500).json({ ok: false, error: error instanceof Error ? error.message : "Retention purge failed" });
+    }
+  });
+
+  app.get("/api/cron/emails", async (req, res) => {
+    if (!authorized(req)) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+    try {
+      const result = await sendPendingEmails(100);
+      res.json({ ok: true, ...result });
+    } catch (error) {
+      console.error("[Emails] send failed:", error);
+      res.status(500).json({ ok: false, error: error instanceof Error ? error.message : "Email send failed" });
     }
   });
 

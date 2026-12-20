@@ -353,14 +353,23 @@ export async function queueNewItemAlert(input: {
 export async function queueItemAlertById(itemType: "paper" | "resource", itemId: number) {
   const db = await getDb();
   if (!db) return { queued: 0 };
+  let result: { queued: number };
   if (itemType === "paper") {
     const [row] = await db.select().from(papers).where(eq(papers.id, itemId)).limit(1);
     if (!row) return { queued: 0 };
-    return queueNewItemAlert({ itemType, itemId, title: row.title, subject: row.subject, form: row.form, qualification: row.qualification });
+    result = await queueNewItemAlert({ itemType, itemId, title: row.title, subject: row.subject, form: row.form, qualification: row.qualification });
+  } else {
+    const [row] = await db.select().from(educationalResources).where(eq(educationalResources.id, itemId)).limit(1);
+    if (!row) return { queued: 0 };
+    result = await queueNewItemAlert({ itemType, itemId, title: row.title, subject: row.subject, form: row.form, qualification: row.qualification });
   }
-  const [row] = await db.select().from(educationalResources).where(eq(educationalResources.id, itemId)).limit(1);
-  if (!row) return { queued: 0 };
-  return queueNewItemAlert({ itemType, itemId, title: row.title, subject: row.subject, form: row.form, qualification: row.qualification });
+  // Deliver right away instead of waiting for an admin to click "Send queued".
+  // Awaited so serverless functions don't freeze mid-send; anything left over
+  // is picked up by /api/cron/emails or the admin button.
+  if (result.queued > 0 && ENV.resendApiKey) {
+    await sendPendingEmails(25).catch((error) => console.warn("[Alerts] auto-send", error instanceof Error ? error.message : error));
+  }
+  return result;
 }
 
 export async function getEmailStatus() {
