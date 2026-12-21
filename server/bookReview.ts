@@ -66,10 +66,17 @@ export async function sendBookToEngine(input: {
     method: "POST",
     headers: { "X-Engine-Key": config.key },
     body: form,
-    signal: AbortSignal.timeout(25_000),
+    // A sleeping engine (Render free plan) takes up to ~50 s to wake; the function limit is 60 s.
+    signal: AbortSignal.timeout(50_000),
   });
   if (!response.ok) throw new Error(`Book check engine returned ${response.status}: ${(await response.text()).slice(0, 200)}`);
   return (await response.json()) as EngineView;
+}
+
+/** Start waking a sleeping engine while the uploader is still filling in the form. */
+export async function wakeBookEngine() {
+  if (!bookEngineEnabled()) return;
+  await fetch(`${config.url}/health`, { signal: AbortSignal.timeout(3_000) }).catch(() => {});
 }
 
 export async function fetchEngineStatus(engineId: string): Promise<EngineView> {

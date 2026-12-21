@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, BookOpen, Check, CheckCircle2, Loader2, Send, Upload, X, XCircle } from "lucide-react";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -49,6 +49,12 @@ export function SubmitBookModal({ onClose }: { onClose: () => void }) {
   const [fileError, setFileError] = useState("");
   const [success, setSuccess] = useState("");
   const [checkingId, setCheckingId] = useState<number | null>(null);
+  const wakeEngine = trpc.submissions.wakeReviewEngine.useMutation();
+  // Wake the book checker while the form is being filled in.
+  useEffect(() => {
+    if (user) wakeEngine.mutate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [Boolean(user)]);
   const submit = trpc.submissions.createBook.useMutation({
     onSuccess: (result) => {
       setSuccess(result.message);
@@ -131,7 +137,7 @@ export function SubmitBookModal({ onClose }: { onClose: () => void }) {
         <h2 className="mt-5 text-center font-display text-2xl font-semibold text-ink">Book received</h2>
         <p className="mt-3 text-center text-sm leading-6 text-muted">{success} A moderator will check the file, source and sharing rights before it appears in the library. Follow its status in your dashboard.</p>
         <div className="mt-6 grid gap-2 sm:grid-cols-2">
-          <Button asChild className="bg-ink text-white"><a href="/dashboard">View my uploads</a></Button>
+          <Button asChild className="bg-ink text-white"><a href="/dashboard?tab=uploads">View my uploads</a></Button>
           <Button variant="outline" onClick={onClose}>Add another</Button>
         </div>
       </ModalShell>

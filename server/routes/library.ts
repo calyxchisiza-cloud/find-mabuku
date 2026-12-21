@@ -10,7 +10,7 @@ import { getAdsDecision, getNewsSubscriptionForUser, saveNewsSubscription, unsub
 import { touchTrackedDevice, touchUserDevice } from "../devices.js";
 import { paperTypeSchema, qualificationSchema, enforceRateLimit } from "./shared.js";
 import { assertBookPlacement } from "../catalogPlacement.js";
-import { applyEngineVerdict, bookEngineEnabled, fetchEngineStatus, isFinalReview, sendBookToEngine, type EngineCheck } from "../bookReview.js";
+import { applyEngineVerdict, bookEngineEnabled, fetchEngineStatus, isFinalReview, sendBookToEngine, wakeBookEngine, type EngineCheck } from "../bookReview.js";
 
 const MIN_DESCRIPTION_WORDS = 15;
 const wordCount = (text: string | undefined | null) => (text ?? "").trim().split(/\s+/).filter(Boolean).length;
@@ -274,6 +274,11 @@ export const libraryRoutes = {
       }
       if (autoReview) return { id, autoReview, message: "Your book is being checked now." };
       return { id, autoReview, message: input.listingMode === "sale" ? "Your book is in the moderation queue. After approval it will appear for sale." : "Your book is in the moderation queue." };
+    }),
+    // Called when the upload form opens, so the engine is awake by the time the book is sent.
+    wakeReviewEngine: protectedProcedure.mutation(async () => {
+      await wakeBookEngine();
+      return { ok: true };
     }),
     // Polled by the uploader's screen while the automatic check runs.
     reviewStatus: protectedProcedure.input(z.object({ id: z.number().int().positive() })).query(async ({ input, ctx }) => {
