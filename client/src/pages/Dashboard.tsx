@@ -159,7 +159,12 @@ export default function Dashboard() {
   const { items: catalogItems } = useLibraryCatalog();
 
   const savedQuery = trpc.library.saved.list.useQuery(undefined, { enabled: Boolean(user), retry: false });
-  const uploadsQuery = trpc.submissions.mine.useQuery(undefined, { enabled: Boolean(user), retry: false });
+  const uploadsQuery = trpc.submissions.mine.useQuery(undefined, {
+    enabled: Boolean(user),
+    retry: false,
+    // Refresh while a book is still in the automatic check.
+    refetchInterval: (query) => (query.state.data?.books.some((book) => book.autoReviewStatus === "queued" || book.autoReviewStatus === "validating") ? 3000 : false),
+  });
   const managedQuery = trpc.publishers.managed.useQuery(undefined, { enabled: Boolean(user), retry: false });
   const progressQuery = trpc.publishers.progress.useQuery(undefined, { enabled: Boolean(user && user.role !== "admin"), retry: false });
   const [shelfQuery, setShelfQuery] = useState("");
@@ -578,7 +583,9 @@ export default function Dashboard() {
                       <span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${statusStyles[item.status]}`}><Icon size={11} /> {item.status}</span>
                     </div>
                     <p className="mt-3 text-xs text-muted">Submitted {formatDate(item.createdAt)}</p>
-                    {item.moderationNote && <p className="mt-3 rounded-xl bg-paper p-3 text-xs leading-5 text-muted"><span className="font-semibold text-ink">Moderator note:</span> {item.moderationNote}</p>}
+                    {(item.autoReviewStatus === "queued" || item.autoReviewStatus === "validating") && <p className="mt-3 flex items-center gap-2 text-xs font-semibold text-[#8b641c]"><Loader2 size={13} className="animate-spin" /> Under validation, please wait…</p>}
+                    {item.status === "pending" && item.autoReviewStatus === "needs_review" && <p className="mt-3 text-xs text-muted">Passed most automatic checks. A moderator is taking a quick look.</p>}
+                    {item.moderationNote && <p className="mt-3 whitespace-pre-line rounded-xl bg-paper p-3 text-xs leading-5 text-muted"><span className="font-semibold text-ink">{item.autoReviewStatus && !item.reviewedBy ? "Automatic check:" : "Moderator note:"}</span> {item.moderationNote}</p>}
                     {item.status === "approved" && <p className="mt-3 text-xs font-semibold text-green">Live in the public library. Manage it from your shelf below.</p>}
                     {item.status !== "approved" && <PublisherManageActions kind="bookSubmission" id={item.id} />}
                   </article>

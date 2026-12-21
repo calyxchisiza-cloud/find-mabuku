@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { BookOpen, Check, Loader2, Send, Upload, X } from "lucide-react";
+import { AlertTriangle, BookOpen, Check, CheckCircle2, Loader2, Send, Upload, X, XCircle } from "lucide-react";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -9,6 +9,8 @@ import { BookCatalogFields, catalogPlacement, type CatalogFieldsValue } from "./
 import { ModalShell } from "./ModalShell";
 
 const MAX_BYTES = 30 * 1024 * 1024;
+const MIN_DESCRIPTION_WORDS = 15;
+const wordCount = (text: string) => text.trim().split(/\s+/).filter(Boolean).length;
 const emptyCatalog: CatalogFieldsValue = {
   level: "secondary",
   form: "Form 1",
@@ -21,6 +23,7 @@ const emptyForm = {
   resourceType: "textbook",
   curriculum: "Malawi curriculum",
   description: "",
+  author: "",
   sourceUrl: "",
   listingMode: "free" as "free" | "sale",
   priceMwk: "1500",
@@ -45,7 +48,13 @@ export function SubmitBookModal({ onClose }: { onClose: () => void }) {
   const [fileName, setFileName] = useState("");
   const [fileError, setFileError] = useState("");
   const [success, setSuccess] = useState("");
-  const submit = trpc.submissions.createBook.useMutation({ onSuccess: (result) => setSuccess(result.message) });
+  const [checkingId, setCheckingId] = useState<number | null>(null);
+  const submit = trpc.submissions.createBook.useMutation({
+    onSuccess: (result) => {
+      setSuccess(result.message);
+      if (result.autoReview) setCheckingId(result.id);
+    },
+  });
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -60,6 +69,10 @@ export function SubmitBookModal({ onClose }: { onClose: () => void }) {
     }
     if (form.listingMode === "sale" && (!file || file.type !== "application/pdf")) {
       setFileError("A book for sale needs a PDF file.");
+      return;
+    }
+    if (file?.type === "application/pdf" && wordCount(form.description) < MIN_DESCRIPTION_WORDS) {
+      setFileError(`Describe what is inside the book in at least ${MIN_DESCRIPTION_WORDS} words. It is checked against the book's text.`);
       return;
     }
     const placement = catalogPlacement(catalog);
@@ -83,6 +96,7 @@ export function SubmitBookModal({ onClose }: { onClose: () => void }) {
       subject: placement.subject,
       year: placement.year,
       description: form.description || undefined,
+      author: form.author.trim() || undefined,
       sourceUrl: form.sourceUrl,
       listingMode: form.listingMode,
       priceMwk: form.listingMode === "sale" ? Number(form.priceMwk) : undefined,
@@ -104,6 +118,10 @@ export function SubmitBookModal({ onClose }: { onClose: () => void }) {
         <p className="mt-3 text-center text-xs text-muted">Accounts are free and take less than a minute.</p>
       </ModalShell>
     );
+  }
+
+  if (success && checkingId) {
+    return <BookCheckPanel id={checkingId} onClose={onClose} />;
   }
 
   if (success) {
@@ -149,7 +167,8 @@ export function SubmitBookModal({ onClose }: { onClose: () => void }) {
             <label className="field-label">Price (MK)<input required type="number" min="500" max="200000" value={form.priceMwk} onChange={(event) => setForm({ ...form, priceMwk: event.target.value })} /></label>
           )}
         </div>
-        <label className="field-label">Description <span className="font-normal text-muted">(optional)</span><textarea rows={2} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} placeholder="What does this book cover?" /></label>
+        <label className="field-label">Author <span className="font-normal text-muted">(optional — if you add one, it must be printed in the book)</span><input maxLength={255} value={form.author} onChange={(event) => setForm({ ...form, author: event.target.value })} placeholder="e.g. Malawi Institute of Education" /></label>
+        <label className="field-label">Description <span className="font-normal text-muted">(at least {MIN_DESCRIPTION_WORDS} words for a PDF — it is checked against the book)</span><textarea rows={3} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} placeholder="What does this book cover? Topics, chapters, who it is for." /></label>
         <label className="field-label">Source link <span className="font-normal text-muted">(optional if you upload a file)</span><input type="url" value={form.sourceUrl} onChange={(event) => setForm({ ...form, sourceUrl: event.target.value })} placeholder="https://..." /></label>
         <label className="field-label">File <span className="font-normal text-muted">(PDF, JPG or PNG, max 30 MB)</span>
           <input ref={fileRef} type="file" accept="application/pdf,image/jpeg,image/png" onChange={(event) => { setFileError(""); setFileName(event.target.files?.[0]?.name ?? ""); }} className="file-input" />
@@ -166,6 +185,70 @@ export function SubmitBookModal({ onClose }: { onClose: () => void }) {
         </Button>
         <p className="flex items-center gap-2 text-xs text-muted"><BookOpen size={14} /> Approved free books appear in the public library under your name, filed by class or programme. Books for sale go live in the shop after moderation.</p>
       </form>
+    </ModalShell>
+  );
+}
+
+type CheckRow = { id: string; label: string; status: "pass" | "warn" | "review" | "fail"; message: string };
+
+function CheckList({ checks, show }: { checks: CheckRow[]; show: CheckRow["status"][] }) {
+  const rows = checks.filter((check) => show.includes(check.status));
+  if (rows.length === 0) return null;
+  return (
+    <ul className="mt-4 space-y-2 text-left">
+      {rows.map((check) => (
+        <li key={check.id} className="rounded-xl border border-border bg-paper p-3 text-sm leading-6">
+          <span className="font-semibold text-ink">{check.label}.</span> <span className="text-muted">{check.message}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// Shown right after upload while the automatic check runs (usually a few seconds).
+function BookCheckPanel({ id, onClose }: { id: number; onClose: () => void }) {
+  const status = trpc.submissions.reviewStatus.useQuery({ id }, {
+    refetchInterval: (query) => {
+      const value = query.state.data?.autoReviewStatus;
+      return value === "queued" || value === "validating" || !value ? 1500 : false;
+    },
+    retry: 2,
+  });
+  const data = status.data;
+  const review = data?.autoReviewStatus ?? "queued";
+  const checks = (data?.checks ?? []) as CheckRow[];
+  const liveUrl = data?.publishedResourceId ? `/read/resource/${data.publishedResourceId}` : data?.listingId ? `/library?listing=${data.listingId}` : null;
+
+  let icon = <Loader2 size={28} className="animate-spin" />;
+  let tone = "bg-yellow/20 text-[#8b641c]";
+  let heading = "Under validation, please wait";
+  let body = data?.position ? `${data.position} book${data.position === 1 ? " is" : "s are"} ahead of yours.` : "We're reading your book and checking the title, author and description. This usually takes a few seconds.";
+  if (review === "approved" && data?.status === "approved") {
+    icon = <CheckCircle2 size={28} />; tone = "bg-green/10 text-green"; heading = "Approved";
+    body = "Your book passed every check and is now live. We've emailed you a confirmation.";
+  } else if (review === "rejected") {
+    icon = <XCircle size={28} />; tone = "bg-red-50 text-red-600"; heading = "Changes needed";
+    body = "Fix the points below and upload the book again. We've emailed you the same list.";
+  } else if (review === "needs_review" || (review === "approved" && data?.status === "pending")) {
+    icon = <AlertTriangle size={28} />; tone = "bg-yellow/20 text-[#8b641c]"; heading = "A moderator will take a quick look";
+    body = "Most checks passed. Someone from Find Mabuku will look at the points below and email you their decision.";
+  }
+  const final = review !== "queued" && review !== "validating";
+
+  return (
+    <ModalShell onClose={onClose} maxWidth="max-w-lg">
+      <div className="text-center" aria-live="polite">
+        <div className={`mx-auto flex size-14 items-center justify-center rounded-full ${tone}`}>{icon}</div>
+        <h2 className="mt-5 font-display text-2xl font-semibold text-ink">{heading}</h2>
+        <p className="mt-3 text-sm leading-6 text-muted">{body}</p>
+        {status.error && !final && <p className="mt-3 text-xs text-muted">Still checking… you can close this window; the result will be emailed to you and shown in your dashboard.</p>}
+      </div>
+      {review === "rejected" && <CheckList checks={checks} show={["fail"]} />}
+      {final && review !== "rejected" && <CheckList checks={checks} show={["review", "warn"]} />}
+      <div className="mt-6 grid gap-2 sm:grid-cols-2">
+        {liveUrl && review === "approved" ? <Button asChild className="bg-green text-white hover:bg-green/90"><a href={liveUrl}>Open your book</a></Button> : <Button asChild className="bg-ink text-white"><a href="/dashboard?tab=uploads">View my uploads</a></Button>}
+        <Button variant="outline" onClick={onClose}>{final ? "Done" : "Close — keep checking in the background"}</Button>
+      </div>
     </ModalShell>
   );
 }

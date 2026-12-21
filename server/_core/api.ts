@@ -9,6 +9,7 @@ import { registerLibraryFileRoutes } from "./libraryFiles.js";
 import { registerDeveloperApiRoutes } from "./developerApi.js";
 import { registerMarketplaceFileRoutes } from "./marketplaceFiles.js";
 import { registerPaymentRoutes } from "./payments.js";
+import { registerBookReviewRoutes } from "./bookReviewCallback.js";
 import { registerStorageProxy } from "./storageProxy.js";
 import { appRouter } from "../routers.js";
 import { createContext } from "./context.js";
@@ -21,7 +22,7 @@ export function createApiApp() {
   app.use(express.json({
     limit: "50mb",
     verify: (req, _res, buf) => {
-      if (req.url?.startsWith("/api/payments/webhook")) {
+      if (req.url?.startsWith("/api/payments/webhook") || req.url?.startsWith("/api/book-review/callback")) {
         (req as typeof req & { rawBody?: Buffer }).rawBody = Buffer.from(buf);
       }
     },
@@ -41,6 +42,7 @@ export function createApiApp() {
   registerDeveloperApiRoutes(app);
   registerMarketplaceFileRoutes(app);
   registerPaymentRoutes(app);
+  registerBookReviewRoutes(app);
   // The published catalog is identical for every visitor; let the CDN answer
   // repeat requests while it revalidates in the background.
   app.use("/api/trpc", (req, res, next) => {

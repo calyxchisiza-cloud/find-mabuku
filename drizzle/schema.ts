@@ -123,6 +123,13 @@ export const resourceSubmissions = mysqlTable("resourceSubmissions", {
   reviewedAt: timestamp("reviewedAt"),
   publishedResourceId: int("publishedResourceId"),
   listingId: int("listingId"),
+  /** Optional author named by the uploader; the automatic check confirms it appears in the book. */
+  author: varchar("author", { length: 255 }),
+  /** Automatic book check (book-review-engine). Null = not checked (older uploads, links, images). */
+  autoReviewStatus: mysqlEnum("autoReviewStatus", ["queued", "validating", "approved", "rejected", "needs_review"]),
+  autoReviewId: varchar("autoReviewId", { length: 64 }),
+  /** JSON array of the engine's checks: { id, label, status, message }. */
+  autoReviewChecks: text("autoReviewChecks"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 

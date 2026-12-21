@@ -64,6 +64,25 @@ Separate SQL statements in a migration with `--> statement-breakpoint`.
 
 Every charge gets a `chargeId` row in `payments` before PayChangu is called. A payment is settled (wallet credit or subscription extension) only in `settlePayment`. It locks the row and is idempotent, so webhooks, polling and the admin reconcile can all call it safely. The webhook (`/api/payments/webhook`) checks the HMAC signature and then asks PayChangu's verify endpoint for the real status rather than trusting the body. Withdrawals debit the wallet when requested. An admin approval or rejection claims the withdrawal atomically, so it can only be paid or refunded once. These flows are covered by `server/settlement.test.ts`.
 
+## Automatic book check
+
+New **PDF** book uploads are checked by the book-review-engine, a separate Python service (`Pictures/book-review-engine`). It reads the book's text and checks that:
+
+- the title entered matches the book;
+- the author, if one is entered, is printed in the book (leaving it empty is fine);
+- the description (15+ words for PDFs) matches the content;
+- the file is a readable, complete book with no chatbot leftovers or "[insert …]" placeholders, and is not a copy of another account's book.
+
+The engine emails the uploader through Resend. Find Mabuku then:
+
+- **Approved:** publishes the book through the normal approve code (`moderateResourceSubmission`).
+- **Rejected:** marks it rejected, with the reasons as the note.
+- **Needs review:** leaves it pending in Admin → Submissions, with the flagged checks shown.
+
+Admins can still approve or reject anything by hand. Older uploads, images and link-only submissions keep the manual queue.
+
+The code is in `server/bookReview.ts`. Decisions arrive by signed callback (`POST /api/book-review/callback`), or when the uploader's screen polls `submissions.reviewStatus`, whichever comes first. `claimAutoReviewDecision` makes sure only one of them acts. Settings: `BOOK_ENGINE_URL`, `BOOK_ENGINE_KEY`, `BOOK_ENGINE_CALLBACK_SECRET`. If they are unset, or the engine can't be reached, uploads fall back to manual moderation. Migration: `0024_book_auto_review`.
+
 ## Rate limiting
 
 `server/_core/rateLimit.ts`. Counters live in the MySQL table `rateLimitHits`, so every Vercel instance shares them. If the database is unavailable, it falls back to per-instance memory. AI tools are limited per IP (`AI_RATE_LIMIT_MAX` per `AI_RATE_LIMIT_WINDOW_MS`), per account per day (`AI_USER_DAILY_MAX`, default 60) and site-wide per day (`AI_GLOBAL_DAILY_MAX`, default 3000). Admins are exempt. Set a limit to `0` to turn it off.

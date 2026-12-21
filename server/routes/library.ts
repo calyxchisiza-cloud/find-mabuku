@@ -3,13 +3,17 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { assertStorageHeadroom } from "../_core/storageUsage.js";
 import { protectedProcedure, publicProcedure, router } from "../_core/trpc.js";
-import { createResourceSubmission, createSubmission, deleteSavedAiWork, getPublishedItemFile, getPublishedItemMeta, getUserDashboard, incrementItemCounter, listMyUploads, listPlusSearchResources, listPublishedPapers, listPublishedResources, listSavedAiWork, listSavedItemKeys, listSavedLibrary, recordLibraryEvent, saveAiWorkToLibrary, saveReadingProgress, toggleSavedItem, updateUserProfile } from "../db.js";
+import { createResourceSubmission, createSubmission, getResourceSubmission, setAutoReviewProgress, deleteSavedAiWork, getPublishedItemFile, getPublishedItemMeta, getUserDashboard, incrementItemCounter, listMyUploads, listPlusSearchResources, listPublishedPapers, listPublishedResources, listSavedAiWork, listSavedItemKeys, listSavedLibrary, recordLibraryEvent, saveAiWorkToLibrary, saveReadingProgress, toggleSavedItem, updateUserProfile } from "../db.js";
 import { storagePutPrivate } from "../storage.js";
 import { getSubscriptionStatus } from "../marketplace.js";
 import { getAdsDecision, getNewsSubscriptionForUser, saveNewsSubscription, unsubscribeNews } from "../settings.js";
 import { touchTrackedDevice, touchUserDevice } from "../devices.js";
 import { paperTypeSchema, qualificationSchema, enforceRateLimit } from "./shared.js";
 import { assertBookPlacement } from "../catalogPlacement.js";
+import { applyEngineVerdict, bookEngineEnabled, fetchEngineStatus, isFinalReview, sendBookToEngine, type EngineCheck } from "../bookReview.js";
+
+const MIN_DESCRIPTION_WORDS = 15;
+const wordCount = (text: string | undefined | null) => (text ?? "").trim().split(/\s+/).filter(Boolean).length;
 
 export const libraryRoutes = {
   papers: router({
@@ -194,6 +198,7 @@ export const libraryRoutes = {
       subject: z.string().min(2).max(120),
       year: z.number().int().min(1900).max(2100),
       description: z.string().max(5000).optional(),
+      author: z.string().max(255).optional(),
       sourceUrl: z.string().url().max(1000).optional().or(z.literal("")),
       listingMode: z.enum(["free", "sale"]).default("free"),
       priceMwk: z.number().int().min(500).max(200_000).optional(),
@@ -206,12 +211,17 @@ export const libraryRoutes = {
       if (!input.rightsConfirmed) throw new Error("Please confirm that you have permission to share this file.");
       if (!input.fileBase64 && !input.sourceUrl) throw new Error("Add a file or a link to the original source so a moderator can verify it.");
       assertBookPlacement({ qualification: input.qualification, form: input.form, subject: input.subject, year: input.year });
+      const isPdfUpload = Boolean(input.fileBase64) && (input.mimeType ?? "application/pdf") === "application/pdf";
+      if (isPdfUpload && wordCount(input.description) < MIN_DESCRIPTION_WORDS) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Describe what is inside the book in at least ${MIN_DESCRIPTION_WORDS} words. It is checked against the book's text.` });
+      }
       if (input.listingMode === "sale") {
         if (!input.fileBase64) throw new Error("A book for sale needs a PDF file.");
         if ((input.mimeType ?? "application/pdf") !== "application/pdf") throw new Error("Only PDF files can be sold.");
         if (!input.priceMwk) throw new Error("Choose a price between MK 500 and MK 200,000.");
       }
       let storageKey: string | null = null;
+      let pdfBuffer: Buffer | null = null;
       if (input.fileBase64) {
         const mime = input.mimeType ?? "application/pdf";
         if (!["application/pdf", "image/jpeg", "image/png"].includes(mime)) throw new Error("Only PDF, JPG, and PNG files are accepted.");
@@ -221,6 +231,7 @@ export const libraryRoutes = {
         const safeName = (input.fileName ?? "book").replace(/[^a-zA-Z0-9._-]/g, "-").slice(-180) || "book";
         const stored = await storagePutPrivate(`submissions/book-${Date.now()}-${safeName}`, buffer, mime);
         storageKey = stored.key;
+        if (mime === "application/pdf") pdfBuffer = buffer;
       }
       const id = await createResourceSubmission({
         title: input.title,
@@ -232,6 +243,7 @@ export const libraryRoutes = {
         publisher: ctx.user.name?.trim() || null,
         year: input.year ?? null,
         description: input.description ?? null,
+        author: input.author?.trim() || null,
         sourceUrl: input.sourceUrl || null,
         storageKey,
         submitterLabel: ctx.user.name?.trim() || "Community member",
@@ -239,7 +251,62 @@ export const libraryRoutes = {
         priceMwk: input.listingMode === "sale" ? input.priceMwk ?? null : null,
         status: "pending",
       });
-      return { id, message: input.listingMode === "sale" ? "Your book is in the moderation queue. After approval it will appear for sale." : "Your book is in the moderation queue." };
+      // New PDF books get the automatic check. Older uploads, links and images keep the
+      // manual queue. If the engine can't be reached, the book stays in the manual queue.
+      let autoReview = false;
+      if (pdfBuffer && ctx.user.email && bookEngineEnabled()) {
+        try {
+          const view = await sendBookToEngine({
+            submissionId: id,
+            file: pdfBuffer,
+            fileName: input.fileName ?? "book.pdf",
+            title: input.title,
+            author: input.author?.trim() || null,
+            description: input.description ?? null,
+            email: ctx.user.email,
+            name: ctx.user.name ?? null,
+          });
+          await setAutoReviewProgress(id, { status: "queued", engineId: view.id });
+          autoReview = true;
+        } catch (error) {
+          console.warn("[BookReview] engine unavailable, using manual moderation:", error instanceof Error ? error.message : error);
+        }
+      }
+      if (autoReview) return { id, autoReview, message: "Your book is being checked now." };
+      return { id, autoReview, message: input.listingMode === "sale" ? "Your book is in the moderation queue. After approval it will appear for sale." : "Your book is in the moderation queue." };
+    }),
+    // Polled by the uploader's screen while the automatic check runs.
+    reviewStatus: protectedProcedure.input(z.object({ id: z.number().int().positive() })).query(async ({ input, ctx }) => {
+      let row = await getResourceSubmission(input.id);
+      if (!row || row.uploaderUserId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "Upload not found." });
+      let position: number | null = null;
+      let liveChecks: EngineCheck[] | null = null;
+      if (row.autoReviewId && !isFinalReview(row.autoReviewStatus) && bookEngineEnabled()) {
+        try {
+          const view = await fetchEngineStatus(row.autoReviewId);
+          position = typeof view.position === "number" ? view.position : null;
+          liveChecks = view.checks ?? null;
+          await applyEngineVerdict(row.id, view);
+          row = (await getResourceSubmission(input.id)) ?? row;
+        } catch (error) {
+          console.warn("[BookReview] status check failed:", error instanceof Error ? error.message : error);
+        }
+      }
+      let checks: EngineCheck[] = [];
+      try {
+        checks = row.autoReviewChecks ? (JSON.parse(row.autoReviewChecks) as EngineCheck[]) : liveChecks ?? [];
+      } catch {
+        checks = [];
+      }
+      return {
+        status: row.status,
+        autoReviewStatus: row.autoReviewStatus,
+        position,
+        checks,
+        moderationNote: row.moderationNote,
+        publishedResourceId: row.publishedResourceId,
+        listingId: row.listingId,
+      };
     }),
   }),
 };

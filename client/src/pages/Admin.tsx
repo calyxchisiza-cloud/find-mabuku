@@ -702,9 +702,10 @@ export default function Admin() {
                 <article key={item.id} className="rounded-xl border border-border p-4">
                   <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-start">
                     <div>
-                      <div className="flex flex-wrap items-center gap-2"><span className="font-semibold text-ink">{item.title}</span>{statusBadge(item.status)}</div>
-                      <p className="mt-1 text-xs text-muted">{item.resourceType.replace(/_/g, " ")} · {item.form} · {item.subject}{item.year ? ` · ${item.year}` : ""} · by {item.submitterLabel}</p>
+                      <div className="flex flex-wrap items-center gap-2"><span className="font-semibold text-ink">{item.title}</span>{statusBadge(item.status)}<AutoReviewBadge status={item.autoReviewStatus} decided={item.status !== "pending" && !item.reviewedBy} /></div>
+                      <p className="mt-1 text-xs text-muted">{item.resourceType.replace(/_/g, " ")} · {item.form} · {item.subject}{item.year ? ` · ${item.year}` : ""} · by {item.submitterLabel}{item.author ? ` · author: ${item.author}` : ""}</p>
                       {item.description && <p className="mt-2 text-sm leading-6 text-muted">{item.description}</p>}
+                      {item.status === "pending" && <AutoReviewIssues checksJson={item.autoReviewChecks} />}
                       {item.sourceUrl && <a href={item.sourceUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs font-semibold text-green underline underline-offset-4">Open submitted source</a>}
                     </div>
                     {item.status === "pending" && (
@@ -1472,5 +1473,31 @@ export default function Admin() {
         onClose={() => { if (!setUserDisabled.isPending) setPendingDisable(null); }}
       />
     </DashboardShell>
+  );
+}
+
+function AutoReviewBadge({ status, decided }: { status: string | null; decided: boolean }) {
+  if (!status) return null;
+  const label: Record<string, string> = {
+    queued: "Auto-check: waiting",
+    validating: "Auto-check: scanning",
+    approved: decided ? "Auto-approved" : "Auto-check passed",
+    rejected: decided ? "Auto-rejected" : "Auto-check failed",
+    needs_review: "Auto-check: needs you",
+  };
+  const tone = status === "needs_review" ? "bg-yellow/20 text-[#8b641c]" : status === "rejected" ? "bg-red-50 text-red-600" : status === "approved" ? "bg-green/10 text-green" : "bg-paper text-muted";
+  return <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${tone}`}>{label[status] ?? status}</span>;
+}
+
+function AutoReviewIssues({ checksJson }: { checksJson: string | null }) {
+  if (!checksJson) return null;
+  let checks: { id: string; label: string; status: string; message: string }[] = [];
+  try { checks = JSON.parse(checksJson); } catch { return null; }
+  const issues = checks.filter((check) => check.status !== "pass");
+  if (issues.length === 0) return null;
+  return (
+    <ul className="mt-2 space-y-1 rounded-xl bg-paper p-3 text-xs leading-5 text-muted">
+      {issues.map((check) => <li key={check.id}><span className="font-semibold text-ink">{check.status === "fail" ? "✕" : check.status === "review" ? "?" : "!"} {check.label}:</span> {check.message}</li>)}
+    </ul>
   );
 }

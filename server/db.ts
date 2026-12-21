@@ -450,6 +450,40 @@ export async function getResourceSubmission(id: number) {
   return rows[0] ?? null;
 }
 
+// --- Automatic book check ----------------------------------------------------
+
+export type AutoReviewStatus = "queued" | "validating" | "approved" | "rejected" | "needs_review";
+
+/** Record the engine's progress while a book is still waiting or being scanned. */
+export async function setAutoReviewProgress(id: number, values: { status: "queued" | "validating"; engineId?: string }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.update(resourceSubmissions)
+    .set({ autoReviewStatus: values.status, ...(values.engineId ? { autoReviewId: values.engineId } : {}) })
+    .where(and(eq(resourceSubmissions.id, id), or(isNull(resourceSubmissions.autoReviewStatus), inArray(resourceSubmissions.autoReviewStatus, ["queued", "validating"]))));
+}
+
+/**
+ * Store the engine's final verdict exactly once. The callback and the author's status
+ * polling can both arrive with the same verdict; only the caller that gets `true` may
+ * act on it (publish or reject), so a book is never published twice.
+ */
+export async function claimAutoReviewDecision(id: number, status: "approved" | "rejected" | "needs_review", checksJson: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const result = await db.update(resourceSubmissions)
+    .set({ autoReviewStatus: status, autoReviewChecks: checksJson })
+    .where(and(eq(resourceSubmissions.id, id), inArray(resourceSubmissions.autoReviewStatus, ["queued", "validating"])));
+  return Number((result[0] as { affectedRows?: number } | undefined)?.affectedRows ?? 0) === 1;
+}
+
+/** An automatic approval could not be published (e.g. storage error): hand the book to a moderator. */
+export async function markAutoReviewForModerator(id: number) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(resourceSubmissions).set({ autoReviewStatus: "needs_review" }).where(eq(resourceSubmissions.id, id));
+}
+
 export async function getPaperSubmission(id: number) {
   const db = await getDb();
   if (!db) return null;
@@ -465,7 +499,8 @@ export async function listMyUploads(userId: number) {
   return { books, papers: papersRows };
 }
 
-export async function moderateResourceSubmission(id: number, status: "approved" | "rejected", moderationNote: string | null, reviewerId: number) {
+/** reviewerId is null when the automatic book check made the decision. */
+export async function moderateResourceSubmission(id: number, status: "approved" | "rejected", moderationNote: string | null, reviewerId: number | null) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   const rows = await db.select().from(resourceSubmissions).where(eq(resourceSubmissions.id, id)).limit(1);
