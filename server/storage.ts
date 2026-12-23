@@ -9,7 +9,7 @@ import { createReadStream } from "node:fs";
 import { mkdir, readFile, readdir, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
-import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { AbortMultipartUploadCommand, CompleteMultipartUploadCommand, CreateMultipartUploadCommand, DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client, UploadPartCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { ENV } from "./_core/env.js";
 
@@ -346,6 +346,52 @@ function appendHashSuffix(relKey: string): string {
  * `public/` prefix return `404` on `/manus-storage/*` under `strict_public_only`
  * and remain publicly reachable under `legacy_all`.
  */
+const MULTIPART_THRESHOLD = 16 * MIB;
+const MULTIPART_PART_SIZE = 8 * MIB;
+const MULTIPART_CONCURRENCY = 6;
+
+/**
+ * Large files go up as parallel multipart parts. A single PUT to a distant
+ * bucket rides one TCP connection and stalls far below the link speed (a
+ * 40 MB PDF took minutes from Malawi to B2 us-west); several parts in flight
+ * use the available bandwidth.
+ */
+async function putObject(client: S3Client, bucket: string, key: string, data: Buffer | Uint8Array | string, contentType: string) {
+  const body = typeof data === "string" ? Buffer.from(data) : Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+  if (body.length < MULTIPART_THRESHOLD) {
+    await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType }));
+    return;
+  }
+  const { UploadId } = await client.send(new CreateMultipartUploadCommand({ Bucket: bucket, Key: key, ContentType: contentType }));
+  if (!UploadId) throw new Error("Storage did not start a multipart upload");
+  const partCount = Math.ceil(body.length / MULTIPART_PART_SIZE);
+  const parts: { ETag: string; PartNumber: number }[] = new Array(partCount);
+  let next = 0;
+  try {
+    const worker = async () => {
+      while (next < partCount) {
+        const index = next++;
+        const chunk = body.subarray(index * MULTIPART_PART_SIZE, Math.min(body.length, (index + 1) * MULTIPART_PART_SIZE));
+        let attempt = 0;
+        for (;;) {
+          try {
+            const result = await client.send(new UploadPartCommand({ Bucket: bucket, Key: key, UploadId, PartNumber: index + 1, Body: chunk }));
+            parts[index] = { ETag: result.ETag ?? "", PartNumber: index + 1 };
+            break;
+          } catch (error) {
+            if (++attempt >= 3) throw error;
+          }
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(MULTIPART_CONCURRENCY, partCount) }, worker));
+    await client.send(new CompleteMultipartUploadCommand({ Bucket: bucket, Key: key, UploadId, MultipartUpload: { Parts: parts } }));
+  } catch (error) {
+    await client.send(new AbortMultipartUploadCommand({ Bucket: bucket, Key: key, UploadId })).catch(() => undefined);
+    throw error;
+  }
+}
+
 export async function storagePut(
   relKey: string,
   data: Buffer | Uint8Array | string,
@@ -367,14 +413,7 @@ export async function storagePut(
     let lastError: unknown;
     for (const backend of targets) {
       try {
-        await backend.client.send(
-          new PutObjectCommand({
-            Bucket: backend.bucket,
-            Key: key,
-            Body: data,
-            ContentType: contentType,
-          }),
-        );
+        await putObject(backend.client, backend.bucket, key, data, contentType);
         invalidateBackendUsage(backend.name);
         return { key, url: `/manus-storage/${key}` };
       } catch (error) {
