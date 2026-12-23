@@ -2,6 +2,7 @@ import { TRPCError } from "@trpc/server";
 
 const SECONDARY_FORMS = new Set(["Form 1", "Form 2", "Form 3", "Form 4"]);
 const UNIVERSITY_YEARS = new Set(["Year 1", "Year 2", "Year 3", "Year 4", "Year 5", "Year 6"]);
+const PRIMARY_STANDARDS = new Set(["Standard 1", "Standard 2", "Standard 3", "Standard 4", "Standard 5", "Standard 6", "Standard 7", "Standard 8"]);
 
 export function assertBookPlacement(input: {
   qualification?: string | null;
@@ -19,6 +20,13 @@ export function assertBookPlacement(input: {
   }
   if (!input.year || input.year < 1900) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "Add the year this book or paper is for." });
+  }
+
+  if (/primary|pslce/i.test(qualification) || PRIMARY_STANDARDS.has(form)) {
+    if (!PRIMARY_STANDARDS.has(form) && !/^Standards?\s*[1-8]/i.test(form)) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "Choose the primary school class: Standard 1 to Standard 8." });
+    }
+    return;
   }
 
   const secondary = /secondary|jce|msce/i.test(qualification) || SECONDARY_FORMS.has(form);

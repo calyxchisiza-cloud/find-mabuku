@@ -28,12 +28,13 @@ export const formSections: FormSection[] = [
   { id: "Form 4", label: "Form 4", blurb: "MSCE final year" },
 ];
 
-export type LevelId = "all" | "secondary" | "tertiary";
+export type LevelId = "all" | "primary" | "secondary" | "tertiary";
 
 export type Level = { id: LevelId; label: string; blurb: string };
 
 export const levels: Level[] = [
-  { id: "all", label: "All levels", blurb: "Secondary and tertiary" },
+  { id: "all", label: "All levels", blurb: "Primary, secondary and tertiary" },
+  { id: "primary", label: "Primary school", blurb: "Standard 1–8 and PSLCE" },
   { id: "secondary", label: "Secondary school", blurb: "Form 1–4, JCE and MSCE" },
   { id: "tertiary", label: "College & university", blurb: "Certificate, diploma and degree programmes" },
 ];
@@ -44,9 +45,19 @@ export function isTertiary(item: Pick<LibraryItem, "qualification" | "form">) {
   return TERTIARY_PATTERN.test(`${item.qualification ?? ""} ${item.form}`);
 }
 
+const PRIMARY_PATTERN = /primary|pslce|standards?\s*[1-8]/i;
+
+export function isPrimary(item: Pick<LibraryItem, "qualification" | "form">) {
+  return PRIMARY_PATTERN.test(`${item.qualification ?? ""} ${item.form}`);
+}
+
+export const primaryStandards = ["Standard 1", "Standard 2", "Standard 3", "Standard 4", "Standard 5", "Standard 6", "Standard 7", "Standard 8"];
+
 export function levelMatches(item: Pick<LibraryItem, "qualification" | "form">, level: LevelId) {
   if (level === "all") return true;
-  return level === "tertiary" ? isTertiary(item) : !isTertiary(item);
+  if (level === "primary") return isPrimary(item);
+  if (level === "tertiary") return isTertiary(item);
+  return !isTertiary(item) && !isPrimary(item);
 }
 
 // Items are tagged with a single form or a range ("Forms 1–4"), so a Form 2
@@ -452,3 +463,37 @@ export function initials(title: string) {
     .map((word) => word[0]?.toUpperCase() ?? "")
     .join("");
 }
+
+// ── Marking schemes ────────────────────────────────────────────────────────
+// A question or mock paper is paired with a marking scheme / answer key of the
+// same subject, exam and year, and the same paper number when both titles
+// name one ("Paper 1", "Paper I", "P2").
+
+const ROMAN: Record<string, number> = { i: 1, ii: 2, iii: 3, iv: 4 };
+
+export function paperNumber(title: string): number | null {
+  const match = title.toLowerCase().match(/\b(?:paper|p)\s*([1-4]|iv|iii|ii|i)\b/);
+  if (!match) return null;
+  return ROMAN[match[1]] ?? Number(match[1]);
+}
+
+const ANSWER_LABELS = new Set([paperTypeLabels.marking_scheme, paperTypeLabels.answer_key]);
+const exam = (value: string | null | undefined) => (/msce/i.test(value ?? "") ? "msce" : /jce/i.test(value ?? "") ? "jce" : (value ?? "").toLowerCase());
+
+export function isAnswerItem(item: Pick<LibraryItem, "category" | "kindLabel">) {
+  return item.category === "papers" && ANSWER_LABELS.has(item.kindLabel);
+}
+
+export function answersFor(item: LibraryItem, items: LibraryItem[]) {
+  if (item.category !== "papers" || isAnswerItem(item)) return [];
+  const number = paperNumber(item.title);
+  return items.filter((entry) => {
+    if (!isAnswerItem(entry) || entry.key === item.key) return false;
+    if (entry.subject.trim().toLowerCase() !== item.subject.trim().toLowerCase()) return false;
+    if (exam(entry.qualification) !== exam(item.qualification)) return false;
+    if (item.year && entry.year && item.year !== entry.year) return false;
+    const entryNumber = paperNumber(entry.title);
+    return !number || !entryNumber || number === entryNumber;
+  });
+}
+

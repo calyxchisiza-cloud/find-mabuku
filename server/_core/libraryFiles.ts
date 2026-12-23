@@ -1,6 +1,6 @@
 import type { Express, Request, Response } from "express";
 import { getPublishedItemFile, incrementItemCounter, recordLibraryEvent, type LibraryFileItemType } from "../db.js";
-import { storageOpen, STORAGE_CAP_MESSAGE } from "../storage.js";
+import { storageOpen, storageSize, STORAGE_CAP_MESSAGE } from "../storage.js";
 import { getSubscriptionStatus, subscriptionPriceMwk } from "../marketplace.js";
 import { getDownloadPolicy } from "../settings.js";
 import { evaluateDownload, readGuestDownloadKeys, writeGuestDownloadKeys, type DownloadAccess } from "../downloads.js";
@@ -120,6 +120,8 @@ function accessMessage(access: DownloadAccess, memberLimit: number, priceMwk: nu
   return "This download is not available right now.";
 }
 
+const fileSizeCache = new Map<string, number | null>();
+
 export function registerLibraryFileRoutes(app: Express) {
   app.options("/api/library/:itemType/:id/file", corsPreflight);
   app.options("/api/library/:itemType/:id/download", corsPreflight);
@@ -176,6 +178,30 @@ export function registerLibraryFileRoutes(app: Express) {
       priceMwk,
       message: access.allowed ? null : accessMessage(access, policy.memberLimit, priceMwk),
     });
+  });
+
+  // File size before opening, so readers on mobile data can decide first.
+  app.get("/api/library/:itemType/:id/size", async (req, res) => {
+    const target = parseTarget(req);
+    if (!target) {
+      res.status(400).json({ error: "Unknown library item." });
+      return;
+    }
+    const cacheKey = `${target.itemType}:${target.id}`;
+    let bytes = fileSizeCache.get(cacheKey);
+    if (bytes === undefined) {
+      const item = await getPublishedItemFile(target.itemType, target.id);
+      if (!item?.storageKey) {
+        res.status(404).json({ error: "This document is not available." });
+        return;
+      }
+      bytes = await storageSize(item.storageKey).catch(() => null);
+      if (fileSizeCache.size > 5000) fileSizeCache.clear();
+      fileSizeCache.set(cacheKey, bytes);
+    }
+    res.set("Cache-Control", "public, max-age=86400");
+    res.set("Access-Control-Allow-Origin", "*");
+    res.json({ bytes });
   });
 
   app.get("/api/library/:itemType/:id/file", async (req, res) => {

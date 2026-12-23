@@ -17,10 +17,18 @@ function readFileAsDataUrl(file: File): Promise<string> {
   });
 }
 
-export function SubmitPaperModal({ onClose }: { onClose: () => void }) {
+export type PaperPrefill = { title?: string; paperType?: string; subject?: string; form?: string; year?: number | null; level?: CatalogFieldsValue["level"] };
+
+export function SubmitPaperModal({ onClose, prefill }: { onClose: () => void; prefill?: PaperPrefill }) {
   const fileRef = useRef<HTMLInputElement>(null);
-  const [form, setForm] = useState({ title: "", paperType: "question_paper", sourceUrl: "", note: "", rightsConfirmed: false });
-  const [catalog, setCatalog] = useState(emptyCatalog);
+  const [form, setForm] = useState({ title: prefill?.title ?? "", paperType: prefill?.paperType ?? "question_paper", sourceUrl: "", note: "", rightsConfirmed: false });
+  const [catalog, setCatalog] = useState<CatalogFieldsValue>({
+    ...emptyCatalog,
+    ...(prefill?.level ? { level: prefill.level } : {}),
+    ...(prefill?.form ? { form: prefill.form } : {}),
+    ...(prefill?.subject ? { subject: prefill.subject } : {}),
+    ...(prefill?.year ? { year: String(prefill.year) } : {}),
+  });
   const [fileName, setFileName] = useState("");
   const [fileError, setFileError] = useState("");
   const [success, setSuccess] = useState("");

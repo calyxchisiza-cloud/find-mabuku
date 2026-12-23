@@ -7,8 +7,9 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { BookCard } from "./BookCard";
 import { ListingDialog } from "./ListingDialog";
-import { categories, formMatches, levels, levelMatches, publisherMatches, rankPublishers, resourceToItem, searchHaystack, useLibraryCatalog, useMarketplaceItems, type CategoryId, type LevelId, type LibraryItem } from "./catalog";
+import { categories, formMatches, levels, levelMatches, primaryStandards, publisherMatches, rankPublishers, resourceToItem, searchHaystack, useLibraryCatalog, useMarketplaceItems, type CategoryId, type LevelId, type LibraryItem } from "./catalog";
 import { faculties, programmeFaculty, programmes, type FacultyId, type ProgrammeId } from "./programmes";
+import { WantedPapers } from "./WantedPapers";
 import { ShareDialog } from "./ShareDialog";
 import { readerPath } from "./useBookActions";
 
@@ -125,7 +126,8 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
     const secondary = ["Form 1", "Form 2", "Form 3", "Form 4"];
     const fromData = items
       .map((item) => item.form)
-      .filter((value) => value && value !== "All levels" && !/^Forms?\s+\d/i.test(value) && !/^Years?\s+\d/i.test(value));
+      .filter((value) => value && value !== "All levels" && !/^Forms?\s+\d/i.test(value) && !/^Years?\s+\d/i.test(value) && !/^Standards?\s+\d/i.test(value));
+    if (level === "primary") return primaryStandards;
     const yearForms = level === "secondary" ? [] : ["Year 1", "Year 2", "Year 3", "Year 4"];
     const base = level === "tertiary" ? [] : secondary;
     return Array.from(new Set([...base, ...yearForms, ...fromData]));
@@ -343,9 +345,9 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
               </select>
             </label>
             <label className="filter-field">
-              <span>{level === "tertiary" ? "Year of study" : "Form"}</span>
+              <span>{level === "tertiary" ? "Year of study" : level === "primary" ? "Standard" : "Form"}</span>
               <select value={form} onChange={(event) => setForm(event.target.value)} className="filter-select">
-                <option value="All forms">{level === "tertiary" ? "All years" : "All forms"}</option>
+                <option value="All forms">{level === "tertiary" ? "All years" : level === "primary" ? "All standards" : "All forms"}</option>
                 {formOptions.map((item) => <option key={item}>{item}</option>)}
               </select>
             </label>
@@ -405,6 +407,8 @@ export function LibraryBrowser({ initialQuery, initialCategory, initialForm, ini
         <p className="flex items-center gap-2 text-sm text-muted"><SlidersHorizontal size={15} /> {filtered.length} resource{filtered.length === 1 ? "" : "s"}{query.trim() ? ` for “${query.trim()}”` : ""}</p>
         {activeFilters && <button onClick={clearFilters} className="text-sm font-semibold text-green underline underline-offset-4">Clear filters</button>}
       </div>
+
+      {!isLoading && category === "papers" && level !== "tertiary" && level !== "primary" && <WantedPapers items={items} />}
 
       {catalog.error && <div className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-700">The library could not be loaded. Check the database connection and try again.</div>}
 

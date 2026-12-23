@@ -962,7 +962,7 @@ export default function Admin() {
           <div className="app-kpi-grid">
             <div className="app-kpi"><span className="app-kpi-icon"><Bell size={18} /></span><div><p className="app-kpi-value">{newsQuery.data?.filter((item) => item.active).length ?? 0}</p><p className="app-kpi-label">Active subscribers</p><p className="app-kpi-hint">{newsQuery.data?.length ?? 0} total sign-ups</p></div></div>
             <div className="app-kpi"><span className="app-kpi-icon"><Mail size={18} /></span><div><p className="app-kpi-value">{settingsQuery.data?.email.pending ?? 0}</p><p className="app-kpi-label">Emails queued</p><p className="app-kpi-hint">{settingsQuery.data?.email.sent ?? 0} sent · {settingsQuery.data?.email.failed ?? 0} failed</p></div></div>
-            <div className="app-kpi"><span className="app-kpi-icon"><Send size={18} /></span><div><p className="app-kpi-value">{settingsQuery.data?.email.configured ? "Live" : "Off"}</p><p className="app-kpi-label">Email delivery</p><p className="app-kpi-hint">{settingsQuery.data?.email.configured ? "Resend key is set" : "Add RESEND_API_KEY to send"}</p></div></div>
+            <div className="app-kpi"><span className="app-kpi-icon"><Send size={18} /></span><div><p className="app-kpi-value">{settingsQuery.data?.email.configured ? "Live" : "Off"}</p><p className="app-kpi-label">Email delivery</p><p className="app-kpi-hint">{settingsQuery.data?.email.configured ? `${settingsQuery.data.email.sentToday} of ${settingsQuery.data.email.dailyLimit} sent today` : "Add RESEND_API_KEY to send"}</p></div></div>
           </div>
 
           <section className="app-panel mt-4">

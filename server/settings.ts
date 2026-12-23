@@ -372,13 +372,33 @@ export async function queueItemAlertById(itemType: "paper" | "resource", itemId:
   return result;
 }
 
+/**
+ * Resend's free plan allows 100 emails a day (3,000 a month). Sending stops at
+ * this cap so the rest wait in the queue for the next run instead of failing.
+ * Raise RESEND_DAILY_LIMIT after upgrading the Resend plan.
+ */
+export function emailDailyLimit() {
+  const value = Number(process.env.RESEND_DAILY_LIMIT ?? 100);
+  return Number.isFinite(value) && value > 0 ? Math.floor(value) : 100;
+}
+
+async function emailsSentToday() {
+  const db = await getDb();
+  if (!db) return 0;
+  const startOfDay = new Date();
+  startOfDay.setUTCHours(0, 0, 0, 0);
+  const [row] = await db.select({ count: sql<number>`count(*)` }).from(emailOutbox).where(and(eq(emailOutbox.status, "sent"), gt(emailOutbox.sentAt, startOfDay)));
+  return Number(row?.count ?? 0);
+}
+
 export async function getEmailStatus() {
   const db = await getDb();
-  if (!db) return { pending: 0, sent: 0, failed: 0, configured: Boolean(ENV.resendApiKey) };
+  const dailyLimit = emailDailyLimit();
+  if (!db) return { pending: 0, sent: 0, failed: 0, sentToday: 0, dailyLimit, configured: Boolean(ENV.resendApiKey) };
   const rows = await db.select({ status: emailOutbox.status, count: sql<number>`count(*)` }).from(emailOutbox).groupBy(emailOutbox.status);
   const counts = { pending: 0, sent: 0, failed: 0 } as Record<string, number>;
   for (const row of rows) counts[row.status] = Number(row.count);
-  return { ...counts, configured: Boolean(ENV.resendApiKey) };
+  return { ...counts, sentToday: await emailsSentToday(), dailyLimit, configured: Boolean(ENV.resendApiKey) };
 }
 
 export async function listEmailOutbox(limit = 100) {
@@ -476,7 +496,11 @@ export async function sendPendingEmails(batchSize = 25) {
   if (!ENV.resendApiKey) {
     return { configured: false, sent: 0, failed: 0, message: "Add RESEND_API_KEY (free tier at resend.com) and a verified sender to deliver queued alert emails." };
   }
-  const pending = await db.select().from(emailOutbox).where(eq(emailOutbox.status, "pending")).orderBy(emailOutbox.createdAt).limit(Math.min(100, Math.max(1, batchSize)));
+  const remainingToday = emailDailyLimit() - await emailsSentToday();
+  if (remainingToday <= 0) {
+    return { configured: true, sent: 0, failed: 0, message: `Daily email limit reached (${emailDailyLimit()}). Queued emails will go out tomorrow.` };
+  }
+  const pending = await db.select().from(emailOutbox).where(eq(emailOutbox.status, "pending")).orderBy(emailOutbox.createdAt).limit(Math.min(100, remainingToday, Math.max(1, batchSize)));
   let sent = 0;
   let failed = 0;
   for (const mail of pending) {

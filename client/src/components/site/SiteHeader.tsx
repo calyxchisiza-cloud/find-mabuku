@@ -204,6 +204,10 @@ export function SiteHeader() {
                   <strong>All secondary forms</strong>
                   <span>Textbooks, guides and papers together.</span>
                 </Link>
+                <Link href="/library?level=primary" className="mega-link">
+                  <strong>Primary school</strong>
+                  <span>Standard 1–8 books and PSLCE preparation.</span>
+                </Link>
               </div>
             </div>
             <div>

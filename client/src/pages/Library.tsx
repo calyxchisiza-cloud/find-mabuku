@@ -17,9 +17,9 @@ export default function LibraryPage() {
   const category = categories.some((item) => item.id === rawCategory) ? (rawCategory as CategoryId) : "all";
   const query = params.get("q") ?? "";
   const rawForm = params.get("form") ?? "";
-  const form = ["Form 1", "Form 2", "Form 3", "Form 4", "Year 1", "Year 2", "Year 3", "Year 4"].includes(rawForm) ? rawForm : "";
+  const form = ["Form 1", "Form 2", "Form 3", "Form 4", "Year 1", "Year 2", "Year 3", "Year 4", "Standard 1", "Standard 2", "Standard 3", "Standard 4", "Standard 5", "Standard 6", "Standard 7", "Standard 8"].includes(rawForm) ? rawForm : "";
   const rawLevel = params.get("level");
-  const level: LevelId | undefined = rawLevel === "secondary" || rawLevel === "tertiary" ? rawLevel : undefined;
+  const level: LevelId | undefined = rawLevel === "primary" || rawLevel === "secondary" || rawLevel === "tertiary" ? rawLevel : undefined;
   const rawProgramme = params.get("programme");
   const programme: ProgrammeId | undefined = programmes.some((item) => item.id === rawProgramme) ? (rawProgramme as ProgrammeId) : undefined;
   const rawFaculty = params.get("faculty");

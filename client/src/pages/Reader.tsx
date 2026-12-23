@@ -1,4 +1,4 @@
-import { BadgeCheck, Bookmark, BookmarkCheck, Download, ExternalLink, Eye, FileText, Info, Loader2, Share2 } from "lucide-react";
+import { BadgeCheck, Bookmark, BookmarkCheck, ClipboardCheck, Download, ExternalLink, Eye, FileText, Info, Loader2, Share2, Upload } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams, useSearch } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,9 @@ import { BookComments } from "@/components/library/BookComments";
 import { PublisherAvatar } from "@/components/library/PublisherAvatar";
 import { DownloadSwitch } from "@/components/library/DownloadSwitch";
 import { ShareDialog } from "@/components/library/ShareDialog";
-import { downloadUrl, formatCount, hostedIsPdf, itemKey, paperToItem, publisherHref, resourceToItem, useLibraryCatalog, type LibraryItem } from "@/components/library/catalog";
+import { answersFor, downloadUrl, formatCount, hostedIsPdf, isAnswerItem, itemKey, paperToItem, publisherHref, resourceToItem, useLibraryCatalog, type LibraryItem } from "@/components/library/catalog";
+import { SubmitPaperModal } from "@/components/library/SubmitPaperModal";
+import { formatBytes, SAVE_DATA_THRESHOLD_BYTES, useFileSize, useSaveData } from "@/lib/dataSaver";
 import { enableForcedAds, showAdMoment } from "@/components/site/AdMoment";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
@@ -123,6 +125,9 @@ export default function ReaderPage() {
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [policyInfo, setPolicyInfo] = useState<DownloadPolicyInfo | null>(null);
   const [openingKey, setOpeningKey] = useState<string | null>(null);
+  const [schemeUploadOpen, setSchemeUploadOpen] = useState(false);
+  const [saveData, setSaveData] = useSaveData();
+  const [openedAnyway, setOpenedAnyway] = useState<string | null>(null);
   const counted = useRef<string | null>(null);
   const progressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -234,11 +239,16 @@ export default function ReaderPage() {
       .map((row) => row.entry);
   }, [items, item]);
 
+  const answers = useMemo(() => (item ? answersFor(item, items) : []), [items, item]);
+  const showAnswerPanel = Boolean(item && item.category === "papers" && !isAnswerItem(item));
+
   const hosted = Boolean(item?.storageKey?.startsWith("public/"));
   const isPdf = item ? hostedIsPdf(item) : false;
   const isImage = Boolean(item?.storageKey && /\.(png|jpe?g)$/i.test(item.storageKey));
   const isWord = Boolean(item?.storageKey && /\.docx?$/i.test(item.storageKey));
   const download = item ? downloadUrl(item) : null;
+  const fileBytes = useFileSize(item?.itemType, item?.id, Boolean(item?.storageKey?.startsWith("public/")));
+  const heldForData = Boolean(item && saveData && fileBytes !== null && fileBytes > SAVE_DATA_THRESHOLD_BYTES && openedAnyway !== item.key);
   const fileUrl = item?.storageKey?.startsWith("public/") ? `/api/library/${item.itemType}/${item.id}/file` : item?.sourceUrl ?? "";
 
   const handleSave = async () => {
@@ -434,12 +444,49 @@ export default function ReaderPage() {
               <Button asChild variant="outline" size="sm"><a href={item.sourceUrl} target="_blank" rel="noreferrer"><ExternalLink size={15} /> Original source</a></Button>
             )}
           </div>
+          {hosted && (
+            <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted">
+              {fileBytes !== null && <span className="font-semibold text-ink">{isPdf ? "PDF" : "File"} · {formatBytes(fileBytes)}</span>}
+              <label className="inline-flex cursor-pointer items-center gap-1.5">
+                <input type="checkbox" checked={saveData} onChange={(event) => setSaveData(event.target.checked)} className="size-3.5 accent-[var(--color-green,#23483A)]" />
+                Save data: ask before opening big files
+              </label>
+            </div>
+          )}
           {actionNotice && <p className="mt-2 max-w-xl text-xs font-semibold text-ink">{actionNotice}</p>}
           <p className="hidden text-xs text-muted sm:block">{downloadNote}</p>
         </div>
 
+        {showAnswerPanel && (
+          answers.length > 0 ? (
+            <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl border border-green/20 bg-green/5 px-4 py-3">
+              <ClipboardCheck size={18} className="shrink-0 text-green" />
+              <p className="text-sm font-semibold text-ink">{answers.length === 1 ? "Marking scheme available" : `${answers.length} marking schemes available`}</p>
+              <div className="flex flex-wrap gap-2">
+                {answers.slice(0, 3).map((entry) => (
+                  <Button key={entry.key} asChild size="sm" className="rounded-xl bg-green text-white hover:bg-green/90"><Link href={readerPath(entry)}>{entry.kindLabel}: {entry.title}</Link></Button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-cream/60 px-4 py-3">
+              <ClipboardCheck size={18} className="shrink-0 text-muted" />
+              <p className="flex-1 text-sm text-muted"><span className="font-semibold text-ink">No marking scheme yet.</span> Have one for this paper? Upload it and help everyone who studies it.</p>
+              <Button size="sm" variant="outline" className="rounded-xl" onClick={() => setSchemeUploadOpen(true)}><Upload size={15} /> Upload marking scheme</Button>
+            </div>
+          )
+        )}
+
         <section className="mt-5">
-          {isPdf && (
+          {isPdf && heldForData && fileBytes !== null && (
+            <div className="empty-state my-2">
+              <Download size={28} className="mx-auto text-muted" />
+              <p className="mt-3 font-semibold text-ink">This file is {formatBytes(fileBytes)}.</p>
+              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted">Save data is on, so it has not started loading. Pages load as you scroll, so reading a few pages uses far less than the full size.</p>
+              <Button className="mt-4 rounded-xl bg-green text-white hover:bg-green/90" onClick={() => setOpenedAnyway(item.key)}>Open it now</Button>
+            </div>
+          )}
+          {isPdf && !heldForData && (
             <Suspense fallback={<div className="pdf-stage min-h-[50vh] rounded-2xl border border-border bg-white"><Loader2 size={26} className="animate-spin text-muted" /><p className="mt-3 text-sm text-muted">Opening the reader…</p></div>}>
               <ScrollPdfViewer src={fileUrl} title={item.title} initialPage={initialPage} onProgress={reportProgress} sourceUrl={item.sourceUrl} />
             </Suspense>
@@ -489,6 +536,19 @@ export default function ReaderPage() {
 
       {shareOpen && <ShareDialog item={item} onClose={() => setShareOpen(false)} />}
       {shareItem && <ShareDialog item={shareItem} onClose={() => setShareItem(null)} />}
+      {schemeUploadOpen && (
+        <SubmitPaperModal
+          onClose={() => setSchemeUploadOpen(false)}
+          prefill={{
+            title: `${item.title} — marking scheme`,
+            paperType: "marking_scheme",
+            subject: item.subject,
+            form: item.form,
+            year: item.year,
+            level: /standard|primary/i.test(`${item.qualification ?? ""} ${item.form}`) ? "primary" : /year\s*\d|universit|college/i.test(`${item.qualification ?? ""} ${item.form}`) ? "university" : "secondary",
+          }}
+        />
+      )}
 
       {downloadGate && (
         <ModalShell onClose={() => setDownloadGate(null)} labelledBy="download-gate-title" maxWidth="max-w-lg">

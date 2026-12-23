@@ -192,13 +192,15 @@ function r2Backend(): StorageBackend | null {
   };
 }
 
-/** Configured backends in write-preference order. `STORAGE_PRIMARY=b2` flips the order. */
+/** Configured backends in write-preference order. `STORAGE_PRIMARY` = supabase (default), b2 or r2. */
 export function orderedBackends(): StorageBackend[] {
   const preferred = (process.env.STORAGE_PRIMARY ?? "supabase").trim().toLowerCase();
   const supabase = supabaseBackend();
   const backblaze = b2Backend();
   const r2Store = r2Backend();
-  const order = preferred === "b2" ? [backblaze, supabase, r2Store] : [supabase, backblaze, r2Store];
+  // r2: Cloudflare R2 first (10 GB free, no download fees) — the planned home
+  // once Backblaze nears its free 10 GB; existing files stay readable anywhere.
+  const order = preferred === "r2" ? [r2Store, backblaze, supabase] : preferred === "b2" ? [backblaze, supabase, r2Store] : [supabase, backblaze, r2Store];
   return order.filter((backend): backend is StorageBackend => backend !== null);
 }
 
@@ -414,7 +416,10 @@ export async function storagePut(
     for (const backend of targets) {
       try {
         await putObject(backend.client, backend.bucket, key, data, contentType);
-        invalidateBackendUsage(backend.name);
+        // Count the new object in the cached total rather than re-listing the
+        // whole bucket (thousands of objects) after every upload.
+        const cached = backendUsageCache.get(backend.name);
+        if (cached) backendUsageCache.set(backend.name, { ...cached, bytes: cached.bytes + bytes, objects: cached.objects + 1 });
         return { key, url: `/manus-storage/${key}` };
       } catch (error) {
         lastError = error;
@@ -560,6 +565,25 @@ export async function storageGetSignedUrl(
  * Read an object's bytes regardless of the active driver. Used when the server
  * copies an upload (for example, approving a quarantined submission).
  */
+/** Size in bytes of a stored object, or null when it cannot be found. */
+export async function storageSize(relKey: string): Promise<number | null> {
+  const key = normalizeKey(relKey);
+  if (storageDriver() === "local") {
+    const info = await stat(localStoragePath(key)).catch(() => null);
+    return info ? info.size : null;
+  }
+  for (const backend of orderedBackends()) {
+    try {
+      const head = await backend.client.send(new HeadObjectCommand({ Bucket: backend.bucket, Key: key }));
+      return head.ContentLength ?? null;
+    } catch (error) {
+      if (isNotFoundError(error)) continue;
+      throw error;
+    }
+  }
+  return null;
+}
+
 export async function storageRead(relKey: string): Promise<Buffer> {
   const key = normalizeKey(relKey);
 

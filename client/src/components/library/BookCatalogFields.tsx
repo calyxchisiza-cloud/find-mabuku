@@ -2,9 +2,10 @@ import { programmes, programmeLabel, type ProgrammeId } from "./programmes";
 
 export const secondaryForms = ["Form 1", "Form 2", "Form 3", "Form 4"] as const;
 export const universityYears = ["Year 1", "Year 2", "Year 3", "Year 4", "Year 5", "Year 6"] as const;
+export const primaryStandards = ["Standard 1", "Standard 2", "Standard 3", "Standard 4", "Standard 5", "Standard 6", "Standard 7", "Standard 8"] as const;
 export const universityProgrammes = programmes.filter((programme) => programme.faculty !== "school" && programme.faculty !== "general");
 
-export type CatalogLevel = "secondary" | "university";
+export type CatalogLevel = "primary" | "secondary" | "university";
 
 export type CatalogFieldsValue = {
   level: CatalogLevel;
@@ -15,6 +16,14 @@ export type CatalogFieldsValue = {
 };
 
 export function catalogPlacement(value: CatalogFieldsValue) {
+  if (value.level === "primary") {
+    return {
+      qualification: "Primary school",
+      form: primaryStandards.includes(value.form as (typeof primaryStandards)[number]) ? value.form : "Standard 1",
+      subject: value.subject.trim(),
+      year: Number(value.year),
+    };
+  }
   if (value.level === "secondary") {
     return {
       qualification: "Secondary school",
@@ -46,7 +55,7 @@ export function BookCatalogFields({
     onChange({
       ...value,
       level,
-      form: level === "secondary" ? "Form 1" : "Year 1",
+      form: level === "primary" ? "Standard 1" : level === "secondary" ? "Form 1" : "Year 1",
     });
   };
 
@@ -54,7 +63,11 @@ export function BookCatalogFields({
     <div className="space-y-4">
       <div>
         <p className="field-label">Who is this book for?</p>
-        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+        <div className="mt-2 grid gap-2 sm:grid-cols-3">
+          <button type="button" onClick={() => setLevel("primary")} className={`rounded-xl border px-4 py-3 text-left text-sm font-semibold ${value.level === "primary" ? "border-green bg-green/10 text-green" : "border-border bg-white text-ink"}`}>
+            Primary school
+            <span className="mt-1 block text-xs font-normal text-muted">Standard 1 to Standard 8, with the subject and year.</span>
+          </button>
           <button type="button" onClick={() => setLevel("secondary")} className={`rounded-xl border px-4 py-3 text-left text-sm font-semibold ${value.level === "secondary" ? "border-green bg-green/10 text-green" : "border-border bg-white text-ink"}`}>
             Secondary school
             <span className="mt-1 block text-xs font-normal text-muted">Form 1 to Form 4, with the subject and year.</span>
@@ -66,11 +79,11 @@ export function BookCatalogFields({
         </div>
       </div>
 
-      {value.level === "secondary" ? (
+      {value.level !== "university" ? (
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="field-label">Class
             <select required value={value.form} onChange={(event) => onChange({ ...value, form: event.target.value })}>
-              {secondaryForms.map((item) => <option key={item}>{item}</option>)}
+              {(value.level === "primary" ? primaryStandards : secondaryForms).map((item) => <option key={item}>{item}</option>)}
             </select>
           </label>
           <label className="field-label">{subjectLabel ?? "Subject"}
