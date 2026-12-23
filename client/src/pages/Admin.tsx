@@ -530,7 +530,7 @@ export default function Admin() {
                     <>
                       <p className="mt-2 text-sm font-semibold text-ink">{formatBytes(storage.data.bytes)} of {formatBytes(storage.data.limit)} · {storage.data.objects} files</p>
                       <div className="mt-2 h-2 overflow-hidden rounded-full bg-paper"><div className={`h-full ${storage.data.percent >= 90 ? "bg-red-500" : storage.data.percent >= 75 ? "bg-amber-500" : "bg-green"}`} style={{ width: `${Math.max(2, storage.data.percent)}%` }} /></div>
-                      <p className="mt-2 text-xs text-muted">{storage.data.percent}% used. Uploads pause automatically when full.</p>
+                      <p className="mt-2 text-xs text-muted">{storage.data.percent}% used{storage.data.mirror ? ` · ${storage.data.mirror.files} books also on Hugging Face` : ""}. Uploads pause automatically when full.</p>
                     </>
                   ) : <p className="mt-2 text-sm text-muted">Checking storage…</p>}
                   <Button variant="ghost" size="sm" className="mt-3 px-0" onClick={() => setTab("backups")}>Open storage & backups</Button>
@@ -1277,17 +1277,34 @@ export default function Admin() {
           <AppPageHeader eyebrow="Operations" title="Storage & backups" description="Keep an eye on the storage cap and the nightly database snapshots." actions={<Button className="bg-green text-white hover:bg-green/90" onClick={() => runBackup.mutate()} disabled={runBackup.isPending}>{runBackup.isPending ? <Loader2 size={15} className="animate-spin" /> : <DatabaseBackup size={15} />} Run backup now</Button>} />
           <div className="grid gap-4 xl:grid-cols-[1fr_1.3fr]">
             <section className="app-panel">
-              <div className="flex items-center justify-between gap-2"><p className="app-panel-title">Storage bucket</p><HardDrive size={16} className="text-muted" /></div>
+              <div className="flex items-center justify-between gap-2"><p className="app-panel-title">Storage</p><HardDrive size={16} className="text-muted" /></div>
               {storage.data ? (
                 <>
                   <p className="mt-3 font-display text-3xl font-semibold text-ink">{storage.data.percent}%</p>
                   <p className="text-sm text-muted">{formatBytes(storage.data.bytes)} of {formatBytes(storage.data.limit)} used · {storage.data.objects} files</p>
                   <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-paper"><div className={`h-full ${storage.data.percent >= 90 ? "bg-red-500" : storage.data.percent >= 75 ? "bg-amber-500" : "bg-green"}`} style={{ width: `${Math.max(2, storage.data.percent)}%` }} /></div>
-                  <p className="mt-3 text-xs leading-5 text-muted">New uploads pause automatically when the bucket is full so the library never loses files to a silent overflow. Backups are stored separately under private/backups.</p>
+                  <div className="mt-4 divide-y divide-border border-y border-border">
+                    {storage.data.backends.map((backend) => (
+                      <div key={backend.name} className="py-2.5">
+                        <div className="flex items-baseline justify-between gap-3 text-sm">
+                          <span className="font-medium text-ink">{backend.label}</span>
+                          <span className="text-muted">{backend.ok ? `${formatBytes(backend.bytes)} of ${formatBytes(backend.limit)} · ${backend.objects} files` : "Could not check"}</span>
+                        </div>
+                        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-paper"><div className={`h-full ${backend.percent >= 90 ? "bg-red-500" : backend.percent >= 75 ? "bg-amber-500" : "bg-green"}`} style={{ width: `${Math.max(2, backend.percent)}%` }} /></div>
+                      </div>
+                    ))}
+                    <div className="py-2.5">
+                      <div className="flex items-baseline justify-between gap-3 text-sm">
+                        <span className="font-medium text-ink">Hugging Face copies</span>
+                        <span className="text-muted">{storage.data.mirror ? `${formatBytes(storage.data.mirror.bytes)} · ${storage.data.mirror.files} books` : "Not set up"}</span>
+                      </div>
+                      <p className="mt-1 text-xs leading-5 text-muted">Open-licence books are also served from {storage.data.mirror ? <a className="underline" href={storage.data.mirror.url} target="_blank" rel="noreferrer">a free Hugging Face dataset</a> : "a free Hugging Face dataset"}, so readers don't use up Backblaze's 2,500 free reads a day. Not counted in the total above.</p>
+                    </div>
+                  </div>
+                  <p className="mt-3 text-xs leading-5 text-muted">New uploads pause automatically when every bucket is full, so the library never loses files to a silent overflow. Backups are stored separately under private/backups.</p>
                   <ul className="mt-3 list-disc space-y-1.5 pl-4 text-xs leading-5 text-muted">
-                    <li>Stay on free storage: this project already counts Backblaze B2 (10 GB free) and Cloudflare R2 (10 GB free) when those keys are set.</li>
-                    <li>If the bucket fills up, compress the PDF, then publish the book as a source link from Upload material. Learners still find it; we do not host the file.</li>
-                    <li>Turn on the unused free bucket (B2 or R2) in environment variables. That adds capacity without a paid plan.</li>
+                    <li>If storage fills up, compress the PDF, then publish the book as a source link from Upload material. Learners still find it; we do not host the file.</li>
+                    <li>For new open-licence books, run <code>scripts/hf-mirror.ts</code> to copy them to Hugging Face.</li>
                   </ul>
                 </>
               ) : <p className="mt-3 text-sm text-muted">Checking storage…</p>}

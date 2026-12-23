@@ -3,6 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { createDatabaseBackup } from "../_core/backup.js";
 import { assertStorageHeadroom, getStorageUsage, storageLimitBytes } from "../_core/storageUsage.js";
+import { hfMirrorUsage } from "../_core/hfMirror.js";
 import { adminProcedure, router } from "../_core/trpc.js";
 import { approveStagingRecord, createEducationalResource, createPaper, deletePaperRecord, deleteResourceRecord, getAdminAnalytics, getPaperSubmission, getResourceSubmission, getStagingRecord, getUserById, listAllPapers, listAllResources, listBackups, listResourceSubmissions, listStaging, listSubmissions, listUsersWithStats, moderateResourceSubmission, moderateSubmission, rejectStagingRecord, setPaperStatus, setResourceStatus, setUserAdsDisabled, setUserDisabled, setUserRole, stagingCounts, updatePaperRecord, updateResourceRecord } from "../db.js";
 import { storageGetSignedUrl, storagePutPrivate, storagePutPublic } from "../storage.js";
@@ -151,9 +152,16 @@ export const adminRoutes = {
       }),
     }),
     storage: adminProcedure.query(async () => {
-      const usage = await getStorageUsage(true);
+      const [usage, mirror] = await Promise.all([getStorageUsage(true), hfMirrorUsage()]);
       const limit = storageLimitBytes();
-      return { bytes: usage.bytes, objects: usage.objects, limit, percent: Math.min(100, Math.round((usage.bytes / limit) * 100)) };
+      return {
+        bytes: usage.bytes,
+        objects: usage.objects,
+        limit,
+        percent: Math.min(100, Math.round((usage.bytes / limit) * 100)),
+        backends: usage.backends.map((backend) => ({ ...backend, percent: Math.min(100, Math.round((backend.bytes / backend.limit) * 100)) })),
+        mirror,
+      };
     }),
     submissions: router({
       list: adminProcedure.query(() => listSubmissions()),

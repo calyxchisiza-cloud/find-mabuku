@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { getDeviceId } from "@/lib/device";
 
+const PDF_RANGE_CHUNK_BYTES = 2 * 1024 * 1024;
+
 GlobalWorkerOptions.workerSrc = workerSrc;
 
 const A4_RATIO = 1.4142;
@@ -171,7 +173,17 @@ export function ScrollPdfViewer({ src, title, initialPage, onProgress, sourceUrl
       }
       if (cancelled) return;
 
-      task = getDocument({ url: src, httpHeaders: deviceHeader });
+      // Each byte-range request is one paid read on the storage bucket (Backblaze
+      // allows 2,500 a day free). PDF.js defaults to 64 KB pieces and then pulls
+      // the whole file in the background, about 400 reads for a 25 MB book.
+      // Large pieces fetched only for the pages being read cut that to a few.
+      task = getDocument({
+        url: src,
+        httpHeaders: deviceHeader,
+        rangeChunkSize: PDF_RANGE_CHUNK_BYTES,
+        disableAutoFetch: true,
+        disableStream: true,
+      });
       try {
         const document = await task.promise;
         if (cancelled) return;

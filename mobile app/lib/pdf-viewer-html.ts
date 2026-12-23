@@ -205,8 +205,13 @@ export function buildPdfViewerHtml(sourceUrl: string, vendor?: { lib: string; wo
     function openPdf() {
       // Range requests let the first page render from the first chunk, so a
       // 100 MB textbook opens in about a second instead of downloading whole.
+      // Each range request is one paid read on the storage bucket, so fetch
+      // 2 MB pieces only for the pages being read, not the whole file in 64 KB.
       return pdfjsLib.getDocument({
         url: ${src},
+        rangeChunkSize: 2097152,
+        disableAutoFetch: true,
+        disableStream: true,
         isEvalSupported: false
       }).promise;
     }
