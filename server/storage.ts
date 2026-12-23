@@ -576,9 +576,10 @@ export async function storageSize(relKey: string): Promise<number | null> {
     try {
       const head = await backend.client.send(new HeadObjectCommand({ Bucket: backend.bucket, Key: key }));
       return head.ContentLength ?? null;
-    } catch (error) {
-      if (isNotFoundError(error)) continue;
-      throw error;
+    } catch {
+      // Supabase answers 403 (not 404) for keys it does not hold, so any
+      // failure here just means "try the next bucket".
+      continue;
     }
   }
   return null;
