@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Alert, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 
-import { CATEGORY_FILTERS, CATEGORY_LABELS, FORM_FILTERS, LEVEL_FILTERS, MabukuColors, YEAR_FILTERS, formMatchesYear, levelFor, type CatalogCategory } from "@/constants/mabuku";
+import { CATEGORY_FILTERS, CATEGORY_LABELS, FORM_FILTERS, LEVEL_FILTERS, STANDARD_FILTERS, MabukuColors, YEAR_FILTERS, formMatchesYear, levelFor, type CatalogCategory } from "@/constants/mabuku";
 import { CategoryPill, ResourceCard, Screen, styles } from "@/components/mabuku";
 import { getCatalog, getSavedKeys, searchPremiumCatalog, toggleSaved } from "@/lib/mabuku-api";
 import { concentricRadius } from "@/lib/radius";
@@ -50,10 +50,10 @@ export default function LibraryScreen() {
     return catalog.filter((item) => {
       const matchesQuery = !normalizedQuery || [item.title, item.subject, item.form, item.kindLabel, item.qualification ?? ""].join(" ").toLowerCase().includes(normalizedQuery);
       const matchesCategory = category === "All resources" || CATEGORY_LABELS[item.category] === category;
-      const matchesLevel = level === "All levels" || levelFor(item) === (level === "College & university" ? "tertiary" : "secondary");
+      const matchesLevel = level === "All levels" || levelFor(item) === (level === "College & university" ? "tertiary" : level === "Primary school" ? "primary" : "secondary");
       const matchesForm = level === "College & university"
         ? formMatchesYear(item.form, year)
-        : form === "All forms" || item.form === form || item.form.includes(form.replace("Form ", ""));
+        : form === "All forms" || form === "All standards" || item.form === form || item.form.includes(form.replace(/^(Form|Standard) /, ""));
       return matchesQuery && matchesCategory && matchesLevel && matchesForm;
     });
   }, [catalog, category, level, form, year, query]);
@@ -93,7 +93,7 @@ export default function LibraryScreen() {
           {query ? <Pressable onPress={() => setQuery("")}><Ionicons name="close-circle" size={18} color={MabukuColors.muted} /></Pressable> : null}
         </View>
 
-        <View><Text style={styles.eyebrow}>LEVEL</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pillRail} style={{ marginTop: 9 }}>{LEVEL_FILTERS.map((value) => <CategoryPill key={value} category={value} active={level === value} onPress={() => { setLevel(value); setForm("All forms"); setYear("All years"); }} />)}</ScrollView></View>
+        <View><Text style={styles.eyebrow}>LEVEL</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pillRail} style={{ marginTop: 9 }}>{LEVEL_FILTERS.map((value) => <CategoryPill key={value} category={value} active={level === value} onPress={() => { setLevel(value); setForm(value === "Primary school" ? "All standards" : "All forms"); setYear("All years"); }} />)}</ScrollView></View>
 
         {level === "All levels" && tertiaryCount > 0 ? (
           <Pressable onPress={() => setLevel("College & university")} style={({ pressed }) => ({ backgroundColor: MabukuColors.card, borderWidth: 1, borderColor: MabukuColors.border, borderRadius: 17, padding: 14, flexDirection: "row", alignItems: "center", gap: 12, opacity: pressed ? 0.85 : 1 })}>
@@ -108,7 +108,7 @@ export default function LibraryScreen() {
         {level === "College & university" ? (
           <View><Text style={styles.eyebrow}>YEAR</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pillRail} style={{ marginTop: 9 }}>{YEAR_FILTERS.map((value) => <CategoryPill key={value} category={value} active={year === value} onPress={() => setYear(value)} />)}</ScrollView></View>
         ) : (
-          <View><Text style={styles.eyebrow}>FORM</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pillRail} style={{ marginTop: 9 }}>{FORM_FILTERS.map((value) => <CategoryPill key={value} category={value} active={form === value} onPress={() => setForm(value)} />)}</ScrollView></View>
+          <View><Text style={styles.eyebrow}>{level === "Primary school" ? "STANDARD" : "FORM"}</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pillRail} style={{ marginTop: 9 }}>{(level === "Primary school" ? STANDARD_FILTERS : FORM_FILTERS).map((value) => <CategoryPill key={value} category={value} active={form === value} onPress={() => setForm(value)} />)}</ScrollView></View>
         )}
 
         <View style={{ gap: 12 }}>

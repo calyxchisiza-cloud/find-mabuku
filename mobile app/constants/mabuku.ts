@@ -52,14 +52,16 @@ export type CatalogItem = {
 
 export const FORM_FILTERS = ["All forms", "Form 1", "Form 2", "Form 3", "Form 4"];
 export const YEAR_FILTERS = ["All years", "Year 1", "Year 2", "Year 3", "Year 4"];
-export const LEVEL_FILTERS = ["All levels", "Secondary school", "College & university"] as const;
+export const STANDARD_FILTERS = ["All standards", "Standard 1", "Standard 2", "Standard 3", "Standard 4", "Standard 5", "Standard 6", "Standard 7", "Standard 8"];
+export const LEVEL_FILTERS = ["All levels", "Primary school", "Secondary school", "College & university"] as const;
 export const CATEGORY_FILTERS = ["All resources", ...Object.values(CATEGORY_LABELS)];
 
-export type CatalogLevel = "secondary" | "tertiary";
+export type CatalogLevel = "primary" | "secondary" | "tertiary";
 
 export function levelFor(item: Pick<CatalogItem, "qualification" | "form">): CatalogLevel {
   const qualification = (item.qualification ?? "").toLowerCase();
   const form = item.form ?? "";
+  if (/primary|pslce/.test(qualification) || /^standards?\b/i.test(form)) return "primary";
   if (/univers|college|tertiary/.test(qualification)) return "tertiary";
   if (/^years?\b/i.test(form)) return "tertiary";
   return "secondary";

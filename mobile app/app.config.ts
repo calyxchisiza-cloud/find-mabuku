@@ -18,6 +18,12 @@ const config = {
   version: "1.0.14",
   logoUrl: "https://findmabuku.online/brand/find-mabuku-mark.png",
   extra: { ...publicRuntime, eas: { projectId: "bff2c1a5-43bf-43ba-812e-f261121dab99" } },
+  // Over-the-air updates: JavaScript and design fixes reach installed apps
+  // with `eas update`, no new build. A native change (new module, permission,
+  // SDK upgrade) still needs a build; bump `version` when you make one so the
+  // old installs keep receiving only updates that match their native code.
+  runtimeVersion: { policy: "appVersion" },
+  updates: { url: "https://u.expo.dev/bff2c1a5-43bf-43ba-812e-f261121dab99", checkAutomatically: "ON_LOAD", fallbackToCacheTimeout: 0 },
   orientation: "portrait",
   icon: "./assets/images/icon.png",
   scheme: scheme,

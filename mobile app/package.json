@@ -17,7 +17,9 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "qr": "node scripts/generate_qr.mjs",
-    "apk": "npx eas-cli@latest build -p android --profile preview"
+    "apk": "npx eas-cli@latest build -p android --profile preview",
+    "update:preview": "eas update --channel preview --message",
+    "update:production": "eas update --channel production --message"
   },
   "dependencies": {
     "@expo/metro-runtime": "~58.0.17",
@@ -51,6 +53,7 @@
     "expo-status-bar": "~58.0.5",
     "expo-symbols": "~58.0.5",
     "expo-system-ui": "~58.0.7",
+    "expo-updates": "~58.0.25",
     "expo-video": "~58.0.14",
     "expo-web-browser": "~58.1.0",
     "express": "^4.22.1",
