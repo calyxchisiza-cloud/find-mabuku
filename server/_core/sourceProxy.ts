@@ -2,6 +2,30 @@ import { Readable } from "node:stream";
 import type { ServerResponse } from "node:http";
 import type { Request, Response } from "express";
 
+const DOCUMENT_TYPES = new Set([
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+]);
+const OPAQUE_TYPES = new Set(["application/octet-stream", "binary/octet-stream", "application/x-download", "application/force-download"]);
+
+/**
+ * The Content-Type to serve a library file with on our own origin, or null to
+ * refuse it. Anything that a browser could run as a page (HTML, SVG, XML,
+ * JavaScript) is refused, so a malicious file can never execute script on
+ * findmabuku.online. Generic binary types are passed on as octet-stream.
+ */
+export function safeDocumentType(raw: string | null | undefined): string | null {
+  const base = (raw ?? "").split(";")[0].trim().toLowerCase();
+  if (DOCUMENT_TYPES.has(base)) return base;
+  if (!base || OPAQUE_TYPES.has(base)) return "application/octet-stream";
+  return null;
+}
+
 /**
  * Stream a document from its official publisher URL through our own origin.
  * Used when the storage bucket refuses a download (Backblaze's free daily
@@ -36,15 +60,18 @@ export async function proxySourceDocument(
   // Some catalogue sources serve a library web page, not the file itself.
   // Handing that HTML to a PDF viewer shows a broken reader, so let the caller
   // report the real problem instead.
-  const upstreamType = (upstream.headers.get("content-type") ?? "").toLowerCase();
-  if (upstreamType.includes("text/html")) {
-    console.error(`[SourceProxy] publisher returned HTML instead of a document: ${sourceUrl}`);
+  // Anything a browser could run as a page (HTML, SVG, XML, scripts) is
+  // refused too, because it would run with findmabuku.online's privileges.
+  const servedType = safeDocumentType(upstream.headers.get("content-type"));
+  if (!servedType) {
+    console.error(`[SourceProxy] publisher returned ${upstream.headers.get("content-type")} instead of a document: ${sourceUrl}`);
     await upstream.body?.cancel().catch(() => undefined);
     return false;
   }
 
   res.status(upstream.status === 206 ? 206 : 200);
-  res.set("Content-Type", upstream.headers.get("content-type") ?? "application/octet-stream");
+  res.set("Content-Type", servedType);
+  res.set("X-Content-Type-Options", "nosniff");
   res.set("Accept-Ranges", upstream.headers.get("accept-ranges") ?? "bytes");
   res.set("Cache-Control", cacheControl);
   if (cacheControl.startsWith("public")) res.set("CDN-Cache-Control", cacheControl);

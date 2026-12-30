@@ -8,7 +8,7 @@ import { storagePutPrivate } from "../storage.js";
 import { getSubscriptionStatus } from "../marketplace.js";
 import { getAdsDecision, getNewsSubscriptionForUser, saveNewsSubscription, unsubscribeNews } from "../settings.js";
 import { touchTrackedDevice, touchUserDevice } from "../devices.js";
-import { paperTypeSchema, qualificationSchema, enforceRateLimit } from "./shared.js";
+import { paperTypeSchema, qualificationSchema, enforceRateLimit, assertFileMatchesType, safeFileName } from "./shared.js";
 import { assertBookPlacement } from "../catalogPlacement.js";
 import { applyEngineVerdict, bookEngineEnabled, fetchEngineStatus, isFinalReview, sendBookToEngine, wakeBookEngine, type EngineCheck } from "../bookReview.js";
 
@@ -44,8 +44,9 @@ export const libraryRoutes = {
         if (!["application/pdf", "image/jpeg", "image/png"].includes(mime)) throw new Error("Only PDF, JPG, and PNG files are accepted.");
         const buffer = Buffer.from(input.fileBase64, "base64");
         if (buffer.length > 30 * 1024 * 1024) throw new Error("Files must be 30 MB or smaller.");
+        assertFileMatchesType(buffer, mime);
         await assertStorageHeadroom(buffer.length);
-        const stored = await storagePutPrivate(`submissions/${Date.now()}-${input.fileName ?? "paper"}`, buffer, mime);
+        const stored = await storagePutPrivate(`submissions/${Date.now()}-${safeFileName(input.fileName ?? "paper", "paper")}`, buffer, mime);
         storageKey = stored.key;
       }
       const id = await createSubmission({ title: input.title, qualification: input.qualification, form: input.form, subject: input.subject, year: input.year, paperType: input.paperType, sourceUrl: input.sourceUrl || null, storageKey: storageKey ?? null, note: input.note ?? null, submitterLabel: "Anonymous learner", uploaderUserId: null, status: "pending" });
@@ -227,6 +228,7 @@ export const libraryRoutes = {
         if (!["application/pdf", "image/jpeg", "image/png"].includes(mime)) throw new Error("Only PDF, JPG, and PNG files are accepted.");
         const buffer = Buffer.from(input.fileBase64, "base64");
         if (buffer.length > 30 * 1024 * 1024) throw new Error("Files must be 30 MB or smaller.");
+        assertFileMatchesType(buffer, mime);
         await assertStorageHeadroom(buffer.length);
         const safeName = (input.fileName ?? "book").replace(/[^a-zA-Z0-9._-]/g, "-").slice(-180) || "book";
         const stored = await storagePutPrivate(`submissions/book-${Date.now()}-${safeName}`, buffer, mime);

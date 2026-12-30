@@ -17,7 +17,7 @@ import { createUserAccount, deleteUserAccount } from "../adminUsers.js";
 import { createAccessBlock, listAccessBlocks, listAllDevices, listDeviceActivity, listDeviceActivityAll, listUserAccessHistory, listUserDevices, removeAccessBlock } from "../devices.js";
 import { listRatingsForAdmin, removeRating } from "../ratings.js";
 import { sendAccountPausedEmail, sendAccountResumedEmail, sendBookDecisionEmail, sendTestEmail } from "../email.js";
-import { paperTypeSchema, qualificationSchema, discountInputSchema, discountInput, notifyCatalog } from "./shared.js";
+import { paperTypeSchema, qualificationSchema, discountInputSchema, discountInput, notifyCatalog, assertFileMatchesType } from "./shared.js";
 
 export const adminRoutes = {
   admin: router({
@@ -256,7 +256,9 @@ export const adminRoutes = {
         if (Buffer.byteLength(input.fileBase64, "base64") > 30 * 1024 * 1024) throw new Error("Files must be 30 MB or smaller.");
         await assertStorageHeadroom(Buffer.byteLength(input.fileBase64, "base64"));
         const safeName = input.fileName.replace(/[^a-zA-Z0-9._-]/g, "-").slice(-180) || "paper";
-        const stored = await storagePutPublic(`papers/${Date.now()}-${safeName}`, Buffer.from(input.fileBase64, "base64"), input.mimeType);
+        const paperFile = Buffer.from(input.fileBase64, "base64");
+        assertFileMatchesType(paperFile, input.mimeType);
+        const stored = await storagePutPublic(`papers/${Date.now()}-${safeName}`, paperFile, input.mimeType);
         const id = await createPaper({ title: input.title, qualification: input.qualification, form: input.form, subject: input.subject, year: input.year, paperType: input.paperType, sourceUrl: input.sourceUrl || null, sourceLabel: input.sourceLabel || "Admin upload", storageKey: stored.key, rightsStatus: input.rightsStatus, status: "published", description: input.description || null, uploaderUserId: await nextCatalogDistributor("paper") });
         await queueItemAlertById("paper", id).catch((error) => console.warn("[Alerts] paper upload", error instanceof Error ? error.message : error));
         await notifyCatalog("item.published", "paper", id, input.title);
@@ -382,7 +384,9 @@ export const adminRoutes = {
           return listing;
         }
         const safeName = input.fileName.replace(/[^a-zA-Z0-9._-]/g, "-").slice(-180) || "resource";
-        const stored = await storagePutPublic(`resources/${Date.now()}-${safeName}`, Buffer.from(input.fileBase64, "base64"), input.mimeType);
+        const resourceFile = Buffer.from(input.fileBase64, "base64");
+        assertFileMatchesType(resourceFile, input.mimeType);
+        const stored = await storagePutPublic(`resources/${Date.now()}-${safeName}`, resourceFile, input.mimeType);
         const id = await createEducationalResource({
           title: input.title,
           resourceType: input.resourceType,

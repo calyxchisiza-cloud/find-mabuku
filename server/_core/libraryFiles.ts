@@ -5,7 +5,7 @@ import { getSubscriptionStatus, subscriptionPriceMwk } from "../marketplace.js";
 import { getDownloadPolicy } from "../settings.js";
 import { evaluateDownload, readGuestDownloadKeys, writeGuestDownloadKeys, type DownloadAccess } from "../downloads.js";
 import { sdk } from "./sdk.js";
-import { proxySourceDocument } from "./sourceProxy.js";
+import { proxySourceDocument, safeDocumentType } from "./sourceProxy.js";
 import { clientIp, readDeviceId, readDeviceModel, userAgentOf } from "./requestMeta.js";
 import { BLOCKED_MESSAGE } from "./trpc.js";
 import { hasUserBlocks, isAccessBlocked, touchTrackedDevice, touchUserDevice } from "../devices.js";
@@ -226,7 +226,7 @@ export function registerLibraryFileRoutes(app: Express) {
     }
     try {
       const opened = await storageOpen(item.storageKey, req.headers.range);
-      const type = contentTypeForKey(item.storageKey) ?? opened.contentType ?? "application/octet-stream";
+      const type = safeDocumentType(contentTypeForKey(item.storageKey) ?? opened.contentType) ?? "application/octet-stream";
       res.status(opened.contentRange ? 206 : 200);
       res.set("Content-Type", type);
       res.set("Cache-Control", "public, max-age=3600");
@@ -309,7 +309,7 @@ export function registerLibraryFileRoutes(app: Express) {
     try {
       const opened = await storageOpen(item.storageKey);
       const fileName = downloadName(item.title, item.storageKey);
-      res.set("Content-Type", contentTypeForKey(item.storageKey) ?? opened.contentType ?? "application/octet-stream");
+      res.set("Content-Type", safeDocumentType(contentTypeForKey(item.storageKey) ?? opened.contentType) ?? "application/octet-stream");
       res.set("Content-Disposition", `attachment; filename="${fileName.replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(fileName)}`);
       if (opened.contentLength != null) res.set("Content-Length", String(opened.contentLength));
       res.set("Cache-Control", "private, max-age=0");

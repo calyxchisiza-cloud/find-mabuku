@@ -48,6 +48,27 @@ export function decodeBase64File(value: string, maxBytes: number, label: string)
   return buffer;
 }
 
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+/**
+ * Check a file's first bytes against the type the browser claimed, so an HTML
+ * or script file renamed to .pdf is refused. PDF allows bytes before the
+ * header (the spec permits up to 1 KB of leading junk).
+ */
+export function fileMatchesType(buffer: Buffer, mime: string): boolean {
+  if (mime === "application/pdf") return buffer.subarray(0, 1024).includes("%PDF-");
+  if (mime === "image/jpeg") return buffer.length > 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  if (mime === "image/png") return buffer.subarray(0, 8).equals(PNG_SIGNATURE);
+  return false;
+}
+
+export function assertFileMatchesType(buffer: Buffer, mime: string) {
+  if (!fileMatchesType(buffer, mime)) {
+    const kind = mime === "application/pdf" ? "PDF" : mime === "image/png" ? "PNG picture" : "JPG picture";
+    throw new TRPCError({ code: "BAD_REQUEST", message: `This file is not a real ${kind}. Export it again, then upload it.` });
+  }
+}
+
 export function safeFileName(name: string, fallback: string) {
   return name.replace(/[^a-zA-Z0-9._-]/g, "-").slice(-180) || fallback;
 }

@@ -4,6 +4,8 @@ import { getPublishedItemFile, listPublishedPapers, listPublishedResources } fro
 import { createResourceSubmission } from "../db.js";
 import { storageOpen, storagePutPrivate } from "../storage.js";
 import { assertStorageHeadroom } from "./storageUsage.js";
+import { safeDocumentType } from "./sourceProxy.js";
+import { fileMatchesType } from "../routes/shared.js";
 import {
   checkRequestQuota,
   checkUploadQuota,
@@ -237,7 +239,7 @@ export function registerDeveloperApiRoutes(app: Express) {
     try {
       const opened = await storageOpen(item.storageKey, req.headers.range);
       res.status(opened.contentRange ? 206 : 200);
-      res.set("Content-Type", contentTypeForKey(item.storageKey) ?? opened.contentType ?? "application/octet-stream");
+      res.set("Content-Type", safeDocumentType(contentTypeForKey(item.storageKey) ?? opened.contentType) ?? "application/octet-stream");
       res.set("Cache-Control", "public, max-age=3600");
       res.set("Accept-Ranges", "bytes");
       res.set("Content-Disposition", "inline");
@@ -283,6 +285,7 @@ export function registerDeveloperApiRoutes(app: Express) {
         const buffer = Buffer.from(parsed.fileBase64, "base64");
         if (buffer.length === 0) throw new Error("The attached file is empty.");
         if (buffer.length > 30 * 1024 * 1024) throw new Error("Files must be 30 MB or smaller.");
+        if (!fileMatchesType(buffer, mime)) throw new Error("The attached file does not match its mimeType.");
         await assertStorageHeadroom(buffer.length);
         const safeName = (parsed.fileName ?? "book").replace(/[^a-zA-Z0-9._-]/g, "-").slice(-180) || "book";
         const stored = await storagePutPrivate(`submissions/developer-${auth.user.id}-${Date.now()}-${safeName}`, buffer, mime);
