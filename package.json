@@ -109,7 +109,7 @@
     "esbuild": "^0.25.0",
     "pdf-to-img": "^7.0.2",
     "pdfjs-dist": "6.4.299",
-    "pnpm": "10.18.0",
+    "pnpm": "10.34.5",
     "postcss": "^8.4.47",
     "prettier": "^3.6.2",
     "tailwindcss": "^4.1.14",
